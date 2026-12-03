@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use gpui::{App, Bounds, IntoElement, ParentElement, Pixels, Styled, canvas, div, px};
@@ -13,7 +13,7 @@ pub(super) struct LiveTiles {
     browser: Rc<dyn Browser>,
     live: RefCell<HashMap<u64, Bounds<Pixels>>>,
     refused: RefCell<HashMap<u64, Bounds<Pixels>>>,
-    lent: Cell<Option<u64>>,
+    lent: RefCell<HashSet<u64>>,
     ever: Cell<bool>,
     asked: RefCell<HashMap<u64, u64>>,
 }
@@ -26,7 +26,7 @@ impl LiveTiles {
             browser,
             live: RefCell::default(),
             refused: RefCell::default(),
-            lent: Cell::new(None),
+            lent: RefCell::default(),
             ever: Cell::new(false),
             asked: RefCell::default(),
         })
@@ -65,7 +65,7 @@ impl LiveTiles {
     ) {
         let wanted: Vec<_> = (drawn.iter())
             .filter(|_| !held)
-            .filter(|(tab, _)| self.lent.get() != Some(*tab))
+            .filter(|(tab, _)| !self.lent.borrow().contains(tab))
             .filter(|(_, picture)| inside(*picture, area))
             .map(|(tab, picture)| (*tab, page_in(*picture)))
             .collect();
@@ -106,15 +106,13 @@ impl LiveTiles {
     }
 
     pub(super) fn lend(&self, tab: u64) -> Option<Bounds<Pixels>> {
-        self.lent.set(Some(tab));
+        self.lent.borrow_mut().insert(tab);
         self.refused.borrow_mut().remove(&tab);
         self.live.borrow_mut().remove(&tab)
     }
 
     pub(super) fn take_back(&self, tab: u64, at: Option<Bounds<Pixels>>) {
-        if self.lent.get() == Some(tab) {
-            self.lent.set(None);
-        }
+        self.lent.borrow_mut().remove(&tab);
         if let Some(at) = at
             && self.live.borrow_mut().insert(tab, at).is_none()
         {

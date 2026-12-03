@@ -1672,10 +1672,10 @@ PICTURE
     echo "skip: mcp: the watched split view's two pages in the layout, on Linux: the driver lists the shell's one frame for them. $out/agent-split.png shows them."
   else
     width=$(echo "$laid" | sed -n 's/^browser: layout content \([0-9]*\)x.*/\1/p')
-    panes=$(echo "$laid" | grep -o 'WebContentsViewCocoa [0-9,]* [0-9x]*' | sed 's/^WebContentsViewCocoa //' |
+    panes=$(echo "$laid" | grep -o 'BrowserCoreTileView [0-9,]* [0-9x]*' | sed 's/^BrowserCoreTileView //' |
       awk -v width="$width" '{ split($1, at, ","); split($2, size, "x"); if (at[1] + size[1] <= width) print }')
     [ -n "$width" ] && [ "$(echo "$panes" | wc -l)" -eq 2 ] ||
-      fail "watching tab $warned didn't show its split view's two pages within the content, ${width:-?} wide: $laid"
+      fail "watching tab $warned didn't show its split view's two pages as tiles within the content, ${width:-?} wide: $laid"
     pane=$(echo "$panes" | sort -t, -k1 -n | tail -1)
     pane_x=${pane%%,*} pane_y=${pane#*,}
     pane_y=${pane_y%% *} pane_size=${pane#* }

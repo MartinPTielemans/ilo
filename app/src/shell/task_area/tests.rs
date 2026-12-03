@@ -1757,6 +1757,112 @@ fn a_watched_page_is_its_tile_grown_to_the_area(cx: &mut TestAppContext) {
     );
 }
 
+fn in_split(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+    let split = crate::shell::Split {
+        tabs: vec![30, 31],
+        ..Default::default()
+    };
+    shell.update(cx, |shell, cx| {
+        shell.set_tabs(
+            3,
+            Vec::new(),
+            vec![30, 31],
+            vec![split],
+            Folders::default(),
+            cx,
+        )
+    });
+}
+
+fn split_places(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<Bounds<Pixels>> {
+    let place = tile_place(shell, cx);
+    crate::shell::panes::pane_frames(place, 2, false, &[])
+}
+
+fn tile_at(tab: u64, at: Bounds<Pixels>) -> String {
+    format!(
+        "tile {tab} at {} {} {} {} radius",
+        f32::from(at.origin.x),
+        f32::from(at.origin.y),
+        f32::from(at.size.width),
+        f32::from(at.size.height)
+    )
+}
+
+#[gpui::test]
+fn a_watched_page_in_a_split_shows_the_split_each_page_its_own_tile(cx: &mut TestAppContext) {
+    let (shell, host, cx) = shell_with_task(cx);
+    in_split(&shell, cx);
+    watching_tile(&shell, &host, cx);
+    let asked = host.take();
+    let places = split_places(&shell, cx);
+    assert!(places[0].right() < places[1].left(), "{places:?}");
+    for (tab, at) in [(30, places[0]), (31, places[1])] {
+        assert!(
+            asked.iter().any(|line| line.starts_with(&tile_at(tab, at))),
+            "tab {tab} isn't a tile where the split puts it, {at:?}: {asked:?}"
+        );
+    }
+    page_untouched(&asked);
+    assert!(host.tiles_taking_wheel.borrow().contains(&31));
+
+    host.take();
+    cx.simulate_click(places[1].center(), gpui::Modifiers::none());
+    assert_eq!(host.take(), ["focus page"], "the page beside took no click");
+}
+
+#[gpui::test]
+fn a_split_taken_over_ends_each_of_its_tiles(cx: &mut TestAppContext) {
+    let (shell, host, cx) = shell_with_task(cx);
+    in_split(&shell, cx);
+    watching_tile(&shell, &host, cx);
+    let place = tile_place(&shell, cx);
+    cx.simulate_click(place.center(), gpui::Modifiers::none());
+    shell.update(cx, |shell, cx| {
+        shell.set_agent_status(at_work(vec![(31, "Sign in".into())]), cx)
+    });
+    shell.update(cx, |shell, _| shell.age_watch_press());
+    draw(&shell, cx);
+    let asked = host.take();
+    for line in ["end tile 30", "end tile 31", "select 31"] {
+        assert!(asked.contains(&line.to_string()), "{line}: {asked:?}");
+    }
+    assert!(host.tiles_taking_wheel.borrow().is_empty());
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.watch_tile_shown()),
+        None
+    );
+}
+
+#[gpui::test]
+fn a_page_leaving_the_watched_split_leaves_the_area(cx: &mut TestAppContext) {
+    let (shell, host, cx) = shell_with_task(cx);
+    in_split(&shell, cx);
+    watching_tile(&shell, &host, cx);
+    host.take();
+    shell.update(cx, |shell, cx| {
+        shell.set_tabs(
+            3,
+            Vec::new(),
+            vec![30, 31],
+            Vec::new(),
+            Folders::default(),
+            cx,
+        )
+    });
+    draw(&shell, cx);
+    let asked = host.take();
+    assert!(asked.contains(&"end tile 31".to_string()), "{asked:?}");
+    let place = tile_place(&shell, cx);
+    assert!(
+        asked
+            .iter()
+            .any(|line| line.starts_with(&tile_at(30, place))),
+        "{asked:?}"
+    );
+    page_untouched(&asked);
+}
+
 #[gpui::test]
 fn a_watched_page_takes_the_wheel_until_it_is_taken_over(cx: &mut TestAppContext) {
     let (shell, host, cx) = shell_with_task(cx);

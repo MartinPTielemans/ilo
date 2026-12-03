@@ -2654,7 +2654,7 @@ impl Shell {
     ) {
         let head = self.list_head();
         let Some(entry) = self.spaces.iter_mut().find(|entry| entry.id == space) else {
-            return self.set_task_tabs(space, pinned, today, cx);
+            return self.set_task_tabs(space, pinned, today, splits, cx);
         };
         let had_tabs = !entry.pinned.is_empty() || !entry.today.is_empty();
         let before = (space == self.space && had_tabs).then(|| entry.slots(head));
