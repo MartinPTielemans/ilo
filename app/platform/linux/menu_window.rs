@@ -174,9 +174,11 @@ pub(crate) fn dismiss() -> bool {
 
 fn left_menu(_: *mut c_void) {
     menu_outside::take_queued();
-    if SHOWN.get().is_some()
-        && let Some(menu) = MENU.get()
-    {
-        (menu.dismissed)();
+    let Some(menu) = MENU.get().filter(|_| SHOWN.get().is_some()) else {
+        return;
+    };
+    match menu_outside::focus_moved_under() {
+        true => gpui_linux::set_overlay_keyboard(menu.view, true, left_menu),
+        false => (menu.dismissed)(),
     }
 }

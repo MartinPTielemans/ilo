@@ -308,6 +308,29 @@ pub(crate) fn take_queued() {
     }
 }
 
+pub(crate) fn focus_moved_under() -> bool {
+    let Some(x) = X
+        .with_borrow(Clone::clone)
+        .filter(|_| !crate::WAYLAND.get())
+    else {
+        return false;
+    };
+    let Some(focus) = (x.get_input_focus().ok()).and_then(|cookie| cookie.reply().ok()) else {
+        return false;
+    };
+    let moved_under = (focus.focus > 1)
+        .then(|| top_level(&x, focus.focus as usize as *mut c_void))
+        .flatten()
+        .is_some_and(|top| {
+            X_CATCHERS.with_borrow(|catchers| catchers.iter().any(|&(parent, _)| parent == top))
+        });
+    extern "C" fn pump_queued() {
+        pump();
+    }
+    overlays::later(pump_queued);
+    moved_under
+}
+
 fn x11_kind(button: u8) -> i32 {
     match button {
         3 => RIGHT_PRESSED,
