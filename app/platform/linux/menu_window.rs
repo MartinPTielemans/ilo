@@ -173,7 +173,6 @@ pub(crate) fn dismiss() -> bool {
 }
 
 fn left_menu(_: *mut c_void) {
-    browser::log!("browser: menu told it was left");
     menu_outside::take_queued();
     let Some(menu) = MENU.get().filter(|_| SHOWN.get().is_some()) else {
         return;

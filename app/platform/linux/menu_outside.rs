@@ -334,7 +334,7 @@ pub(crate) fn focus_moved_under() -> bool {
     let mut window = focus.focus;
     let mut kept = false;
     while window > 1 && !kept {
-        kept = ours.contains(&Some(window));
+        kept = ours.contains(&Some(window)) || is_catcher(window);
         let Some(tree) = (x.query_tree(window).ok()).and_then(|cookie| cookie.reply().ok()) else {
             break;
         };
@@ -343,11 +343,6 @@ pub(crate) fn focus_moved_under() -> bool {
             false => tree.parent,
         };
     }
-    browser::log!(
-        "browser: menu focus went to {:#x}, browser {:#x}, kept {kept}",
-        focus.focus,
-        browser.unwrap_or_default()
-    );
     extern "C" fn pump_queued() {
         pump();
     }
