@@ -288,6 +288,12 @@ fn catch_on_x11(views: impl Iterator<Item = *mut c_void>) {
     overlays::later(pump_queued);
 }
 
+pub(crate) fn take_queued() {
+    if !crate::WAYLAND.get() {
+        pump();
+    }
+}
+
 fn x11_kind(button: u8) -> i32 {
     match button {
         3 => RIGHT_PRESSED,
