@@ -136,7 +136,7 @@ fn show(kind: Kind, ui_view: *mut c_void, keyboard: bool) {
     }
 }
 
-fn hide(kind: Kind, ui_view: *mut c_void) {
+fn hide(kind: Kind, ui_view: *mut c_void, page: bool) {
     let Some((view, window, keyboard)) = with_panel(
         |p| p.ui_view == ui_view && p.kind == kind && p.shown,
         |p| {
@@ -149,6 +149,9 @@ fn hide(kind: Kind, ui_view: *mut c_void) {
     gpui_linux::hide_overlay(view, move || {
         if keyboard {
             overlays::lend_keyboard(window, view, false);
+        }
+        if page {
+            unsafe { crate::bc::bc_window_focus_page(window) };
         }
     });
     browser::log!("browser: {} hidden", name(kind));
@@ -236,7 +239,11 @@ pub extern "C" fn host_show_find_bar(ui_view: *mut c_void, keyboard: bool) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn host_hide_find_bar(ui_view: *mut c_void) {
-    hide(Kind::FindBar, ui_view);
+    hide(Kind::FindBar, ui_view, false);
+}
+
+pub(crate) fn close_find_bar(ui_view: *mut c_void) {
+    hide(Kind::FindBar, ui_view, true);
 }
 
 #[unsafe(no_mangle)]
@@ -257,7 +264,7 @@ pub extern "C" fn host_show_offer(ui_view: *mut c_void) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn host_hide_offer(ui_view: *mut c_void) {
-    hide(Kind::Offer, ui_view);
+    hide(Kind::Offer, ui_view, false);
 }
 
 #[unsafe(no_mangle)]
@@ -278,7 +285,7 @@ pub extern "C" fn host_forget_window(ui_view: *mut c_void) {
             .collect()
     });
     for kind in kinds {
-        hide(kind, ui_view);
+        hide(kind, ui_view, false);
     }
     PANELS.with_borrow_mut(|panels| panels.retain(|p| p.ui_view != ui_view));
     overlays::forget_window(ui_view);

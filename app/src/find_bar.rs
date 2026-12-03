@@ -364,7 +364,12 @@ impl FindBar {
                 find.open = false;
             }
         });
-        unsafe { platform::host_hide_find_bar(self.ui_view) };
+        #[cfg(target_os = "linux")]
+        crate::panels::close_find_bar(self.ui_view);
+        #[cfg(not(target_os = "linux"))]
+        unsafe {
+            platform::host_hide_find_bar(self.ui_view)
+        };
         crate::browser_windows::update_window_in(self.browser, cx, |shell, cx| {
             shell.find_closed(cx)
         });
