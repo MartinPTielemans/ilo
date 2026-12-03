@@ -17,23 +17,6 @@ thread_local! {
     static MENU: Cell<Option<&'static Menu>> = const { Cell::new(None) };
     static SHOWN: Cell<Option<(*mut c_void, bc::bc_id, Size<Pixels>)>> = const { Cell::new(None) };
     static OVER: Cell<Option<*mut c_void>> = const { Cell::new(None) };
-    static PAGE_HAD_KEYBOARD: Cell<Option<bc::bc_id>> = const { Cell::new(None) };
-}
-
-pub(crate) fn ui_pressed(window: bc::bc_id) {
-    let mut page = bc::bc_rect {
-        x: 0.,
-        y: 0.,
-        width: 0.,
-        height: 0.,
-    };
-    if unsafe { bc::bc_window_keyboard_page(window, &mut page) } {
-        PAGE_HAD_KEYBOARD.set(Some(window));
-        extern "C" fn pressed_handled() {
-            PAGE_HAD_KEYBOARD.set(None);
-        }
-        overlays::later(pressed_handled);
-    }
 }
 
 #[unsafe(no_mangle)]
@@ -96,9 +79,6 @@ pub extern "C" fn host_show_menu_window(
         SHOWN.set(Some((ui_view, window, content)));
         OVER.set(over);
         if window != 0 {
-            if PAGE_HAD_KEYBOARD.take() == Some(window) {
-                unsafe { bc::bc_window_focus_page(window) };
-            }
             overlays::lend_keyboard(window, menu.view, true);
         }
     }

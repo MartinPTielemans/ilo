@@ -414,9 +414,8 @@ unsafe extern "C" fn started(_: *mut c_void) {
             })
         }
         let keyboard = gpui_linux::EmbeddedKeyboard {
-            pressed: |surface| {
-                if let Some(window) = window_in(surface) {
-                    menu_window::ui_pressed(window);
+            pressed: |surface, right| {
+                if !right && let Some(window) = window_in(surface) {
                     unsafe { bc::bc_window_ui_takes_keyboard(window) };
                 }
             },
@@ -454,13 +453,15 @@ unsafe extern "C" fn started(_: *mut c_void) {
         let display = unsafe { bc::bc_wayland_display(Some(dispatched)) };
         match display.is_null() {
             true => {
-                fn pressed(view: *mut c_void) {
+                fn pressed(view: *mut c_void, right: bool) {
+                    if right {
+                        return;
+                    }
                     let window = WINDOWS.with(|windows| {
                         let windows = windows.try_borrow().ok()?;
                         windows.iter().find(|w| w.view == view).map(|w| w.id)
                     });
                     if let Some(window) = window {
-                        menu_window::ui_pressed(window);
                         unsafe { bc::bc_window_ui_takes_keyboard(window) };
                     }
                 }

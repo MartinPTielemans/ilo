@@ -322,7 +322,7 @@ impl menu::Host for MenuHost {
         unsafe { platform::host_hide_menu_window() };
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn press_under(&self, at: Point<Pixels>, cx: &mut App) -> bool {
         let (ui_view, in_reveal) = MENU_OVER.get();
         if ui_view.is_null() || in_reveal {

@@ -3,31 +3,33 @@ use std::{
     ffi::c_void,
     os::fd::AsRawFd as _,
     rc::Rc,
-    time::Duration,
 };
 
 use gpui::{
     App, AppContext as _, Bounds, Context, DispatchPhase, IntoElement, MouseButton, MouseDownEvent,
-    Pixels, PlatformInput, Point, Render, ScrollEvent, Styled as _, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, canvas,
-    point, px, size,
+    MouseExitEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, ScrollEvent, Styled as _,
+    Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions,
+    canvas, point, px, size,
 };
 use x11rb::{
     connection::Connection as _,
     protocol::{
         Event,
-        xproto::{self, Allow, ButtonIndex, ConnectionExt as _, EventMask, GrabMode, ModMask},
+        xproto::{
+            self, ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, EventMask, StackMode,
+            WindowClass,
+        },
     },
     rust_connection::RustConnection,
 };
 
 use browser::menu::{self, Pointer};
 
-use crate::{bc, platform};
+use crate::{bc, overlays, platform};
 
+const MOVED: i32 = 0;
 const PRESSED: i32 = 1;
 const RIGHT_PRESSED: i32 = 2;
-const RELEASED: i32 = 3;
 const SCROLLED: i32 = 4;
 
 type PointerFn = extern "C" fn(i32, f64, f64) -> bool;
@@ -44,36 +46,32 @@ struct Catcher;
 thread_local! {
     static POINTER: Cell<Option<PointerFn>> = const { Cell::new(None) };
     static SHOWN: Cell<Option<Shown>> = const { Cell::new(None) };
-    static X: RefCell<Option<Rc<RustConnection>>> = const { RefCell::new(None) };
-    static GRABBED: Cell<Option<xproto::Window>> = const { Cell::new(None) };
-    static OURS: RefCell<Vec<xproto::Window>> = const { RefCell::new(Vec::new()) };
-    static MENU_VIEW: Cell<Option<*mut c_void>> = const { Cell::new(None) };
-    static CATCHER: Cell<Option<(WindowHandle<Catcher>, *mut c_void)>> = const { Cell::new(None) };
     static HELD: Cell<Option<*mut c_void>> = const { Cell::new(None) };
+    static CATCHER: Cell<Option<(WindowHandle<Catcher>, *mut c_void)>> = const { Cell::new(None) };
+    static CATCHER_SHOWN: Cell<bool> = const { Cell::new(false) };
+    static X: RefCell<Option<Rc<RustConnection>>> = const { RefCell::new(None) };
+    static X_CATCHERS: RefCell<Vec<(xproto::Window, xproto::Window)>> = const { RefCell::new(Vec::new()) };
 }
 
 pub(crate) fn added(menu_view: *mut c_void, pointer: PointerFn) {
     POINTER.set(Some(pointer));
-    MENU_VIEW.set(Some(menu_view));
     if crate::WAYLAND.get() {
         crate::update_app_later(move |cx| open_catcher(menu_view, cx));
     }
 }
 
 pub(crate) fn show(ui_view: *mut c_void, over: Option<*mut c_void>, origin: Point<Pixels>) {
-    let first = SHOWN
-        .replace(Some(Shown {
-            ui_view,
-            over,
-            origin,
-        }))
-        .is_none();
-    if !first {
+    let shown = Shown {
+        ui_view,
+        over,
+        origin,
+    };
+    if SHOWN.replace(Some(shown)).is_some() {
         return;
     }
     match crate::WAYLAND.get() {
         true => show_catcher(ui_view),
-        false => grab([Some(ui_view), over, MENU_VIEW.get()].into_iter().flatten()),
+        false => catch_on_x11([Some(ui_view), over].into_iter().flatten()),
     }
 }
 
@@ -81,9 +79,9 @@ pub(crate) fn hide() {
     if SHOWN.take().is_none() {
         return;
     }
-    match crate::WAYLAND.get() {
-        true => hide_catcher(),
-        false => ungrab(),
+    let held = HELD.get().is_some() && (!crate::WAYLAND.get() || gpui_linux::pointer_pressed());
+    if !held {
+        let_go_of_catchers();
     }
 }
 
@@ -91,24 +89,33 @@ pub(crate) fn holds_over(view: *mut c_void) -> bool {
     HELD.get().is_some_and(|over| over == view)
 }
 
-fn press_under(ui_view: *mut c_void, at: Point<Pixels>, cx: &mut App) {
-    let Some(handle) = crate::handle_with_view(ui_view) else {
-        return;
-    };
-    cx.defer(move |cx| {
-        handle
-            .update(cx, |_, window, cx| {
-                let press = MouseDownEvent {
-                    button: MouseButton::Right,
-                    position: at,
-                    modifiers: window.modifiers(),
-                    click_count: 1,
-                    first_mouse: false,
-                };
-                window.dispatch_event(PlatformInput::MouseDown(press), cx);
-            })
-            .ok();
-    });
+pub(crate) fn forget_window() {
+    if SHOWN.get().is_none() {
+        let_go_of_catchers();
+    }
+}
+
+fn let_go_of_catchers() {
+    HELD.set(None);
+    if let Some((_, view)) = CATCHER.get()
+        && CATCHER_SHOWN.replace(false)
+    {
+        gpui_linux::hide_overlay(view, || {});
+    }
+    let catchers = X_CATCHERS.take();
+    if let (false, Some(x)) = (catchers.is_empty(), X.with_borrow(Clone::clone)) {
+        for (_, catcher) in catchers {
+            x.destroy_window(catcher).ok();
+        }
+        x.flush().ok();
+    }
+}
+
+fn released() {
+    HELD.set(None);
+    if SHOWN.get().is_none() {
+        let_go_of_catchers();
+    }
 }
 
 impl Render for Catcher {
@@ -121,17 +128,48 @@ impl Render for Catcher {
                         caught(event.button, event.position, cx);
                     }
                 });
+                window.on_mouse_event(|_: &MouseUpEvent, phase, _, _| {
+                    if phase == DispatchPhase::Bubble {
+                        released();
+                    }
+                });
+                window.on_mouse_event(|_: &MouseExitEvent, phase, _, _| {
+                    if phase == DispatchPhase::Bubble {
+                        released();
+                    }
+                });
+                window.on_mouse_event(|event: &MouseMoveEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Bubble {
+                        to_menu(Pointer::Moved, event.position, cx);
+                    }
+                });
                 window.on_mouse_event(|event: &ScrollEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Bubble
-                        && let Some(shown) = SHOWN.get()
-                    {
-                        menu::pointer(Pointer::Scrolled, event.position - shown.origin, cx);
+                    if phase == DispatchPhase::Bubble {
+                        to_menu(Pointer::Scrolled, event.position, cx);
                     }
                 });
             },
         )
         .size_full()
     }
+}
+
+fn to_menu(event: Pointer, at: Point<Pixels>, cx: &mut App) -> bool {
+    SHOWN
+        .get()
+        .is_some_and(|shown| menu::pointer(event, at - shown.origin, cx))
+}
+
+fn caught(button: MouseButton, at: Point<Pixels>, cx: &mut App) {
+    let Some(shown) = SHOWN.get() else {
+        return;
+    };
+    HELD.set(Some(shown.over.unwrap_or(shown.ui_view)));
+    let event = match button {
+        MouseButton::Right => Pointer::RightPressed,
+        _ => Pointer::Pressed,
+    };
+    to_menu(event, at, cx);
 }
 
 fn open_catcher(menu_view: *mut c_void, cx: &mut App) {
@@ -158,6 +196,9 @@ fn open_catcher(menu_view: *mut c_void, cx: &mut App) {
     };
     gpui_linux::set_overlay_under(view, menu_view);
     CATCHER.set(Some((window, view)));
+    if let Some(shown) = SHOWN.get() {
+        show_catcher(shown.ui_view);
+    }
 }
 
 fn ignore_left(_: *mut c_void) {}
@@ -166,54 +207,10 @@ fn show_catcher(ui_view: *mut c_void) {
     let Some((_, view)) = CATCHER.get() else {
         return;
     };
+    CATCHER_SHOWN.set(true);
     let content = gpui_linux::embedder_size(ui_view).unwrap_or_default();
     let bounds = Bounds::new(point(px(0.), px(0.)), content);
     crate::overlays::show_over(view, ui_view, bounds, px(0.), false, ignore_left);
-}
-
-fn hide_catcher() {
-    if HELD.get().is_some() && gpui_linux::pointer_pressed() {
-        hide_once_let_go();
-        return;
-    }
-    HELD.set(None);
-    if let Some((_, view)) = CATCHER.get() {
-        gpui_linux::hide_overlay(view, || {});
-    }
-}
-
-fn hide_once_let_go() {
-    let Some(cx) = crate::CX.with_borrow(Clone::clone) else {
-        return;
-    };
-    let timers = cx.background_executor().clone();
-    cx.foreground_executor()
-        .spawn(async move {
-            while gpui_linux::pointer_pressed() {
-                timers.timer(Duration::from_millis(16)).await;
-            }
-            HELD.set(None);
-            if SHOWN.get().is_none() {
-                hide_catcher();
-            }
-        })
-        .detach();
-}
-
-fn caught(button: MouseButton, at: Point<Pixels>, cx: &mut App) {
-    let Some(shown) = SHOWN.get() else {
-        return;
-    };
-    HELD.set(Some(shown.over.unwrap_or(shown.ui_view)));
-    let event = match button {
-        MouseButton::Right => Pointer::RightPressed,
-        _ => Pointer::Pressed,
-    };
-    let taken = menu::pointer(event, at - shown.origin, cx);
-    browser::log!("browser: menu outside took a press: {taken}");
-    if event == Pointer::RightPressed && !taken && shown.over.is_none() {
-        press_under(shown.ui_view, at, cx);
-    }
 }
 
 fn connection() -> Option<Rc<RustConnection>> {
@@ -229,53 +226,78 @@ fn connection() -> Option<Rc<RustConnection>> {
     X.with_borrow(Clone::clone)
 }
 
-fn grab(views: impl Iterator<Item = *mut c_void>) {
-    let Some(x) = connection() else {
-        return;
-    };
-    let mut root = x11rb::NONE;
-    let mut ours = Vec::new();
-    for view in views {
-        let mut window = view as usize as xproto::Window;
-        while let Some(tree) = (x.query_tree(window).ok()).and_then(|cookie| cookie.reply().ok()) {
-            root = tree.root;
-            if tree.parent == tree.root || tree.parent == x11rb::NONE {
-                ours.push(window);
-                break;
-            }
-            window = tree.parent;
+fn top_level(x: &RustConnection, view: *mut c_void) -> Option<xproto::Window> {
+    let mut window = view as usize as xproto::Window;
+    loop {
+        let tree = x.query_tree(window).ok()?.reply().ok()?;
+        if tree.parent == tree.root || tree.parent == x11rb::NONE {
+            return Some(window);
         }
-    }
-    if root == x11rb::NONE {
-        return;
-    }
-    let asked = x.grab_button(
-        false,
-        root,
-        EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE,
-        GrabMode::SYNC,
-        GrabMode::ASYNC,
-        x11rb::NONE,
-        x11rb::NONE,
-        ButtonIndex::ANY,
-        ModMask::ANY,
-    );
-    x.flush().ok();
-    if asked.is_ok() {
-        GRABBED.set(Some(root));
-        OURS.set(ours);
+        window = tree.parent;
     }
 }
 
-fn ungrab() {
-    let Some(x) = X.with_borrow(Clone::clone) else {
+fn catch_on_x11(views: impl Iterator<Item = *mut c_void>) {
+    let Some(x) = connection() else {
         return;
     };
-    if let Some(root) = GRABBED.take() {
-        x.ungrab_button(ButtonIndex::ANY, root, ModMask::ANY).ok();
+    let parents: Vec<_> = views.filter_map(|view| top_level(&x, view)).collect();
+    let mut catchers = X_CATCHERS.take();
+    catchers.retain(|&(parent, catcher)| {
+        let kept = parents.contains(&parent);
+        if !kept {
+            x.destroy_window(catcher).ok();
+        }
+        kept
+    });
+    for parent in parents {
+        if let Some(&(_, catcher)) = catchers.iter().find(|(each, _)| *each == parent) {
+            let top = ConfigureWindowAux::new().stack_mode(StackMode::ABOVE);
+            x.configure_window(catcher, &top).ok();
+            continue;
+        }
+        let Ok(catcher) = x.generate_id() else {
+            continue;
+        };
+        let hears = CreateWindowAux::new().event_mask(
+            EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE | EventMask::POINTER_MOTION,
+        );
+        let made = x.create_window(
+            0,
+            catcher,
+            parent,
+            0,
+            0,
+            i16::MAX as u16,
+            i16::MAX as u16,
+            0,
+            WindowClass::INPUT_ONLY,
+            0,
+            &hears,
+        );
+        if made.is_ok() {
+            x.map_window(catcher).ok();
+            catchers.push((parent, catcher));
+        }
     }
-    OURS.take();
     x.flush().ok();
+    X_CATCHERS.set(catchers);
+    extern "C" fn pump_queued() {
+        pump();
+    }
+    overlays::later(pump_queued);
+}
+
+fn x11_kind(button: u8) -> i32 {
+    match button {
+        3 => RIGHT_PRESSED,
+        4..=7 => SCROLLED,
+        _ => PRESSED,
+    }
+}
+
+fn is_catcher(window: xproto::Window) -> bool {
+    X_CATCHERS.with_borrow(|catchers| catchers.iter().any(|&(_, catcher)| catcher == window))
 }
 
 fn pump() {
@@ -284,28 +306,26 @@ fn pump() {
     };
     while let Ok(Some(event)) = x.poll_for_event() {
         match event {
-            Event::ButtonPress(press) => {
-                let kind = match press.detail {
-                    3 => RIGHT_PRESSED,
-                    4..=7 => SCROLLED,
-                    _ => PRESSED,
-                };
-                let ours = OURS.with_borrow(|ours| ours.contains(&press.child));
-                let taken =
-                    ours && pressed_on_x11(&x, kind, press.root, press.root_x, press.root_y);
-                let allow = match taken {
-                    true => Allow::ASYNC_POINTER,
-                    false => Allow::REPLAY_POINTER,
-                };
-                x.allow_events(allow, press.time).ok();
-                x.flush().ok();
+            Event::ButtonPress(press) if is_catcher(press.event) => {
+                let kind = x11_kind(press.detail);
+                if kind != SCROLLED
+                    && let Some(shown) = SHOWN.get()
+                {
+                    HELD.set(Some(shown.over.unwrap_or(shown.ui_view)));
+                }
+                to_menu_on_x11(&x, kind, press.root, press.root_x, press.root_y);
             }
             Event::ButtonRelease(release) if !(4..=7).contains(&release.detail) => {
-                pressed_on_x11(&x, RELEASED, release.root, release.root_x, release.root_y);
+                if HELD.get().is_some() {
+                    released();
+                }
+            }
+            Event::MotionNotify(motion) if is_catcher(motion.event) => {
+                to_menu_on_x11(&x, MOVED, motion.root, motion.root_x, motion.root_y);
             }
             Event::Error(error) => {
                 browser::log!(
-                    "browser: the grab of presses outside a menu failed: {:?}",
+                    "browser: the window that takes presses outside a menu failed: {:?}",
                     error.error_kind
                 );
             }
@@ -314,7 +334,7 @@ fn pump() {
     }
 }
 
-fn pressed_on_x11(
+fn to_menu_on_x11(
     x: &RustConnection,
     kind: i32,
     root: xproto::Window,

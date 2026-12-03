@@ -2638,7 +2638,7 @@ index 0c5370db6c..f0cfa6a8b9 100644
 +    static EMBEDDED_KEYBOARD: std::cell::Cell<Option<EmbeddedKeyboard>> =
 +        const { std::cell::Cell::new(None) };
 +    static EMBEDDER_X11_SCALE: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
-+    static EMBEDDER_X11_PRESSED: std::cell::Cell<Option<fn(*mut std::ffi::c_void)>> =
++    static EMBEDDER_X11_PRESSED: std::cell::Cell<Option<fn(*mut std::ffi::c_void, bool)>> =
 +        const { std::cell::Cell::new(None) };
 +    static EMBEDDER_SWIPED: std::cell::Cell<Option<fn(*mut std::ffi::c_void, f32, f32, bool)>> =
 +        const { std::cell::Cell::new(None) };
@@ -2651,8 +2651,8 @@ index 0c5370db6c..f0cfa6a8b9 100644
 +#[derive(Clone, Copy)]
 +pub struct EmbeddedKeyboard {
 +    /// The user pressed in GPUI's window in the embedder's surface `parent`, which takes the
-+    /// keyboard there, as a click in a window does.
-+    pub pressed: fn(parent: *mut std::ffi::c_void),
++    /// keyboard there, as a left click in a window does: `right` says it was the right button.
++    pub pressed: fn(parent: *mut std::ffi::c_void, right: bool),
 +    /// The user pressed in the embedder's surface `parent` itself, outside GPUI's window, such as
 +    /// in a page, which takes the keyboard from GPUI's window without its focus changing.
 +    pub page_pressed: fn(parent: *mut std::ffi::c_void),
@@ -2686,9 +2686,9 @@ index 0c5370db6c..f0cfa6a8b9 100644
 +/// As [`embed`], with GPUI's X11 windows at the embedder's scale, in pixels a point, rather than
 +/// the one GPUI finds (Xft.dpi): the embedder lays its content out around GPUI's in its points.
 +/// `pressed` hears a click in a GPUI window the embedder hosts, its X window as a pointer, before
-+/// GPUI handles it: the click takes the keyboard there, as [`EmbeddedKeyboard::pressed`] says on
++/// GPUI handles it, and whether it was the right button: a left click takes the keyboard there, as [`EmbeddedKeyboard::pressed`] says on
 +/// Wayland. GPUI moving the input focus into it says nothing when it already had it.
-+pub fn embed_x11(scale: f32, pressed: fn(window: *mut std::ffi::c_void)) {
++pub fn embed_x11(scale: f32, pressed: fn(window: *mut std::ffi::c_void, right: bool)) {
 +    EMBEDDED.set(true);
 +    EMBEDDER_X11_SCALE.set(Some(scale).filter(|scale| scale.is_normal() && *scale > 0.));
 +    EMBEDDER_X11_PRESSED.set(Some(pressed));
@@ -2739,7 +2739,7 @@ index 0c5370db6c..f0cfa6a8b9 100644
 +    EMBEDDER_X11_SCALE.get()
 +}
 +
-+pub(crate) fn embedder_x11_pressed() -> Option<fn(*mut std::ffi::c_void)> {
++pub(crate) fn embedder_x11_pressed() -> Option<fn(*mut std::ffi::c_void, bool)> {
 +    EMBEDDER_X11_PRESSED.get()
 +}
 +
@@ -4560,7 +4560,7 @@ index 2d40cf7fa9..ae6b27f85d 100644
 +                        let keyboard = crate::linux::platform::embedded_keyboard();
 +                        if let (Some(parent), Some(keyboard)) = (parent, keyboard) {
 +                            drop(state);
-+                            (keyboard.pressed)(parent);
++                            (keyboard.pressed)(parent, button == gpui::MouseButton::Right);
 +                            state = client.borrow_mut();
 +                        }
                          if let Some(window) = state.keyboard_focused_window.clone() {
@@ -7714,7 +7714,7 @@ index e21f019c64..c232280390 100644
 +                    crate::linux::overlay::control_changed(false);
 +                    if let Some(pressed) = crate::linux::platform::embedder_x11_pressed() {
 +                        if hosted {
-+                            pressed(event.event as usize as *mut std::ffi::c_void);
++                            pressed(event.event as usize as *mut std::ffi::c_void, event.detail == 3);
 +                        }
 +                    }
 +                }
