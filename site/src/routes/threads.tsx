@@ -59,7 +59,8 @@ function Threads() {
               <p>
                 Work on pages is the default: a thread won’t send a message as you, pay, order, use
                 bank sites or discard unsaved work. Look only opens and reads pages. Full access
-                lifts the limits for one thread, and is never saved.
+                lifts those limits: choose it when you start a thread, in Settings, or for one
+                thread when it stops.
               </p>
               <p>
                 If a step is refused, the thread stops at once and tells you, and you can raise its
