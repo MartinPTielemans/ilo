@@ -405,6 +405,7 @@ impl Shell {
                 .filter(|tab| *tab != 0 && !shown.contains(tab)),
         );
         if self.card_hidden.is_empty() {
+            self.card_wait = None;
             return;
         }
         self.card_wait = Some(cx.spawn(async move |shell, cx| {
