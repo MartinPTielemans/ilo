@@ -1609,17 +1609,19 @@ struct Shown {
     drawn_open: Vec<usize>,
     blends: bool,
     search: Option<Search>,
-    led: bool,
+    led: Option<LetGo>,
     reorder: Option<Reorder>,
 }
 
-struct LedByDrag;
+type LetGo = Rc<dyn Fn(&mut App)>;
+
+struct LedByDrag(LetGo);
 
 impl Global for LedByDrag {}
 
-fn take_led(cx: &mut App) -> bool {
-    let led = cx.has_global::<LedByDrag>();
-    if led {
+fn take_led(cx: &mut App) -> Option<LetGo> {
+    let led = cx.try_global::<LedByDrag>().map(|led| led.0.clone());
+    if led.is_some() {
         cx.remove_global::<LedByDrag>();
     }
     led
@@ -1832,7 +1834,7 @@ pub fn show(request: Request, cx: &mut App) {
         });
         let led = take_led(cx);
         let mut tracking = Tracking::new(request.items, layout, request.at);
-        tracking.sorting.on = reorder.is_some() && !led && search.is_none();
+        tracking.sorting.on = reorder.is_some() && led.is_none() && search.is_none();
         let shown = Shown {
             tracking,
             at: request.at,
@@ -1866,13 +1868,13 @@ pub fn show(request: Request, cx: &mut App) {
     });
 }
 
-pub fn lead_by_drag(cx: &mut App) {
-    cx.set_global(LedByDrag);
+pub fn lead_by_drag(let_go: impl Fn(&mut App) + 'static, cx: &mut App) {
+    cx.set_global(LedByDrag(Rc::new(let_go)));
 }
 
 pub fn dragged_over(at: Point<Pixels>, cx: &mut App) {
     update(cx, |menu, _, cx| {
-        if let Some(shown) = menu.shown.as_mut().filter(|shown| shown.led) {
+        if let Some(shown) = menu.shown.as_mut().filter(|shown| shown.led.is_some()) {
             shown.tracking.point_at(at);
             menu.changed(cx);
             cx.notify();
@@ -1883,7 +1885,7 @@ pub fn dragged_over(at: Point<Pixels>, cx: &mut App) {
 pub fn drag_target(cx: &mut App) -> Option<usize> {
     let mut target = None;
     update(cx, |menu, _, _| {
-        let shown = menu.shown.as_ref().filter(|shown| shown.led);
+        let shown = menu.shown.as_ref().filter(|shown| shown.led.is_some());
         target = shown.and_then(|shown| shown.tracking.open[0].highlight);
     });
     target
@@ -1892,7 +1894,7 @@ pub fn drag_target(cx: &mut App) -> Option<usize> {
 pub fn drag_ended(cx: &mut App) {
     take_led(cx);
     update(cx, |menu, _, cx| {
-        if menu.shown.as_ref().is_some_and(|shown| shown.led) {
+        if menu.shown.as_ref().is_some_and(|shown| shown.led.is_some()) {
             menu.close(Closing::Left, cx);
         }
     });
@@ -2110,7 +2112,7 @@ impl ContextMenu {
         let Some(shown) = self.shown.as_mut() else {
             return false;
         };
-        if shown.led && event != Pointer::Scrolled {
+        if shown.led.is_some() && event != Pointer::Scrolled {
             return false;
         }
         let tracking = &mut shown.tracking;
@@ -2139,6 +2141,23 @@ impl ContextMenu {
                 true
             }
             Pointer::Scrolled => !tracking.over_scroll(at),
+        }
+    }
+
+    fn pointer_in_window(&mut self, event: Pointer, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let led = self.shown.as_ref().and_then(|shown| shown.led.clone());
+        match (led, event) {
+            (Some(_), Pointer::Moved) => {
+                let at = self.in_content(at);
+                if let Some(shown) = self.shown.as_mut() {
+                    shown.tracking.point_at(at);
+                }
+                cx.notify();
+            }
+            (Some(let_go), Pointer::Released) => cx.defer(move |cx| let_go(cx)),
+            _ => {
+                self.pointer(event, at, cx);
+            }
         }
     }
 
@@ -2741,7 +2760,7 @@ impl Render for ContextMenu {
                       at: &Point<Pixels>,
                       _: &mut Window,
                       cx: &mut Context<Self>| {
-                    menu.pointer(event, *at, cx);
+                    menu.pointer_in_window(event, *at, cx);
                     menu.changed(cx);
                 },
             )

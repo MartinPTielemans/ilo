@@ -312,7 +312,15 @@ impl Shell {
             frame.right() - px(width),
             foot - px(crate::menu::height(&entries)),
         );
-        crate::menu::lead_by_drag(cx);
+        let shell = cx.weak_entity();
+        crate::menu::lead_by_drag(
+            move |cx| {
+                shell
+                    .update(cx, |shell, cx| shell.drop_row_with(false, cx))
+                    .ok();
+            },
+            cx,
+        );
         self.show_space_switcher(items, at, cx);
         self.space_menu_targets = targets;
         if let Some(drag) = self.drag.as_mut().filter(|drag| drag.tab == tab) {

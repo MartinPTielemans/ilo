@@ -2003,7 +2003,7 @@ fn a_menu_led_by_a_drag_highlights_the_row_under_it_and_closes_with_it(cx: &mut 
     let chosen = Rc::new(Cell::new(None));
     let answer = chosen.clone();
     cx.cx.update(|cx: &mut App| {
-        super::lead_by_drag(cx);
+        super::lead_by_drag(|_| {}, cx);
         let request = Request {
             items: spaces_menu(3, 0),
             at: at(100., 100.),
@@ -2048,6 +2048,54 @@ fn a_menu_led_by_a_drag_highlights_the_row_under_it_and_closes_with_it(cx: &mut 
         !cx.cx
             .update(|cx: &mut App| cx.has_global::<super::LedByDrag>())
     );
+}
+
+#[gpui::test]
+fn a_drag_held_over_its_menus_window_lights_rows_and_lets_go_through_the_drag(
+    cx: &mut TestAppContext,
+) {
+    let host = Rc::new(Recorder::default());
+    let window = cx
+        .update(|cx| super::open(host.clone(), cx))
+        .expect("no window for the menu");
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+    let chosen = Rc::new(Cell::new(None));
+    let answer = chosen.clone();
+    let let_go = Rc::new(Cell::new(None));
+    let dropped = let_go.clone();
+    cx.cx.update(|cx: &mut App| {
+        super::lead_by_drag(move |cx| dropped.set(Some(super::drag_target(cx))), cx);
+        let request = Request {
+            items: spaces_menu(3, 0),
+            at: at(100., 100.),
+            area: area(),
+            look: Look::dark(),
+            chosen: Box::new(move |closed, _| answer.set(Some(closed))),
+            reorder: None,
+        };
+        super::show(request, cx);
+    });
+    cx.run_until_parked();
+    let second = point(
+        px(120.),
+        row_of(&opened(spaces_menu(3, 0), 100., 100.), 1).y,
+    );
+    let menu_at = host.shown.borrow().last().expect("no menu shown").0.origin;
+    let held = Some(gpui::MouseButton::Left);
+    cx.simulate_mouse_move(second - menu_at, held, Modifiers::none());
+    assert_eq!(
+        cx.cx.update(super::drag_target),
+        Some(1),
+        "a held move over the menu's window didn't light the row under it"
+    );
+    cx.simulate_mouse_up(second - menu_at, gpui::MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(
+        let_go.get(),
+        Some(Some(1)),
+        "the release over the menu's window didn't let go through the drag, on the lit row"
+    );
+    assert_eq!(chosen.get(), None, "the menu chose for itself");
 }
 
 fn sortable_menu() -> Tracking {
