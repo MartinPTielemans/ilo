@@ -436,7 +436,7 @@ mod tests {
         let host = Rc::new(Recorder::default());
         let browser = host.clone();
         cx.update(bind_keys);
-        let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
+        let (shell, cx) = crate::shell::recorder::shell_main_while_active(browser, cx);
         shell.update(cx, |shell, cx| {
             let space = (1, "Space".into(), None, 1, "".into(), "".into(), "".into());
             shell.set_spaces(vec![space], cx);

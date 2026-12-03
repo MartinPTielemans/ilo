@@ -88,7 +88,7 @@ const INERT = [
   /^\.github\/workflows\//,
 ];
 
-function decide(files) {
+function decide(files, { windowsCode = false } = {}) {
   const needed = Object.fromEntries(Object.keys(JOBS).map((job) => [job, files === null]));
   let runsAll = files === null;
   let touchesCoreImpl = false;
@@ -104,6 +104,7 @@ function decide(files) {
       for (const job of Object.keys(needed)) needed[job] = true;
     }
   }
+  if (windowsCode) needed.app_windows = true;
   if (!runsAll && touchesCoreImpl) needed.browser = false;
   return needed;
 }
@@ -115,7 +116,10 @@ function main() {
     pathsIndex === -1
       ? null
       : fs.readFileSync(args[pathsIndex + 1], "utf8").split("\n").filter(Boolean);
-  for (const [job, needed] of Object.entries(decide(files))) console.log(`${job}=${needed}`);
+  const windowsCode = args.includes("--windows-code");
+  for (const [job, needed] of Object.entries(decide(files, { windowsCode }))) {
+    console.log(`${job}=${needed}`);
+  }
 }
 
 module.exports = { decide };

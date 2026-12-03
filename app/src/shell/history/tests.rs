@@ -1,8 +1,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AppContext, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext,
-    point, px,
+    Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point, px,
 };
 
 use super::HOLD;
@@ -257,7 +256,7 @@ fn opened_on_a_page(
 ) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     let browser = host.clone();
-    let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
+    let (shell, cx) = crate::shell::recorder::shell_main_while_active(browser, cx);
     cx.update(|_, cx| crate::shell::bind_keys(cx));
     shell.update(cx, |shell, cx| {
         let space = (1, "Space".into(), None, 1, "".into(), "".into(), "".into());

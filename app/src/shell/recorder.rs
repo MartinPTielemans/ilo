@@ -6,7 +6,10 @@ use std::{
     time::Duration,
 };
 
-use gpui::{App, Bounds, Pixels, Point, RenderImage, SharedString, Size, WeakEntity};
+use gpui::{
+    App, Bounds, Entity, Pixels, Point, RenderImage, SharedString, Size, TestAppContext,
+    VisualTestContext, WeakEntity,
+};
 
 use crate::theme::Appearance;
 
@@ -17,6 +20,21 @@ use super::{
 };
 
 mod resting_bar;
+
+pub(crate) fn shell_main_while_active(
+    browser: Rc<dyn Browser>,
+    cx: &mut TestAppContext,
+) -> (Entity<super::Shell>, &mut VisualTestContext) {
+    cx.add_window_view(|window, cx| {
+        let mut shell = super::Shell::new(browser, cx);
+        shell.window_main = window.is_window_active();
+        cx.observe_window_activation(window, |shell, window, cx| {
+            shell.set_window_main(window.is_window_active(), cx)
+        })
+        .detach();
+        shell
+    })
+}
 
 #[derive(Default)]
 pub(super) struct Core {

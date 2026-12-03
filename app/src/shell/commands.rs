@@ -2470,7 +2470,7 @@ mod tests {
         let host = Rc::new(Recorder::default());
         let browser = host.clone();
         let (shell, cx): (gpui::Entity<Shell>, &mut VisualTestContext) =
-            cx.add_window_view(|_, cx| Shell::new(browser, cx));
+            crate::shell::recorder::shell_main_while_active(browser, cx);
         shell.update(cx, |shell, cx| {
             let space = (1, "One".into(), None, 1, "".into(), "".into(), "".into());
             shell.set_spaces(vec![space], cx);

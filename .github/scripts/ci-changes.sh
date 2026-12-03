@@ -84,4 +84,13 @@ while IFS= read -r path; do
   esac
   echo "$path"
 done < "$tmp/changed-paths" > "$tmp/compiled-paths"
-decide --paths "$tmp/compiled-paths"
+windows_code=
+grep -E '^app/.*\.rs$' "$tmp/compiled-paths" > "$tmp/app-rust" || true
+if [ -s "$tmp/app-rust" ]; then
+  tr '\n' '\0' < "$tmp/app-rust" | xargs -0 git diff -U0 --no-renames "$base" HEAD -- > "$tmp/app-rust.diff" \
+    || fail_open "Could not diff the app's Rust against ${base}."
+  if grep -E '^[-+]' "$tmp/app-rust.diff" | grep -vE '^(\+\+\+|---) ' | grep -qE 'cfg!?\([^)]*windows'; then
+    windows_code=--windows-code
+  fi
+fi
+decide --paths "$tmp/compiled-paths" $windows_code

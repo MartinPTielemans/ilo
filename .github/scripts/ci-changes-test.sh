@@ -123,3 +123,17 @@ git merge -q --no-edit -X ours main
 run_case "branch that broke ABI stays abi_breaking after merging main" \
   "" "true" \
   EVENT_NAME=push GITHUB_REF=refs/heads/feat/abi-break BEFORE_SHA="$a1"
+
+git checkout -q -b feat/windows-line "$m2"
+printf 'fn keys() -> bool { cfg!(target_os = "windows") }\n' >> app/main.rs
+git commit -q -am 'app names windows'
+run_case "an app change to a line that names Windows runs UI on Windows" \
+  "app_linux,app_mac,app_windows,browser" "false" \
+  EVENT_NAME=pull_request GITHUB_REF=refs/pull/3/merge BEFORE_SHA=""
+
+git checkout -q -b feat/no-windows-line "$m2"
+printf 'fn other() {}\n' >> app/main.rs
+git commit -q -am 'app names no windows'
+run_case "an app change that names no Windows code leaves UI on Windows to queue:ready" \
+  "app_linux,app_mac,browser" "false" \
+  EVENT_NAME=pull_request GITHUB_REF=refs/pull/4/merge BEFORE_SHA=""

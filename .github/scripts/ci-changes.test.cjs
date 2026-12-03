@@ -49,6 +49,12 @@ test("Windows-only app files do not run the Mac and Linux browser checks", () =>
   assert.ok(!started("app/windows/Cargo.toml").includes("browser"));
 });
 
+test("an app change to a line that names Windows runs UI on Windows, and another app change does not", () => {
+  const composer = "app/src/shell/empty/composer.rs";
+  assert.equal(decide([composer], { windowsCode: true }).app_windows, true);
+  assert.ok(!started(composer).includes("app_windows"));
+});
+
 test("an app PR that also changes core C++ or engine/series skips the browser checks", () => {
   assert.ok(!started("app/src/shell.rs", "core/tab.cc").includes("browser"));
   assert.ok(!started("app/src/shell.rs", "engine/series").includes("browser"));

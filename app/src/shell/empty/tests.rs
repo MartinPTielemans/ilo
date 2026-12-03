@@ -18,7 +18,7 @@ use crate::shell::{
         recents::{Recent, recents},
     },
     library::Archived,
-    recorder::Recorder,
+    recorder::{Recorder, shell_main_while_active},
     task_cards::tests::card,
 };
 
@@ -27,7 +27,7 @@ fn window_with_no_tab(
 ) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     let host = Rc::new(Recorder::default());
     let browser = host.clone();
-    let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
+    let (shell, cx) = shell_main_while_active(browser, cx);
     shell.update(cx, |shell, cx| {
         shell.set_spaces(
             vec![(1, "Space".into(), None, 0, "".into(), "".into(), "".into())],
