@@ -245,7 +245,7 @@ impl Process {
         environment(&mut command, launch);
         let (mut child, rising) = match &launch.wall {
             Some(wall) => wall.start(&mut command)?,
-            None => (command.spawn()?, None),
+            None => (spawn(&mut command)?, None),
         };
         let walled = rising.is_some();
         let group = walled && !rising.as_ref().is_some_and(|rising| rising.reaped());
@@ -444,6 +444,19 @@ impl Drop for Process {
                 });
         }
     }
+}
+
+fn spawn(command: &mut std::process::Command) -> std::io::Result<Child> {
+    #[cfg(test)]
+    for _ in 0..100 {
+        match command.spawn() {
+            Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                std::thread::sleep(std::time::Duration::from_millis(10))
+            }
+            spawned => return spawned,
+        }
+    }
+    command.spawn()
 }
 
 fn end(child: &Mutex<Option<Child>>, walled: bool, id: u32) {
