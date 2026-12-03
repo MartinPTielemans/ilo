@@ -61,6 +61,9 @@ jobs:
           fi
           exit $status
 
+      - name: A run on main that checked nothing doesn't pass
+        run: BASH_UNDER_TEST=~/bash32/bash ~/bash32/bash .github/scripts/main-check-seen-test.sh
+
       - name: Each run in one job's share
         run: |
           runs() { ~/bash32/bash .github/scripts/runs.sh "$@"; }

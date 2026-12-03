@@ -38,11 +38,16 @@ case ${1:-} in
 seen)
   workflow=$(gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID" --jq .workflow_id)
   for id in $(gh api "repos/$repo/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&branch=$GITHUB_REF_NAME&status=completed&per_page=100" \
-    --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID) | .id"); do
+    --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID) | \"\(.id):\(.conclusion)\""); do
+    conclusion=${id#*:} id=${id%%:*}
     if [ "$(checked "$id")" = true ]; then
       echo "$runs/$id already checked ${GITHUB_SHA:0:12} on $GITHUB_REF_NAME." | tee -a "$GITHUB_STEP_SUMMARY"
       echo "seen=true" >> "$GITHUB_OUTPUT"
-      exit 0
+      [ "$conclusion" != success ] && [ "${GITHUB_EVENT_NAME:-}" = schedule ] || exit 0
+      echo "::error::$runs/$id ended in $conclusion on ${GITHUB_SHA:0:12}, and this run checks nothing, so it doesn't pass either. Start $GITHUB_WORKFLOW by hand to check the commit again."
+      printf 'Failed: [the run that checked it](%s) ended in %s, and this run checks nothing. Start it by hand to check again.\n' \
+        "$runs/$id" "$conclusion" >> "$GITHUB_STEP_SUMMARY"
+      exit 1
     fi
   done
   echo "No run has checked ${GITHUB_SHA:0:12} on $GITHUB_REF_NAME yet."
