@@ -101,6 +101,7 @@ fn forward(kind: i32, at: Point<Pixels>) {
     };
     let in_menu = at - shown.origin;
     let taken = pointer(kind, f64::from(in_menu.x), f64::from(in_menu.y));
+    browser::log!("browser: menu outside handed on {kind}, taken {taken}");
     if kind == RIGHT_PRESSED && !taken && shown.over.is_none() {
         press_under(shown.ui_view, at);
     }
@@ -200,10 +201,12 @@ fn show_catcher(ui_view: *mut c_void) {
 }
 
 fn hide_catcher() {
-    if HELD.get().is_some() {
+    if HELD.get().is_some() && gpui_linux::pointer_pressed() {
         HIDE_ON_RELEASE.set(true);
         return;
     }
+    HELD.set(None);
+    CAUGHT.set(None);
     if let Some((_, view)) = CATCHER.get() {
         gpui_linux::hide_overlay(view, || {});
     }
@@ -219,9 +222,15 @@ fn caught(button: MouseButton, at: Point<Pixels>) {
         _ => PRESSED,
     };
     CAUGHT.set(Some((kind, at)));
+    browser::log!(
+        "browser: menu outside caught a press at {:.0},{:.0}",
+        f32::from(at.x),
+        f32::from(at.y)
+    );
 }
 
 fn let_go() {
+    browser::log!("browser: menu outside let go");
     if let Some((kind, at)) = CAUGHT.take() {
         soon(move || forward(kind, at));
     }
