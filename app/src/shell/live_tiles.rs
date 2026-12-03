@@ -141,6 +141,13 @@ impl LiveTiles {
     }
 
     #[cfg(test)]
+    pub(super) fn lent(&self) -> Vec<u64> {
+        let mut lent: Vec<u64> = self.lent.borrow().iter().copied().collect();
+        lent.sort_unstable();
+        lent
+    }
+
+    #[cfg(test)]
     pub(super) fn asked_at_ends(&self) -> Vec<u64> {
         self.asked.borrow().keys().copied().collect()
     }

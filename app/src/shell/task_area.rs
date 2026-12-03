@@ -51,10 +51,29 @@ struct Watched {
 struct WatchTile {
     tiles: Rc<LiveTiles>,
     shown: bool,
-    placed: Option<(Bounds<Pixels>, f32)>,
-    beside: Vec<(u64, Option<Bounds<Pixels>>)>,
+    panes: Vec<(u64, Option<Bounds<Pixels>>)>,
+    radius: f32,
     pressed: Option<Instant>,
     handed: Option<Instant>,
+}
+
+impl WatchTile {
+    fn new(tiles: Rc<LiveTiles>, panes: &[u64], at: Option<Bounds<Pixels>>) -> Self {
+        WatchTile {
+            tiles,
+            shown: at.is_some(),
+            panes: panes.iter().map(|&pane| (pane, at)).collect(),
+            radius: TILE_RADIUS,
+            pressed: None,
+            handed: None,
+        }
+    }
+
+    fn at(&self, tab: u64) -> Option<Bounds<Pixels>> {
+        (self.panes.iter())
+            .find(|(pane, _)| *pane == tab)
+            .and_then(|(_, at)| *at)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -232,8 +251,8 @@ impl Shell {
             && !self.task_tabs(space).contains(&tab)
         {
             log!("browser: task page {tab} gone");
-            if let Some(area) = &mut self.task_area {
-                area.page = None;
+            if let Some(old) = self.task_area.as_mut().and_then(|area| area.page.take()) {
+                self.let_go_of_watch(old, false);
             }
             self.take_keyboard(cx);
             self.show_users_page(cx);
@@ -314,10 +333,9 @@ impl Shell {
             Some(page) if page.tab == tab && tiled == Some(tab) => {}
             Some(page) if page.tab == tab => self.browser.focus_page(cx),
             Some(page) => {
-                let old = page.tab;
                 page.tab = tab;
                 if let Some(tile) = page.tile.take() {
-                    self.give_back_tile(old, tile, true);
+                    self.give_back_tile(tile, true);
                 }
                 self.browser.select(tab, cx);
             }
@@ -443,48 +461,36 @@ impl Shell {
         let was: Vec<_> = (panes.iter())
             .map(|&pane| (pane, tiles.lend(pane)))
             .collect();
-        let beside = |at: Option<Bounds<Pixels>>| {
-            (panes.iter().filter(|&&pane| pane != tab))
-                .map(|&pane| (pane, at))
-                .collect::<Vec<_>>()
-        };
         if panes.iter().any(|&pane| self.task_page_held(pane)) {
             for (pane, _) in was.iter().filter(|(_, at)| at.is_some()) {
                 self.browser.end_tile(*pane);
             }
-            let lent = was.iter().any(|(_, at)| at.is_some());
-            return (lent || tiles.shown_any()).then(|| WatchTile {
-                tiles,
-                shown: false,
-                placed: None,
-                beside: beside(None),
-                pressed: None,
-                handed: None,
-            });
+            if was.iter().any(|(_, at)| at.is_some()) || tiles.shown_any() {
+                return Some(WatchTile::new(tiles, &panes, None));
+            }
+            for &pane in &panes {
+                tiles.take_back(pane, None);
+            }
+            return None;
         }
         let at = page_in(from);
         let mut shown = Vec::new();
-        for &pane in panes.iter() {
+        for &pane in &panes {
             if !self.browser.show_tile(pane, at, TILE_RADIUS, true) {
                 break;
             }
             shown.push(pane);
         }
         if shown.len() == panes.len() {
-            return Some(WatchTile {
-                tiles,
-                shown: true,
-                placed: Some((at, TILE_RADIUS)),
-                beside: beside(Some(at)),
-                pressed: None,
-                handed: None,
-            });
+            return Some(WatchTile::new(tiles, &panes, Some(at)));
         }
-        for pane in shown {
-            self.browser.end_tile(pane);
-        }
-        for (pane, at) in was {
-            tiles.take_back(pane, at);
+        for (pane, was) in was {
+            if shown.contains(&pane) {
+                self.browser.end_tile(pane);
+                tiles.take_back(pane, None);
+            } else {
+                tiles.take_back(pane, was);
+            }
         }
         None
     }
@@ -512,6 +518,19 @@ impl Shell {
         }
         if area.page.as_ref().is_some_and(|page| page.tab == tab) {
             return true;
+        }
+        let page = self.task_area.as_mut().and_then(|area| area.page.as_mut());
+        if let Some(page) = page.filter(|page| {
+            (page.tile.as_ref()).is_some_and(|tile| tile.shown && tile.at(tab).is_some())
+        }) {
+            page.tab = tab;
+            log!("browser: task page {tab} watched");
+            self.take_keyboard(cx);
+            cx.notify();
+            return true;
+        }
+        if let Some(old) = self.task_area.as_mut().and_then(|area| area.page.take()) {
+            self.let_go_of_watch(old, true);
         }
         let tiles = tiles.or_else(|| self.talk.as_ref().map(|talk| talk.tiles(cx)));
         let tile = self.watch_tile(tab, thumb, tiles);
@@ -597,14 +616,13 @@ impl Shell {
             self.stale_pictures.push(picture.image());
         }
         if let Some(tile) = page.tile {
-            self.give_back_tile(page.tab, tile, to_conversation);
+            self.give_back_tile(tile, to_conversation);
         }
     }
 
-    fn give_back_tile(&mut self, tab: u64, tile: WatchTile, to_conversation: bool) {
-        let at = (tile.placed.filter(|_| tile.shown)).map(|(at, _)| at);
-        let beside = (tile.beside.iter()).map(|&(pane, at)| (pane, at.filter(|_| tile.shown)));
-        for (pane, at) in [(tab, at)].into_iter().chain(beside) {
+    fn give_back_tile(&mut self, tile: WatchTile, to_conversation: bool) {
+        for &(pane, at) in &tile.panes {
+            let at = at.filter(|_| tile.shown);
             if at.is_some() && !to_conversation {
                 self.browser.end_tile(pane);
                 log!("browser: task tile {pane} ended");
@@ -616,25 +634,16 @@ impl Shell {
     }
 
     fn end_watch_tiles(&mut self) {
-        let Some(page) = self.task_area.as_mut().and_then(|area| area.page.as_mut()) else {
+        let Some(tile) = self.watch_tile_mut() else {
             return;
         };
-        let tab = page.tab;
-        let Some(tile) = page.tile.as_mut() else {
-            return;
-        };
-        let shown = tile.shown;
-        (tile.shown, tile.placed, tile.pressed, tile.handed) = (false, None, None, None);
-        let beside: Vec<u64> = (tile.beside.iter_mut())
-            .map(|(pane, at)| {
-                *at = None;
-                *pane
-            })
+        let shown = std::mem::replace(&mut tile.shown, false);
+        (tile.pressed, tile.handed) = (None, None);
+        let ended: Vec<u64> = (tile.panes.iter_mut())
+            .filter_map(|(pane, at)| at.take().filter(|_| shown).map(|_| *pane))
             .collect();
-        if shown {
-            for pane in [tab].into_iter().chain(beside) {
-                self.browser.end_tile(pane);
-            }
+        for pane in ended {
+            self.browser.end_tile(pane);
         }
     }
 
@@ -702,10 +711,7 @@ impl Shell {
         let within = |at: Option<Instant>| {
             at.is_some_and(|at| now.saturating_duration_since(at).as_secs_f32() < ARM)
         };
-        let mut panes = [tab]
-            .into_iter()
-            .chain(tile.beside.iter().map(|(pane, _)| *pane));
-        let held = panes.find(|&pane| self.task_page_held(pane));
+        let held = (self.watch_panes(tab).into_iter()).find(|&pane| self.task_page_held(pane));
         let (held, held_tab) = (held.is_some(), held.unwrap_or(tab));
         let users = pressed.is_some();
         if shown && held && !users && handed.is_none() {
@@ -755,29 +761,30 @@ impl Shell {
         };
         let tab = page.tab;
         let (frames, radius) = self.watch_tile_frames(page, now);
-        let was = |pane: u64| match pane == tab {
-            true => tile.placed.map(|(at, _)| at),
-            false => (tile.beside.iter())
-                .find(|(each, _)| *each == pane)
-                .and_then(|(_, at)| *at),
-        };
-        let same = tile.placed.is_some_and(|(_, was)| was == radius)
-            && tile.beside.len() + 1 == frames.len()
-            && frames.iter().all(|&(pane, at)| was(pane) == Some(at));
+        let same = tile.radius == radius
+            && tile.panes.len() == frames.len()
+            && frames.iter().all(|&(pane, at)| tile.at(pane) == Some(at));
         if same {
             return;
         }
         let tiles = tile.tiles.clone();
-        let gone: Vec<u64> = (tile.beside.iter())
-            .map(|(pane, _)| *pane)
-            .filter(|pane| !frames.iter().any(|(each, _)| each == pane))
+        let framed = |pane: &u64| frames.iter().any(|(each, _)| each == pane);
+        let gone: Vec<(u64, bool)> = (tile.panes.iter())
+            .filter(|(pane, _)| !framed(pane))
+            .map(|(pane, at)| (*pane, at.is_some()))
             .collect();
         let came: Vec<u64> = (frames.iter())
             .map(|(pane, _)| *pane)
-            .filter(|&pane| pane != tab && !tile.beside.iter().any(|(each, _)| *each == pane))
+            .filter(|&pane| tile.panes.iter().all(|(each, _)| *each != pane))
             .collect();
-        for pane in gone {
-            self.browser.end_tile(pane);
+        let was_shown: Vec<u64> = (tile.panes.iter())
+            .filter(|(pane, at)| at.is_some() && framed(pane))
+            .map(|(pane, _)| *pane)
+            .collect();
+        for (pane, shown) in gone {
+            if shown {
+                self.browser.end_tile(pane);
+            }
             tiles.take_back(pane, None);
         }
         for &pane in &came {
@@ -788,34 +795,25 @@ impl Shell {
             if !self.browser.show_tile(pane, at, radius, true) {
                 break;
             }
-            placed.push((pane, at));
+            placed.push(pane);
         }
         if placed.len() == frames.len() {
             if let Some(tile) = self.watch_tile_mut() {
-                tile.placed = (placed.iter())
-                    .find(|(pane, _)| *pane == tab)
-                    .map(|&(_, at)| (at, radius));
-                tile.beside = (placed.into_iter())
-                    .filter(|(pane, _)| *pane != tab)
-                    .map(|(pane, at)| (pane, Some(at)))
+                tile.panes = (frames.iter())
+                    .map(|&(pane, at)| (pane, Some(at)))
                     .collect();
+                tile.radius = radius;
             }
             return;
         }
-        if let Some(tile) = (self.task_area.as_mut())
-            .and_then(|area| area.page.as_mut())
-            .and_then(|page| page.tile.take())
-        {
-            let before = (tile.beside.iter()).filter_map(|&(pane, at)| at.map(|_| pane));
-            let mut shown: Vec<u64> = before.chain(placed.iter().map(|(pane, _)| *pane)).collect();
-            shown.sort_unstable();
-            shown.dedup();
-            for pane in shown {
+        if let Some(page) = self.task_area.as_mut().and_then(|area| area.page.as_mut()) {
+            page.tile = None;
+        }
+        for &(pane, _) in &frames {
+            if placed.contains(&pane) || was_shown.contains(&pane) {
                 self.browser.end_tile(pane);
             }
-            for &(pane, _) in &frames {
-                tiles.take_back(pane, None);
-            }
+            tiles.take_back(pane, None);
         }
         self.browser.select(tab, cx);
         self.lay_out_page(cx);
@@ -1111,7 +1109,7 @@ impl Shell {
         if let Some(page) = &mut watched
             && let Some(tile) = page.tile.take()
         {
-            self.give_back_tile(page.tab, tile, true);
+            self.give_back_tile(tile, true);
         }
         if watched.is_some() {
             log!("browser: task page in its thumbnail");
@@ -1469,17 +1467,16 @@ impl Shell {
         let part = self.page_part(card_frame);
         let place = watched(part);
         if let Some(tile) = page.tile.as_ref().filter(|tile| tile.shown) {
-            let at = (tile.placed).map_or_else(|| self.watch_tile_frame(page, now).0, |(at, _)| at);
+            let at = (tile.at(page.tab)).unwrap_or_else(|| self.watch_tile_frame(page, now).0);
             if self.task_page_live() == Some(page.tab) {
                 super::permission::logged_at("task page", &self.task_page_at, page.tab, at);
             }
-            let beside = (tile.beside.iter()).filter_map(|(_, at)| *at);
-            let tiles: Vec<_> = [at].into_iter().chain(beside).collect();
+            let tiles: Vec<_> = (tile.panes.iter()).filter_map(|(_, at)| *at).collect();
             let places = self.watch_pane_places(page.tab);
-            let places = places.into_iter().map(|(_, place)| place);
+            let places: Vec<_> = places.into_iter().map(|(_, place)| place).collect();
             return Some(
                 layer
-                    .child(self.watch_tile_ground(place, places, &tiles, zoom, cx))
+                    .child(self.watch_tile_ground(&places, &tiles, zoom, cx))
                     .children(self.crash_cards(at, cx))
                     .into_any_element(),
             );
@@ -1512,15 +1509,17 @@ impl Shell {
 
     fn watch_tile_ground(
         &self,
-        place: Bounds<Pixels>,
-        panes: impl Iterator<Item = Bounds<Pixels>>,
+        places: &[Bounds<Pixels>],
         tiles: &[Bounds<Pixels>],
         zoom: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let radius = self.card_radius();
-        let outline = (!self.page_fullscreen).then(|| self.watched_outline(place).opacity(zoom));
-        let cards = panes.map(|pane| card(pane, radius, self.palette.page).opacity(zoom));
+        let outlines = (places.iter())
+            .filter(|_| !self.page_fullscreen)
+            .map(|&place| self.watched_outline(place).opacity(zoom));
+        let cards =
+            (places.iter()).map(|&pane| card(pane, radius, self.palette.page).opacity(zoom));
         let going_back = self.task_page_going_back();
         let presses = (tiles.iter().filter(|_| !going_back).enumerate()).map(|(index, at)| {
             div()
@@ -1542,7 +1541,7 @@ impl Shell {
         div()
             .absolute()
             .size_full()
-            .children(outline)
+            .children(outlines)
             .children(cards)
             .children(presses)
             .into_any_element()
