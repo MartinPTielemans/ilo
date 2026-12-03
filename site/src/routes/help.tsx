@@ -168,9 +168,9 @@ function Help() {
           Settings › Access sets how far a thread may go. <b>Look only</b> opens and reads pages.{" "}
           <b>Work on pages</b>, the default, also clicks, types, fills in forms and downloads, but
           stops before sending a message as you, ordering, paying or using your bank.{" "}
-          <b>Full access</b> lifts that. The level you pick when you start a thread is kept for
-          the next one, and Settings › Access sets it for other apps; a thread that stops can be
-          given Full access for that thread alone.
+          <b>Full access</b> lifts that. The level you pick when you start a thread is kept for the
+          next one, and Settings › Access sets it for other apps; a thread that stops can be given
+          Full access for that thread alone.
         </p>
         <p>
           A thread doesn't ask at a step it may not take: it stops there, says so in the thread, and
