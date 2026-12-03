@@ -429,7 +429,7 @@ send window 1
 send click $(row 0)
 expect '^browser: selected [0-9][0-9]*' "a click on the first Today row didn't show its tab"
 shown=$(grep '^browser: selected ' "$log" | tail -1 | cut -d' ' -f3)
-expect "^browser: loaded $shown " "the first Today tab's page didn't load once shown"
+await "^browser: loaded $shown " || fail "the first Today tab's page, opened behind, didn't load"
 send click $(row 0) alt cmd
 expect '^browser: command little via sidebar [0-9][0-9]*$' "⌥⌘-click on a Today tab's row didn't reach the sidebar"
 taken=$(grep '^browser: command little via sidebar ' "$log" | tail -1 | cut -d' ' -f6)
