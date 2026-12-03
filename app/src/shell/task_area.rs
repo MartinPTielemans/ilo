@@ -777,7 +777,7 @@ impl Shell {
             .map(|(pane, _)| *pane)
             .filter(|&pane| tile.panes.iter().all(|(each, _)| *each != pane))
             .collect();
-        let was_shown: Vec<u64> = (tile.panes.iter())
+        let mut was_shown: Vec<u64> = (tile.panes.iter())
             .filter(|(pane, at)| at.is_some() && framed(pane))
             .map(|(pane, _)| *pane)
             .collect();
@@ -788,7 +788,9 @@ impl Shell {
             tiles.take_back(pane, None);
         }
         for &pane in &came {
-            tiles.lend(pane);
+            if tiles.lend(pane).is_some() {
+                was_shown.push(pane);
+            }
         }
         let mut placed = Vec::new();
         for &(pane, at) in &frames {
