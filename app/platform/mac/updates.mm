@@ -6,6 +6,8 @@
 
 #include "../host.h"
 
+bool HostStaged();
+
 namespace {
 
 constexpr int64_t kPrewarmLimit = 90;
@@ -473,6 +475,7 @@ bool host_keep_keychain_key(void) {
       if (status == errSecSuccess) return true;
     }
     Log([NSString stringWithFormat:@"the cookie key couldn't be read: %d", (int)status]);
+    if (HostStaged()) return false;
     NSString* title = [NSString stringWithFormat:@"%@ needs its key in your Keychain", name];
     NSString* message =
         stranded
@@ -525,6 +528,7 @@ int host_carry_keychain_key(const char* from) {
 }
 
 bool host_ask_to_try_again(const char* title, const char* message) {
+  if (HostStaged()) return false;
   CFOptionFlags response = kCFUserNotificationOtherResponse;
   CFUserNotificationDisplayAlert(0, kCFUserNotificationCautionAlertLevel, nullptr, nullptr, nullptr,
                                  (__bridge CFStringRef) @(title), (__bridge CFStringRef) @(message),

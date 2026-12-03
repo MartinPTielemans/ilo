@@ -4,6 +4,7 @@
 #include "../host.h"
 
 void HostUserActed();
+bool HostStaged();
 
 namespace {
 
@@ -81,6 +82,9 @@ bool host_app_active(void) {
 }
 
 void host_needs_you_badge(int count) {
+  if (HostStaged()) {
+    return;
+  }
   NSApp.dockTile.badgeLabel = count > 0 ? [NSString stringWithFormat:@"%d", count] : nil;
   fprintf(stderr, "browser: dock badge %s\n",
           NSApp.dockTile.badgeLabel ? NSApp.dockTile.badgeLabel.UTF8String : "none");
@@ -91,6 +95,9 @@ void host_watch_needs_you(void (*clicked)(uint64_t id)) {
 }
 
 void host_needs_you_notify(uint64_t id, const char* title, const char* body) {
+  if (HostStaged()) {
+    return;
+  }
   UNUserNotificationCenter* center = Center();
   NSString* heading = @(title);
   NSString* words = @(body);

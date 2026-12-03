@@ -5,6 +5,9 @@
 
 #include "menu_window.h"
 
+bool HostStaged();
+NSScreen* HostStageScreen();
+
 void HostAddOver(NSWindow* parent, NSWindow* child);
 void HostMakeOverlay(NSWindow* window);
 NSView* HostRevealView(void* ui_view);
@@ -340,7 +343,7 @@ void host_hide_menu_window(void) {
 
 void host_menu_area(void* ui_view, bool in_reveal, double* area) {
   NSView* in = PlacedIn(ui_view, in_reveal);
-  NSScreen* screen = in.window.screen ?: NSScreen.mainScreen;
+  NSScreen* screen = in.window.screen ?: (HostStaged() ? HostStageScreen() : NSScreen.mainScreen);
   const NSRect visible = screen.visibleFrame;
   const NSPoint top_left = FromScreen(in, NSMakePoint(NSMinX(visible), NSMaxY(visible)));
   const NSPoint bottom_right = FromScreen(in, NSMakePoint(NSMaxX(visible), NSMinY(visible)));
