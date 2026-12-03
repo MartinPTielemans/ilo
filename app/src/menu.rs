@@ -2770,7 +2770,13 @@ impl Render for ContextMenu {
             on(Pointer::Pressed),
             on(Pointer::RightPressed),
         );
-        let (released, right_released) = (on(Pointer::Released), on(Pointer::Released));
+        let released = on(Pointer::Released);
+        let right_released = cx.listener(
+            |menu: &mut Self, at: &Point<Pixels>, _: &mut Window, cx: &mut Context<Self>| {
+                menu.pointer(Pointer::Released, *at, cx);
+                menu.changed(cx);
+            },
+        );
         root.on_mouse_move(move |event: &MouseMoveEvent, window, cx| {
             moved(&event.position, window, cx)
         })
