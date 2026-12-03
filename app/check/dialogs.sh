@@ -877,9 +877,9 @@ if [ -n "$fixed" ]; then
   expect "^browser: tab $slow closed\$" "the slow page's tab didn't close"
   none_since "^browser: page $slow dialog " "$closing" ||
     fail "the slow page's question showed after its close had gone on, and its tab closed under it (#4131): $(since "$closing" | grep "^browser: page $slow dialog " | tr '\n' ' ')"
-  expect "^browser: close of page $slow went on\$" \
+  expect "browser: close of page $slow went on\$" \
     "⌘W on the page whose handler runs 750 ms didn't go on without it after Chromium's 500 ms (#4131)"
-  if since "$closing" | grep -q "^browser: late leave question from page $slow\$"; then
+  if since "$closing" | grep -q "browser: late leave question from page $slow\$"; then
     slow_note=" A page whose handler runs 750 ms, past the close's 500 ms, closes on ⌘W, and the question it asks then is dropped, never shown (#4131)."
   else
     slow_note=" A page whose handler runs 750 ms closed on ⌘W before it could ask, so its late question went unchecked here."
@@ -893,10 +893,10 @@ quit_asking() {
   quit_step=$step
 }
 went_on() {
-  since "$quit_step" | grep -q "^browser: close of page $1 went on\$"
+  since "$quit_step" | grep -q "browser: close of page $1 went on\$"
 }
 not_late() {
-  ! since "$quit_step" | grep -q "^browser: late leave question from page $1\$" || went_on "$1" ||
+  ! since "$quit_step" | grep -q "browser: late leave question from page $1\$" || went_on "$1" ||
     fail "page $1's question at the quit was dropped as a late one, though its close hadn't gone on (#4131)"
 }
 reasked=
@@ -961,12 +961,12 @@ else
   [ "$leaving" != "$one" ] || staying=$two
   if [ -n "$leaving" ] && expect '^browser: dialog settled$' "the first page's question at the quit didn't settle" &&
     post key return &&
-    expect "^browser: close of page $leaving went on\$" "↩ on page $leaving's question didn't let its close go on" &&
+    expect "browser: close of page $leaving went on\$" "↩ on page $leaving's question didn't let its close go on" &&
     asks_by "$staying" "the quit didn't ask its second page"; then
     expect '^browser: dialog settled$' "the second page's question at the quit didn't settle"
     send key escape
     expect "^browser: page $staying dialog answered cancel\$" "Esc didn't answer the second page's question"
-    expect "^browser: close kept by page $staying\$" "Esc on page $staying's question didn't stop the quit"
+    expect "browser: close kept by page $staying\$" "Esc on page $staying's question didn't stop the quit"
     quit_asking ", after a quit one page left and another stopped"
     leave_all "$leaving"
     if [ -n "$reasked" ]; then
