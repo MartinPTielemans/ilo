@@ -345,7 +345,15 @@ impl menu::Host for MenuHost {
                     click_count: 1,
                     first_mouse: false,
                 };
-                window.dispatch_event(gpui::PlatformInput::MouseDown(press), cx);
+                let _handled = window.dispatch_event(gpui::PlatformInput::MouseDown(press), cx);
+                #[cfg(target_os = "linux")]
+                browser::log!(
+                    "browser: menu pressed under at {:.0},{:.0}, hovered {}, handled {}",
+                    f32::from(at.x),
+                    f32::from(at.y),
+                    window.is_window_hovered(),
+                    _handled.propagate
+                );
             }))
             .ok();
         });
