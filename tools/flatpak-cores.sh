@@ -53,7 +53,7 @@ read_cores() {
       grep -v 'during file-backed mapping note processing' | sed "s#$root/#/#g" | cat -s \
         > "$out/$name.txt" || true
     rm -f "$core"
-    echo "::warning::The Flatpak's ${exe##*/} died on signal $signal at $when. Its backtrace is $name.txt in the artifact ilo-flatpak-traces."
+    echo "::warning::The Flatpak's ${exe##*/} died on signal $signal at $when. Its backtrace is $name.txt in the artifact woven-flatpak-traces."
     grep -E '^(Core was generated|Program terminated)' "$out/$name.txt" || true
     sed -n '/^== The thread that died/,/^== Every thread/p' "$out/$name.txt" | grep '^#' | head -15 || true
   done

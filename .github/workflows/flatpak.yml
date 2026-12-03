@@ -33,11 +33,17 @@ on:
     secrets:
       SENTRY_AUTH_TOKEN:
         required: false
+    outputs:
+      built:
+        description: Whether an engine fit and the woven-flatpak artifact holds the bundle
+        value: ${{ jobs.bundle.outputs.built }}
 
 jobs:
   bundle:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    outputs:
+      built: ${{ steps.engine.outputs.found }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -112,7 +118,7 @@ jobs:
       - if: ${{ steps.engine.outputs.found == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ilo-flatpak
+          name: woven-flatpak
           path: app/build/woven.flatpak
           retention-days: ${{ inputs.try && 1 || 14 }}
 
@@ -191,7 +197,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ always() && steps.command.outcome != 'skipped' }}
         with:
-          name: ilo-flatpak-command
+          name: woven-flatpak-command
           path: app/build/flatpak-command
           if-no-files-found: ignore
           retention-days: ${{ inputs.try && 1 || 0 }}
@@ -212,7 +218,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ always() && steps.engine.outputs.found == 'true' && !inputs.release }}
         with:
-          name: ilo-flatpak-crashes
+          name: woven-flatpak-crashes
           path: app/build/flatpak-crashes
           if-no-files-found: ignore
           retention-days: ${{ inputs.try && 1 || 0 }}
@@ -256,7 +262,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ always() && steps.server.outcome == 'success' }}
         with:
-          name: ilo-flatpak-sign-in
+          name: woven-flatpak-sign-in
           path: app/build/check
           if-no-files-found: ignore
           retention-days: ${{ inputs.try && 1 || 0 }}
@@ -278,7 +284,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ always() && steps.policies.outcome != 'skipped' }}
         with:
-          name: ilo-flatpak-policies
+          name: woven-flatpak-policies
           path: app/build/check
           if-no-files-found: ignore
           retention-days: ${{ inputs.try && 1 || 0 }}
@@ -306,7 +312,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ always() && steps.paste.outcome != 'skipped' }}
         with:
-          name: ilo-flatpak-paste
+          name: woven-flatpak-paste
           path: |
             app/build/paste-x11
             app/build/paste-wayland
@@ -326,7 +332,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ always() && steps.page-menu.outcome != 'skipped' }}
         with:
-          name: ilo-flatpak-page-menu
+          name: woven-flatpak-page-menu
           path: app/build/check
           if-no-files-found: ignore
           retention-days: ${{ inputs.try && 1 || 0 }}
@@ -349,7 +355,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ always() && steps.cores.outputs.found == 'true' }}
         with:
-          name: ilo-flatpak-traces
+          name: woven-flatpak-traces
           path: app/build/flatpak-traces
           if-no-files-found: ignore
           retention-days: ${{ inputs.try && 1 || 0 }}
@@ -357,7 +363,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ always() && steps.engine.outputs.found == 'true' }}
         with:
-          name: ilo-flatpak-start
+          name: woven-flatpak-start
           path: app/build/flatpak-start
           if-no-files-found: ignore
           retention-days: ${{ inputs.try && 1 || 0 }}

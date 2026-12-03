@@ -290,7 +290,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: ilo-flatpak
+          name: woven-flatpak
           path: ${{ runner.temp }}/bundle
 
       - name: Repository
@@ -704,7 +704,7 @@ jobs:
           retention-days: ${{ needs.version.outputs.trial == 'true' && 1 || 0 }}
 
   nightly:
-    needs: [version, appcast]
+    needs: [version, appcast, linux]
     if: ${{ !cancelled() && needs.version.outputs.nightly == 'true' && needs.appcast.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
@@ -731,6 +731,13 @@ jobs:
         with:
           name: notes
           path: ${{ runner.temp }}/notes
+      - uses: actions/download-artifact@v4
+        if: ${{ needs.linux.outputs.built == 'true' }}
+        with:
+          name: woven-flatpak
+          path: ${{ runner.temp }}/linux
+      - if: ${{ needs.linux.outputs.built == 'true' }}
+        run: mv "$RUNNER_TEMP/linux/woven.flatpak" "$RUNNER_TEMP/assets/woven-linux-x86_64-$BUILD.flatpak"
 
       - run: |
           tools/nightly-release.sh "$TAG" "$RELEASE" "$COMMIT" "woven $VERSION nightly $BUILD (${COMMIT:0:7})" \
