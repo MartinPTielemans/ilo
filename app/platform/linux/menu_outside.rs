@@ -327,8 +327,11 @@ pub(crate) fn focus_moved_under() -> bool {
     let under =
         |top| X_CATCHERS.with_borrow(|catchers| catchers.iter().any(|&(parent, _)| parent == top));
     let kept = top.is_some_and(|top| Some(top) == menu || under(top));
+    let parents: Vec<_> =
+        X_CATCHERS.with_borrow(|catchers| catchers.iter().map(|&(parent, _)| parent).collect());
+    let ui_view = SHOWN.get().map(|shown| shown.ui_view as usize);
     browser::log!(
-        "browser: menu focus moved to {:?}, kept {kept}",
+        "browser: menu focus moved to {:#x} under {top:#x?}, menu {menu:#x?}, catchers on {parents:#x?}, ui view {ui_view:#x?}, kept {kept}",
         focus.focus
     );
     extern "C" fn pump_queued() {
