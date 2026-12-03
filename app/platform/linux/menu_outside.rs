@@ -300,7 +300,7 @@ fn pump() {
                 x.allow_events(allow, press.time).ok();
                 x.flush().ok();
             }
-            Event::ButtonRelease(release) => {
+            Event::ButtonRelease(release) if !(4..=7).contains(&release.detail) => {
                 pressed_on_x11(&x, RELEASED, release.root, release.root_x, release.root_y);
             }
             Event::Error(error) => {
