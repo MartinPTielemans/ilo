@@ -5,3 +5,6 @@ links@wayland #3159 2026-12-01 the driver can't do "insert
 peek-motion@wayland #2640 2026-11-20 a frame shows the window's page undimmed inside Peek's card
 arrange-order #3993 2026-11-23 turning on a file for 300 things made a task of
 arrange-order #3993 2026-11-23 a width change with a file for 300 things made a task of
+rules #4688 2026-12-03 the hand-off didn't end as its page moved on past the step
+mcp #4684 2026-12-03 the hand-off of the split view's left page
+media #4685 2026-12-03 the Mini Player's first frame was

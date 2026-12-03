@@ -1,1 +1,5 @@
 perf #2138 2026-11-25 ilo took more than 10 % over Chrome on this runner: memory,
+rules #4709 2026-12-03 the hand-off didn't end as its page moved on past the step
+link-cards #4700 2026-12-03 an agent's page: the page didn't get the ⇧
+overlays #4703 2026-12-03 the host floats edge knot as well
+peek-motion #4704 2026-12-03 Peek's page was resized more than once, or not to its resting size
