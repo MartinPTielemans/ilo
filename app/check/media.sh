@@ -343,11 +343,24 @@ mini_player() {
   send key w cmd
   expect '^browser: settings hidden$' "⌘W didn't hide Settings"
 }
+mini_player off
+shown "$b"
+shown_again "$f"
+send key k
+expect "^browser: title $f asked 1\$" "with the Mini Player off in Settings, the call still floated"
+send click $page_point
+mini_player on
+shown "$b"
+expect "^browser: title $f floating\$" "with the Mini Player on again, the call didn't float"
+kept_keys
+shown "$f"
+expect "^browser: title $f landed\$" "the call floating again didn't come back with its tab"
+send click $page_point
 floats Block site-controls-pip.png
 shown "$b"
 shown_again "$f"
 send key k
-expect "^browser: title $f asked 1\$" "blocked in its Site Controls, the call still floated"
+expect "^browser: title $f asked 2\$" "blocked in its Site Controls, the call still floated"
 floats Allow
 shown "$b"
 expect "^browser: title $f floating\$" "allowed in its Site Controls, the call didn't float"
@@ -431,20 +444,6 @@ else
 fi
 shown "$f"
 expect "^browser: title $f landed\$" "the call allowed to float didn't come back with its tab"
-send click $page_point
-floats Ask
-mini_player off
-shown "$b"
-shown_again "$f"
-send key k
-expect "^browser: title $f asked 2\$" "with the Mini Player off in Settings, the call still floated"
-send click $page_point
-mini_player on
-shown "$b"
-expect "^browser: title $f floating\$" "with the Mini Player on again, the call didn't float"
-kept_keys
-shown "$f"
-expect "^browser: title $f landed\$" "the call floating again didn't come back with its tab"
 send click $page_point
 send key e
 expect "^browser: title $f ended\$" "e didn't end the floating call"
