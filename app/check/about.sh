@@ -31,7 +31,7 @@ if windows; then
 fi
 if [ "$(uname)" != Darwin ]; then
   check_layout
-  control="170 $((${content#*x} - 25))"
+  control="$(($(token shell.library library-back-inset) + $(token shell library-button) + $(token shell nav-size) / 2)) $((${content#*x} - 25))"
   app_menu=$(cased "Settings…, Import from Other Browsers…, Privacy Policy, About $product, Quit $product")
   post click $control
   expect "^browser: menu shown $app_menu\$" "a click on the footer's menu control didn't show ilo's menu: \
