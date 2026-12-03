@@ -81,7 +81,7 @@ pub(crate) fn shell_with_view(ui_view: *mut c_void) -> WeakEntity<Shell> {
     })
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) fn handle_with_view(ui_view: *mut c_void) -> Option<AnyWindowHandle> {
     WINDOWS.with_borrow(|windows| {
         windows
