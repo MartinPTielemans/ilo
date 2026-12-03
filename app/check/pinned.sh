@@ -300,7 +300,13 @@ expect '^browser: command back-to-pinned-url via page$' "⌘↩ didn't run Back 
 expect "^browser: loaded $c $site\$" "⌘↩ didn't land where the pinned URL redirects"
 expect "^browser: page $c away 0\$" "the pinned tab read as away where its pinned URL redirects"
 send key z cmd
-expect '^browser: command undo via \(ui\|page\)$' "⌘Z didn't undo the redirecting pinned URL"
+expect '^browser: command undo via \(ui\|page\)$' "⌘Z didn't undo Back to Pinned URL"
+expect "^browser: page $c away 1\$" "⌘Z didn't take Back to Pinned URL back to the page it was on"
+send key z cmd
+expect '^browser: command undo via \(ui\|page\)$' "the second ⌘Z didn't undo the redirecting pinned URL"
+send key return cmd
+expect '^browser: command back-to-pinned-url via page$' "⌘↩ didn't run Back to Pinned URL"
+expect "^browser: loaded $c $site\$" "⌘↩ didn't load the pinned URL ⌘Z gave back"
 link_away
 send move $(pinned_favicon 0)
 expect "^browser: hover tab $c close \(0\|−\) favicon $c\$" \
