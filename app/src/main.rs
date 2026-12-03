@@ -101,11 +101,11 @@ mod link_preview_window;
 mod link_rules_host;
 mod little_sites_host;
 #[cfg(target_os = "linux")]
-#[path = "../platform/linux/menu_window.rs"]
-mod menu_window;
-#[cfg(target_os = "linux")]
 #[path = "../platform/linux/menu_outside.rs"]
 mod menu_outside;
+#[cfg(target_os = "linux")]
+#[path = "../platform/linux/menu_window.rs"]
+mod menu_window;
 #[cfg(target_os = "linux")]
 #[path = "../platform/linux/motion.rs"]
 mod motion;
