@@ -679,6 +679,9 @@ fn target_in(window: xproto::Window, x: f64, y: f64) -> Option<Target> {
 }
 
 fn target_at(x: f64, y: f64) -> Option<Target> {
+    if let Some(first_run) = crate::first_run_window::shown() {
+        return target_in(first_run as usize as u32, x, y);
+    }
     target_at_in(driven()?, x, y)
 }
 

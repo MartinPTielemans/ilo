@@ -4,6 +4,11 @@ thread_local! {
     static FIRST_RUN: Cell<*mut c_void> = const { Cell::new(std::ptr::null_mut()) };
 }
 
+pub(crate) fn shown() -> Option<*mut c_void> {
+    let view = FIRST_RUN.get();
+    (!view.is_null()).then_some(view)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn host_add_first_run(first_run_view: *mut c_void) {
     FIRST_RUN.set(first_run_view);
