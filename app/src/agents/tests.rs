@@ -2541,6 +2541,50 @@ fn shop_tree_named(button: &str) -> String {
 }
 
 #[gpui::test]
+fn typing_into_a_colour_field_is_refused_with_nothing_typed(cx: &mut TestAppContext) {
+    let (agents, browser, _) = connected(cx);
+    let answer = call(
+        &agents,
+        "claude-code",
+        "open_tab",
+        json!({ "url": "example.com" }),
+        cx,
+    );
+    let tree = json!({ "nodes": [
+        { "nodeId": "1", "role": { "value": "RootWebArea" }, "name": { "value": "Paint" },
+          "childIds": ["2"] },
+        { "nodeId": "2", "role": { "value": "ColorWell" }, "name": { "value": "Tint" },
+          "backendDOMNodeId": 61 },
+    ]});
+    let opened = page_done(&agents, &browser, answer, tree.to_string(), cx);
+    assert!(
+        opened.text.contains("- ColorWell \"Tint\" [e1]"),
+        "{}",
+        opened.text
+    );
+    let sent = browser.pages.borrow().len();
+    let answer = call(
+        &agents,
+        "claude-code",
+        "type",
+        json!({ "ref": "e1", "text": "#ff0000" }),
+        cx,
+    );
+    let refused = answer
+        .try_recv()
+        .expect("type of a colour field answered at once");
+    assert!(refused.error, "{}", refused.text);
+    assert!(
+        refused
+            .text
+            .contains("can't be set by a click or by typing"),
+        "{}",
+        refused.text
+    );
+    assert_eq!(browser.pages.borrow().len(), sent);
+}
+
+#[gpui::test]
 fn navigate_answers_with_the_text_it_asks_for(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
     let wrong = call(
@@ -6270,7 +6314,9 @@ fn a_tab_moved_away_while_its_page_answers_is_the_cores_to_refuse(cx: &mut TestA
     );
     space(1);
     page_answers(&agents, &browser, 10, Closed::Asks, cx);
-    let refused = answer.recv().unwrap();
+    let refused = answer
+        .try_recv()
+        .expect("type of a colour field answered at once");
     assert!(refused.error);
     assert_eq!(refused.text, "The tab isn't in the agent's own Space.");
     assert!(stops(&agents, cx).is_empty(), "{:?}", stops(&agents, cx));

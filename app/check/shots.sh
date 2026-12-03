@@ -20,8 +20,12 @@ loaded_in() {
 }
 open_tab() {
   before=$(today)
-  send key t cmd
-  expect '^browser: command bar shown$' "⌘T didn't open the command bar"
+  if [ -z "$before" ]; then
+    resting_key t "empty Space"
+  else
+    send key t cmd
+    expect '^browser: command bar shown$' "⌘T didn't open the command bar"
+  fi
   send type "$1"
   send key return
   expect "^browser: today [0-9][0-9]*${before:+ $before}\$" "the tab for $1 didn't open at the top of Today"

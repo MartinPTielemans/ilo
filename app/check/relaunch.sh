@@ -273,32 +273,79 @@ quit
 
 serve
 asks='data:text/html,<title>asks</title><script>onkeydown = () => { onbeforeunload = e => e.preventDefault(); document.title = "armed" }</script>'
-launch_logged "$out/relaunch-stopped.log" "$asks"
-await '^browser: title [0-9]* asks$' || fail "the page that asks before it's left didn't load"
-asking=$(grep '^browser: title [0-9]* asks$' "$log" | tail -1 | cut -d' ' -f3)
-send click $page_point
-send key u
-expect "^browser: title $asking armed\$" "the page didn't ask to be asked before it's left"
-post key q cmd
-expect "^browser: dialog shown Quit $product?\$" "⌘Q didn't ask before quitting"
-expect '^browser: dialog settled$' "the dialog asking to quit didn't settle"
-post key return
-expect "^browser: page $asking dialog Leave " "the quit didn't ask the page that asks before it's left"
-expect '^browser: dialog settled$' "the page's question at the quit didn't settle"
-send key escape
-expect "^browser: page $asking dialog answered cancel\$" "Esc didn't stay on the page, stopping the quit"
-open_from_bar "${site}welcome.html"
-kept=$tab
-kept_today=$(today)
-post key q cmd
-expect "^browser: dialog shown Quit $product?\$" "⌘Q didn't ask before quitting, after a quit the page stopped"
-expect '^browser: dialog settled$' "the dialog asking to quit didn't settle, after a quit the page stopped"
-post key return
-expect "^browser: page $asking dialog Leave " "the second quit didn't ask the page that asks before it's left"
-expect '^browser: dialog settled$' "the page's question at the second quit didn't settle"
-post key return
-exec 3>&-
-exited
+asked_late() {
+  logged "browser: \(late leave question from page $asking\|close of page $asking went on\)\$" "$quit_step"
+}
+went_on_unseen() {
+  ! logged "^browser: page $asking dialog Leave " "$quit_step" ||
+    fail "the page's question showed at the quit, yet the quit went on without its answer (#4131): $(since "$quit_step" | grep -e "^browser: page $asking dialog " -e "^browser: late leave question " -e "^browser: close " | tr '\n' ' ')"
+}
+in_time() {
+  wait_begins
+  for _ in $(seq 100); do
+    asked_late && return 1
+    logged "$1" && return 0
+    if ! kill -0 "$pid" 2>/dev/null; then
+      asked_late && return 1
+      logged "$1" && return 0
+      ran_out "$1" "$step" exited
+      fail "the app exited: $2"
+    fi
+    sleep 0.1
+  done
+  ran_out "$1" "$step"
+  fail "$2"
+}
+quit_asking() {
+  post key q cmd
+  expect "^browser: dialog shown Quit $product?\$" "$1"
+  expect '^browser: dialog settled$' "the dialog asking to quit didn't settle${2:-}"
+  post key return
+  quit_step=$step
+}
+keeps_close=
+! engine_has ../core/tab.cc ../core/leave_dialog.cc || keeps_close=1
+stays() {
+  post key escape
+  in_time "^browser: page $asking dialog answered cancel\$" "Esc didn't answer the page's question at the quit" || return 1
+  [ -z "$keeps_close" ] ||
+    in_time "browser: close kept by page $asking\$" "Esc answered the page's question, but the quit went on"
+}
+asks_again() {
+  open_from_bar "${site}welcome.html"
+  kept=$tab
+  kept_today=$(today)
+  quit_asking "⌘Q didn't ask before quitting, after a quit the page stopped" ", after a quit the page stopped"
+  in_time "^browser: page $asking dialog Leave " "the second quit didn't ask the page that asks before it's left" &&
+    in_time '^browser: dialog settled$' "the page's question at the second quit didn't settle" &&
+    post key return
+}
+saved_before_stopped=$out/relaunch-before-stopped.json
+cp "$saved" "$saved_before_stopped"
+late_quits=0
+stopped_log=$out/relaunch-stopped.log
+while :; do
+  launch_logged "$stopped_log" "$asks"
+  await '^browser: title [0-9]* asks$' || fail "the page that asks before it's left didn't load"
+  asking=$(grep '^browser: title [0-9]* asks$' "$log" | tail -1 | cut -d' ' -f3)
+  send click $page_point
+  send key u
+  expect "^browser: title $asking armed\$" "the page didn't ask to be asked before it's left"
+  quit_asking "⌘Q didn't ask before quitting"
+  if in_time "^browser: page $asking dialog Leave " "the quit didn't ask the page that asks before it's left" &&
+    in_time '^browser: dialog settled$' "the page's question at the quit didn't settle" &&
+    stays && asks_again; then
+    exited
+    break
+  fi
+  exited
+  went_on_unseen
+  late_quits=$((late_quits + 1))
+  [ "$late_quits" -lt 3 ] ||
+    fail "the page's question came after the quit had gone on in 3 launches running, so none checked both a quit it stopped and the quit after it (#4131)"
+  cp "$saved_before_stopped" "$saved"
+  stopped_log=$out/relaunch-stopped-after-late-$late_quits.log
+done
 launch_logged "$out/relaunch-after-stopped.log"
 await '^browser: restored in ' || fail "the relaunch after a quit the page stopped didn't restore the Spaces"
 await "^browser: page [0-9]* back [01] forward [01] loading [01] ${site}welcome.html\$" ||
@@ -311,6 +358,9 @@ done
 await "^browser: today$placed\$" ||
   fail "the tab opened after a quit the page stopped came back as tab $welcome, but not at its place in Today, which was \"$kept_today\" with it as $kept (#3494): $(grep '^browser: today ' "$log" | tail -3 | tr '\n' ' ')"
 
+late_note=
+[ "$late_quits" = 0 ] ||
+  late_note=" The page's question came only after the quit had gone on $late_quits time(s), and those quits went on without showing it (#4131)."
 states=
 if [ -n "$wayland" ]; then
   quit_by_key
@@ -341,5 +391,5 @@ for later in "$out"/relaunch-*.log; do
     fail "$(basename "$later") swept old stores, which a data folder's first launch marks it as having none of"
 done
 
-echo "ok: after ⌘Q, every regular window comes back at its frame, in its Space, stacked as it was with the one in front key; a window closed before the quit and a private window don't.$behind_maximized ⌘N with windows open cascades from the one in front at its size, and after the last regular window closes the next launch opens at its frame, not a private window's.$maximized$states A window showing no page as the app quits comes back at its frame, and a quit a page stops leaves the session saving, so a tab opened after it comes back. A data folder's first launch, however short, marks it as having no old Safari's-engine stores, so no later launch sweeps them. Window: $out/relaunch-two.png"
+echo "ok: after ⌘Q, every regular window comes back at its frame, in its Space, stacked as it was with the one in front key; a window closed before the quit and a private window don't.$behind_maximized ⌘N with windows open cascades from the one in front at its size, and after the last regular window closes the next launch opens at its frame, not a private window's.$maximized$states A window showing no page as the app quits comes back at its frame, and a quit a page stops leaves the session saving, so a tab opened after it comes back.$late_note A data folder's first launch, however short, marks it as having no old Safari's-engine stores, so no later launch sweeps them. Window: $out/relaunch-two.png"
 echo "  Launch with one window: $one; with two: $two"

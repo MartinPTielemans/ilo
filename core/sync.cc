@@ -29,6 +29,8 @@
 #include "base/no_destructor.h"
 #include "base/observer_list.h"
 #include "base/path_service.h"
+#include "base/power_monitor/power_monitor.h"
+#include "base/power_monitor/power_observer.h"
 #include "base/scoped_observation.h"
 #include "base/strings/escape.h"
 #include "base/strings/string_split.h"
@@ -503,7 +505,8 @@ struct Asked {
 class Account : public syncer::SyncServiceObserver,
                 public syncer::ProtocolEventObserver,
                 public SyncRelay::Delegate,
-                public network::NetworkConnectionTracker::NetworkConnectionObserver {
+                public network::NetworkConnectionTracker::NetworkConnectionObserver,
+                public base::PowerSuspendObserver {
  public:
   static Account& Get() {
     static base::NoDestructor<Account> account;
@@ -576,6 +579,7 @@ class Account : public syncer::SyncServiceObserver,
   GURL SyncUrl() { return Server(); }
 
   void Start() {
+    base::PowerMonitor::GetInstance()->AddPowerSuspendObserver(this);
     device_name_ = SyncDeviceLabel(std::string());
     base::SysInfo::GetHardwareInfo(base::BindOnce([](base::SysInfo::HardwareInfo info) {
       Get().device_name_ = SyncDeviceLabel(info.model);
@@ -592,7 +596,7 @@ class Account : public syncer::SyncServiceObserver,
       return false;
     }
     if (SignedIn() || signing_in_) {
-      SignOut();
+      SignOutNow();
     }
     server_ = server.empty() ? GURL() : url.DeprecatedGetOriginAsURL();
     problem_ = BC_SYNC_PROBLEM_NONE;
@@ -660,6 +664,26 @@ class Account : public syncer::SyncServiceObserver,
   }
 
   void SignOut() {
+    if (leaving_) {
+      return;
+    }
+    if (!SignedIn()) {
+      SignOutNow();
+      return;
+    }
+    leaving_ = true;
+    sync_spaces::StopShowing(
+        base::BindOnce(&Account::Left, weak_factory_.GetWeakPtr(), generation_));
+  }
+
+  void Left(int generation) {
+    leaving_ = false;
+    if (generation == generation_) {
+      SignOutNow();
+    }
+  }
+
+  void SignOutNow() {
     if (SignedIn()) {
       Fetch("POST", Server().Resolve("/revoke"), std::string(),
             "token=" + base::EscapeUrlEncodedData(refresh_, true), base::DoNothing());
@@ -1098,6 +1122,8 @@ class Account : public syncer::SyncServiceObserver,
     if (SignedIn()) {
       StartSyncing();
       ConnectRelay();
+    } else {
+      sync_spaces::Off();
     }
     Notify();
   }
@@ -1423,6 +1449,8 @@ class Account : public syncer::SyncServiceObserver,
     trouble_cycles_.Reset();
     cycle_refused_ = sync_trouble::Refused();
     commit_request_.reset();
+    answered_.Clear();
+    sync_spaces::Off();
     refresh_.clear();
     access_.clear();
     SetSecret(std::nullopt);
@@ -1446,6 +1474,7 @@ class Account : public syncer::SyncServiceObserver,
   }
 
   void StartSyncing() {
+    sync_spaces::Away();
     syncer::SyncService* service = Service();
     if (service && !sync_observation_.IsObserving()) {
       ObserveService(service);
@@ -1566,6 +1595,8 @@ class Account : public syncer::SyncServiceObserver,
     } else if (*type == "Commit Response") {
       CountRefused(value);
       commit_request_.reset();
+    } else if (*type == "GetUpdates Response") {
+      answered_.PutAll(sync_trouble::Answered(value));
     }
   }
 
@@ -1604,6 +1635,8 @@ class Account : public syncer::SyncServiceObserver,
 
   void OnStateChanged(syncer::SyncService* sync) override {
     LogState(sync);
+    sync_spaces::SyncActive(sync->GetTransportState() ==
+                            syncer::SyncService::TransportState::ACTIVE);
     if (starting_over_ && sync->IsEngineInitialized()) {
       starting_over_ = HasPassphrase().value_or(true);
       if (!starting_over_ && !setup_ &&
@@ -1621,7 +1654,24 @@ class Account : public syncer::SyncServiceObserver,
                                                cycle.commit_result, cycle_refused_);
     trouble_cycles_.Ended(trouble, cycle_refused_, snapshot.sync_start_time(), base::Time::Now());
     cycle_refused_ = sync_trouble::Refused();
+    const bool downloaded =
+        cycle.last_download_updates_result.type() == syncer::SyncerError::Type::kSuccess &&
+        !sync->GetUserSettings()->IsPassphraseRequired();
+    const auto up_to_date = [&](syncer::DataType type) {
+      return downloaded && answered_.Has(type) &&
+             sync->GetDownloadStatusFor(type) ==
+                 syncer::SyncService::DataTypeDownloadStatus::kUpToDate;
+    };
+    sync_spaces::Downloaded(snapshot.sync_start_time(), up_to_date(syncer::ILO_SPACE),
+                            up_to_date(syncer::DEVICE_INFO));
+    answered_.Clear();
     OnStateChanged(sync);
+  }
+
+  void OnResume() override {
+    if (SignedIn()) {
+      sync_spaces::Away();
+    }
   }
   void OnSyncShutdown(syncer::SyncService* sync) override {
     setup_.reset();
@@ -1682,6 +1732,10 @@ class Account : public syncer::SyncServiceObserver,
   }
 
   void OnRelayOpen() override {
+    if (!relay_) {
+      return;
+    }
+    sync_spaces::Away();
     relay_open_ = true;
     relay_wait_.Opened(base::TimeTicks::Now());
     if (request_) {
@@ -2003,6 +2057,7 @@ class Account : public syncer::SyncServiceObserver,
   }
 
   bool loaded_ = false;
+  bool leaving_ = false;
   scoped_refptr<os_crypt_async::Encryptor> encryptor_;
   GURL server_;
   GURL google_;
@@ -2059,6 +2114,7 @@ class Account : public syncer::SyncServiceObserver,
   sync_trouble::Cycles trouble_cycles_;
   sync_trouble::Refused cycle_refused_;
   std::unique_ptr<syncer::ProtocolEvent> commit_request_;
+  syncer::DataTypeSet answered_;
   std::string logged_state_;
 
   base::WeakPtrFactory<Account> weak_factory_{this};

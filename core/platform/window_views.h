@@ -87,6 +87,8 @@ void ShowTile(content::WebContents* contents,
 
 void ResizeTilePage(content::WebContents* contents, const gfx::Size& size);
 
+void GiveAgentPageScreenOf(content::WebContents* contents, views::Widget* window);
+
 std::string DescribeTile(content::WebContents* contents);
 
 void EndTile(content::WebContents* contents, bool leaves_window);

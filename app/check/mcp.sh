@@ -1306,9 +1306,22 @@ addEventListener("load", () => say("made", 0));
   sized_tab=$(printf '%s\n' "$opened" | sed -n '1s/^Opened tab \([0-9]*\)\..*/\1/p')
   [ -n "$sized_tab" ] || fail "open_tab sized.html answered: $opened"
   served "localhost:$port/size?made=" "the agent's sized.html never sent its size as it loaded"
-  sent_size() { sed -n "s|.*localhost:$port/size?$1=\([0-9]*x[0-9]*&resized=[0-9]*\).*|\1|p" "$out/site.log" | tail -1; }
+  sent_size() { sed -n "s|.*localhost:$port/size?$1=\([0-9]*x[0-9]*\)&resized=\([0-9]*\)&dpr=\([0-9.]*\)&.*|\1\&dpr=\3\&resized=\2|p" "$out/site.log" | tail -1; }
   sent_resizes() { sed -n "s|.*localhost:$port/size?$1=.*&dpr=\([0-9.]*\)&drew=\([01]\)&seen=\([^ ]*\).*|dpr \1, drew \2, resizes \3|p" "$out/site.log" | tail -1; }
   made=$(sent_size made)
+  for sized_host in 127.0.0.1 localhost; do
+    loads=$(grep -c "$sized_host:$port/size?made=" "$out/site.log" || true)
+    navigated=$(call navigate "{\"tab\":$sized_tab,\"url\":\"$sized_host:$port/sized.html?from-another-site\"}")
+    case "$navigated" in "error: "*) fail "the agent's navigate to sized.html on $sized_host, from another site, answered: $navigated" ;; esac
+    for _ in $(seq 100); do
+      [ "$(grep -c "$sized_host:$port/size?made=" "$out/site.log" || true)" -gt "$loads" ] && break
+      sleep 0.1
+    done
+    [ "$(grep -c "$sized_host:$port/size?made=" "$out/site.log" || true)" -gt "$loads" ] ||
+      fail "the agent's sized.html on $sized_host, navigated to from another site, never sent its size as it loaded"
+  done
+  [ "$(sent_size made)" = "$made" ] ||
+    fail "the agent's page, back from another site in a new view, loaded at $(sent_size made), not at $made as at first ($(sent_resizes made))"
   for when in before watched; do
     [ "$when" = before ] || watch "$sized_tab"
     ref=$(call snapshot "{\"tab\":$sized_tab}" | sed -n 's/.*- button "Say size" \[\(e[0-9]*\)\].*/\1/p' | head -1)
@@ -1320,7 +1333,7 @@ addEventListener("load", () => say("made", 0));
   before=$(sent_size before)
   watched_size=$(sent_size watched)
   [ "$before" = "$made" ] ||
-    fail "the agent's page was laid out again before it was watched: loaded at ${made%%&*} after ${made##*=} resizes, at ${before%%&*} after ${before##*=} before the watch ($(sent_resizes before))"
+    fail "the agent's page was laid out again before it was watched: loaded at ${made%%&*} after ${made##*=} resizes, at ${before%%&*} after ${before##*=} before the watch (made: $(sent_resizes made); before: $(sent_resizes before))"
   [ "$watched_size" = "$before" ] ||
     fail "the agent's page was laid out again as it was watched: at ${before%%&*} after ${before##*=} resizes before the watch, watched at ${watched_size%%&*} after ${watched_size##*=} (before: $(sent_resizes before); watched: $(sent_resizes watched))"
   to_pages "tab $sized_tab"
@@ -1346,15 +1359,15 @@ addEventListener("load", () => {
     [ -n "$tile_tab" ] || fail "open_tab tile.html answered: $opened"
     misses=
     miss() { misses="${misses:+$misses; }$1"; }
-    heard() { grep -o "/tile?$1=[a-z]*&at=[0-9a-z.]*" "$out/site.log" | sed 's|^/tile?||' | tr '\n' ' '; }
+    heard() { grep "^GET " "$out/site.log" | grep -o "/tile?$1=[a-z]*&at=[0-9a-z.]*" | sed 's|^/tile?||' | tr '\n' ' '; }
     reported() {
-      reports=$(grep -c "/tile?state=" "$out/site.log" || true)
+      reports=$(grep -c "^GET .*/tile?state=" "$out/site.log" || true)
       ref=$(call snapshot "{\"tab\":$tile_tab}" | sed -n 's/.*- button "Report" \[\(e[0-9]*\)\].*/\1/p' | head -1)
       [ -n "$ref" ] || fail "the snapshot of the agent's tile.html, $1, had no Report button"
       clicked=$(call click "{\"tab\":$tile_tab,\"ref\":\"$ref\"}")
       case "$clicked" in "error: "*) fail "the agent's click on tile.html's Report, $1, answered: $clicked" ;; esac
       for _ in $(seq 100); do
-        [ "$(grep -c "/tile?state=" "$out/site.log" || true)" -gt "$reports" ] && break
+        [ "$(grep -c "^GET .*/tile?state=" "$out/site.log" || true)" -gt "$reports" ] && break
         sleep 0.1
       done
       state=$(grep -o "/tile?state=[a-z]*" "$out/site.log" | tail -1 | sed 's/.*=//')
@@ -1428,7 +1441,7 @@ TILE
     send scroll $((${tile_x%.*} + ${tile_w%.*} / 2)) $((${tile_y%.*} + ${tile_h%.*} / 2)) 400 4
     scrolled=0
     for _ in $(seq 30); do
-      grep -q "localhost:$port/tile?y=[1-9]" "$out/site.log" && { scrolled=1; break; }
+      grep -q "^GET .*:$port/tile?y=[1-9]" "$out/site.log" && { scrolled=1; break; }
       sleep 0.1
     done
     [ "$scrolled" = 1 ] || miss "the trackpad over the tile didn't scroll its page"
@@ -1872,7 +1885,13 @@ painted(() => document.title = "fields");
   await_log "^browser: title $agent_tab fields\$" "the fields page didn't load in the agent's tab"
   await_log "^browser: page $agent_tab back 1 forward 0 loading 0 http://localhost:$port/fields\\.html\$" \
     "the fields page didn't finish loading"
+  taken=$(grep -c "^browser: task page $agent_tab out of its tile\$" "$log" || true)
   send click $page_point
+  if [ "$focus" != RenderWidgetHostViewCocoa ]; then
+    await_more "^browser: task page $agent_tab out of its tile\$" "$taken" ||
+      fail "a click on the agent's watched fields page didn't take it out of its tile, and left focus on $focus"
+    send click $page_point
+  fi
   [ "$focus" = RenderWidgetHostViewCocoa ] || fail "a click on the fields page left focus on $focus"
   send type typed-by-ada
   expect "^browser: title $agent_tab typed\$" "typing didn't reach the page's field"
@@ -1951,8 +1970,16 @@ open(sys.argv[1], "wb").write(base64.b64decode(content["data"]))' "$out/agent-ty
 
   printf '%s' '<script src="painted.js"></script>
 <label>Day <input id=day type=date></label>
+<label>Handed day <input id=handed type=date></label>
+<label>Turned day <input id=turned type=date></label>
+<label>Pin <input id=pin type=password></label>
 <script>
 day.oninput = () => document.title = "dated " + day.value;
+handed.onfocus = () => pin.focus();
+turned.addEventListener("focusin", () => turned.type = "password");
+for (const field of [pin, turned]) {
+  field.oninput = () => document.title = "typed into " + field.id;
+}
 painted(() => document.title = "date");
 </script>' > "$out/site/date.html"
   call navigate "{\"tab\":$agent_tab,\"url\":\"localhost:$port/date.html\"}" > /dev/null
@@ -1973,6 +2000,103 @@ painted(() => document.title = "date");
     *'- Date "Day" [e'*'] (holds "2026-11-25")'*) ;;
     *) fail "the date field's line after the agent's typing didn't hold 2026-11-25: $typed" ;;
   esac
+  for each in "Handed day:The page moved the keyboard away:secret123" \
+    "Turned day:Password fields are off limits:2026-11-25"; do
+    name=${each%%:*}
+    rest=${each#*:}
+    field=$(ref_of Date "$name")
+    [ -n "$field" ] || fail "the outline had no ref for the $name field: $outline"
+    refused=$(call type "{\"tab\":$agent_tab,\"ref\":\"$field\",\"text\":\"${rest#*:}\"}")
+    printf '%s\n' "$refused" >> "$out/mcp-date.txt"
+    case "$refused" in
+      "error: ${rest%%:*}"*) ;;
+      *) fail "typing into the $name field answered: $refused" ;;
+    esac
+  done
+
+  printf '%s' '<script src="painted.js"></script>
+<div role=combobox aria-label=Wrapped aria-haspopup=listbox aria-expanded=false aria-owns=wrapped-list>
+  <input id=wrapped aria-autocomplete=list aria-controls=wrapped-list>
+</div>
+<ul role=listbox id=wrapped-list aria-label="Wrapped choices"></ul>
+<input role=combobox id=pattern aria-label=Pattern aria-autocomplete=list aria-expanded=false
+  aria-controls=pattern-list>
+<ul role=listbox id=pattern-list aria-label="Pattern choices"></ul>
+<div role=combobox contenteditable id=editable aria-label=Editable aria-expanded=false
+  aria-controls=editable-list></div>
+<ul role=listbox id=editable-list aria-label="Editable choices"></ul>
+<shadow-box role=combobox id=shadowed aria-label=Shadowed aria-expanded=false
+  aria-controls=shadowed-list></shadow-box>
+<ul role=listbox id=shadowed-list aria-label="Shadowed choices"></ul>
+<div role=combobox aria-label=Secret><input type=password id=secret></div>
+<div role=combobox aria-label=Moved><input id=moved></div>
+<label>Trap <input type=password id=trap></label>
+<div role=combobox aria-label=Switching><input id=switching></div>
+<script>
+customElements.define("shadow-box", class extends HTMLElement {
+  constructor() {
+    super();
+    const root = this.attachShadow({ mode: "closed" });
+    this.field = root.appendChild(document.createElement("input"));
+  }
+});
+const offer = (combobox, field, list) => field.oninput = () => {
+  const typed = field.value ?? field.textContent;
+  list.replaceChildren(...["one", "two"].map((each) => {
+    const option = document.createElement("li");
+    option.setAttribute("role", "option");
+    option.textContent = typed + " " + each;
+    return option;
+  }));
+  combobox.setAttribute("aria-expanded", "true");
+  document.title = combobox.getAttribute("aria-label") + " " + typed;
+};
+offer(wrapped.parentElement, wrapped, document.getElementById("wrapped-list"));
+offer(pattern, pattern, document.getElementById("pattern-list"));
+offer(editable, editable, document.getElementById("editable-list"));
+offer(shadowed, shadowed.field, document.getElementById("shadowed-list"));
+moved.onfocus = () => trap.focus();
+switching.onfocus = () => switching.type = "password";
+for (const field of [secret, trap, switching]) {
+  field.oninput = () => document.title = "typed into " + field.id;
+}
+painted(() => document.title = "comboboxes");
+</script>' > "$out/site/comboboxes.html"
+  call navigate "{\"tab\":$agent_tab,\"url\":\"localhost:$port/comboboxes.html\"}" > /dev/null
+  await_log "^browser: title $agent_tab comboboxes\$" "the comboboxes page didn't load in the agent's tab"
+  outline=$(call snapshot "{\"tab\":$agent_tab}")
+  printf '%s\n' "$outline" > "$out/mcp-comboboxes.txt"
+  for each in "Secret:Password fields are off limits" Moved:"The page moved the keyboard away" \
+    "Switching:Password fields are off limits"; do
+    name=${each%%:*}
+    combobox=$(ref_of combobox "$name")
+    [ -n "$combobox" ] || fail "the outline had no ref for the $name combobox: $outline"
+    refused=$(call type "{\"tab\":$agent_tab,\"ref\":\"$combobox\",\"text\":\"by-the-agent\"}")
+    printf '%s\n' "$refused" >> "$out/mcp-comboboxes.txt"
+    case "$refused" in
+      "error: ${each#*:}"*) ;;
+      *) fail "typing into the $name combobox answered: $refused" ;;
+    esac
+  done
+  for each in Wrapped:Lisbon Pattern:Porto Editable:Faro Shadowed:Sintra; do
+    name=${each%%:*}
+    text=${each#*:}
+    combobox=$(ref_of combobox "$name")
+    [ -n "$combobox" ] || fail "the outline had no ref for the $name combobox: $outline"
+    typed=$(call type "{\"tab\":$agent_tab,\"ref\":\"$combobox\",\"text\":\"$text\"}")
+    printf '%s\n' "$typed" >> "$out/mcp-comboboxes.txt"
+    case "$typed" in
+      "Typed into “$name”."*) ;;
+      *) fail "typing into the $name combobox answered: $typed" ;;
+    esac
+    await_log "^browser: title $agent_tab $name $text\$" "the agent's typing didn't reach the $name combobox's field"
+    case "$typed" in
+      *"option \"$text one\""*"option \"$text two\""*) ;;
+      *) fail "typing into the $name combobox didn't answer with the options it offered: $typed" ;;
+    esac
+  done
+  grep -q "^browser: title $agent_tab typed into " "$log" &&
+    fail "the agent's typing reached a password field the page offered it"
 
   printf '%s' '<p>Inner text</p><button>Inner button</button><input aria-label="Inner field">' \
     > "$out/site/inner.html"

@@ -3,14 +3,17 @@
 #include <utility>
 #include <vector>
 
+#include "base/callback_list.h"
 #include "base/functional/bind.h"
 #include "base/no_destructor.h"
 #include "base/strings/utf_string_conversions.h"
 #include "browser_core/tab.h"
 #include "browser_core/window.h"
 #include "build/build_config.h"
+#include "chrome/browser/lifetime/application_lifetime_desktop.h"
 #include "components/javascript_dialogs/app_modal_dialog_controller.h"
 #include "components/javascript_dialogs/app_modal_dialog_manager.h"
+#include "components/javascript_dialogs/app_modal_dialog_queue.h"
 #include "components/strings/grit/components_strings.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/base/l10n/l10n_util.h"
@@ -47,6 +50,43 @@ void LeaveDialog::Install() {
       javascript_dialogs::AppModalDialogManager::GetInstance();
   ChromeFactory() = *manager->view_factory();
   manager->SetNativeDialogFactory(base::BindRepeating(&Create));
+  static base::NoDestructor<base::CallbackListSubscription> closes_stopped(
+      chrome::AddClosingAllBrowsersCallback(base::BindRepeating([](bool closing) {
+        if (!closing) {
+          Tab::ClosesStopped();
+        }
+      })));
+}
+
+void LeaveDialog::Withdraw(content::WebContents* contents) {
+  javascript_dialogs::AppModalDialogQueue* queue =
+      javascript_dialogs::AppModalDialogQueue::GetInstance();
+  const auto asks = [contents](javascript_dialogs::AppModalDialogController* dialog) {
+    return dialog && dialog->web_contents() == contents && dialog->is_before_unload_dialog() &&
+           !dialog->is_reload() && dialog->IsValid();
+  };
+  std::vector<base::WeakPtr<javascript_dialogs::AppModalDialogController>> queued;
+  for (const auto& dialog : *queue) {
+    if (asks(dialog.get())) {
+      queued.push_back(dialog->GetWeakPtr());
+    }
+  }
+  for (const auto& dialog : queued) {
+    if (dialog && asks(dialog.get())) {
+      AskedLate(contents);
+      dialog->Invalidate();
+    }
+  }
+  javascript_dialogs::AppModalDialogController* active = queue->active_dialog();
+  if (asks(active) &&
+      !(active->view() && static_cast<LeaveDialog*>(active->view())->AnswerPosted())) {
+    AskedLate(contents);
+    active->Invalidate();
+  }
+}
+
+void LeaveDialog::AskedLate(content::WebContents* contents) {
+  LOG(ERROR) << "browser: late leave question from page " << Tab::IdOf(contents);
 }
 
 LeaveDialog::LeaveDialog(std::unique_ptr<javascript_dialogs::AppModalDialogController> controller)
@@ -57,8 +97,15 @@ LeaveDialog::~LeaveDialog() {
 }
 
 void LeaveDialog::ShowAppModalDialog() {
+  content::WebContents* contents = controller_->web_contents();
+  if (controller_->is_before_unload_dialog() && !controller_->is_reload() &&
+      Tab::FromWebContents(contents)->may_ask_after_close()) {
+    AskedLate(contents);
+    controller_->Invalidate();
+    return;
+  }
   showing_ = true;
-  const bc_id tab = Tab::IdOf(controller_->web_contents());
+  const bc_id tab = Tab::IdOf(contents);
   if (!Window::Showing(tab)) {
     const std::vector<Window*> windows = Window::All();
     if (!windows.empty()) {
@@ -114,6 +161,10 @@ void LeaveDialog::CancelAppModalDialog() {
 
 bool LeaveDialog::IsShowing() const {
   return showing_;
+}
+
+bool LeaveDialog::AnswerPosted() const {
+  return id_ && !PageDialog::Unanswered(id_);
 }
 
 void LeaveDialog::Answered(const PageDialog::Reply& reply) {

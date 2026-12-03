@@ -89,9 +89,10 @@ jobs:
           0) echo "found=true" >> "$GITHUB_OUTPUT" ;;
           2)
             why=$(tail -1 "$RUNNER_TEMP/fetch.log")
-            echo "::warning::No Windows engine fits this commit, so nothing is built or checked. $why"
-            printf 'Skipped: no Windows engine fits this commit, so nothing is built or checked.\n\n%s\n' "$why" >> "$GITHUB_STEP_SUMMARY"
             echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::error::No Windows engine fits this commit: nothing was checked. $why"
+            printf 'Failed: no Windows engine fits this commit: nothing was checked.\n\n%s\n' "$why" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
             ;;
           *) exit "$status" ;;
           esac

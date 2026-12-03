@@ -233,9 +233,10 @@ for each in $steps; do
       await '^browser: onboarding help-improve at ' ||
         fail "dark: the last step didn't draw Help improve's switch, though the run names an endpoint"
       send key tab shift
+      send key tab shift
       send key space
       expect '^browser: onboarding switch slid$' \
-        "dark: ⇧⇥ from Start Browsing then Space didn't turn Help improve's switch"
+        "dark: ⇧⇥ from Start Browsing past Back then Space didn't turn Help improve's switch"
       capture_step dark-6-keys
       send key space
       expect '^browser: onboarding switch slid$' "dark: Space again didn't turn Help improve's switch back"
@@ -261,7 +262,7 @@ for each in $steps; do
         send key tab shift
         send key return
         ! grep -q '^browser: onboarding left 6 ' "$log" ||
-          fail "dark: ⇧⇥ twice from Start Browsing and ↩ left the last step, not pressing Make Default"
+          fail "dark: ⇧⇥ twice from Back and ↩ left the last step, not pressing Make Default"
         for _ in $(seq 50); do
           made=$(xdg-settings get default-web-browser 2> /dev/null || true)
           [ "$made" = "${entry##*/}" ] && break

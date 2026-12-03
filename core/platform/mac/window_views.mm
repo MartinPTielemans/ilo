@@ -16,6 +16,7 @@
 #include "browser_core/page_edge_strips.h"
 #import "components/remote_cocoa/app_shim/bridged_content_view.h"
 #include "content/public/browser/frame_shown.h"
+#include "content/public/browser/page_screen_mac.h"
 #include "content/public/browser/page_tile_mac.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/stretch_content_on_resize_mac.h"
@@ -696,6 +697,10 @@ void ResizeTilePage(content::WebContents* contents, const gfx::Size& size) {
   }
   content::SetPageTile(contents, true);
   FitTile(tile, page_view);
+}
+
+void GiveAgentPageScreenOf(content::WebContents* contents, views::Widget* window) {
+  content::SetPageScreenWindow(contents, window ? window->GetNativeWindow() : gfx::NativeWindow());
 }
 
 std::string DescribeTile(content::WebContents* contents) {

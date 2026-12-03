@@ -146,6 +146,14 @@ final class SpaceEntityTests: XCTestCase {
     XCTAssertEqual(parsed.entity.serialized, bytes)
   }
 
+  func testAComputersShownListIsNoEntityOfTheSpaces() {
+    var list = ProtoWriter()
+    list.string(1, "shown:desk-cache-guid")
+    list.int(12, 1_800_000_000)
+    list.string(14, "0b0e3d2c-6a52-4d0e-9d55-0d6d7f1f0a11")
+    XCTAssertFalse(SpaceEntity.parse(list.bytes)!.entity.isValid)
+  }
+
   func testAnEntityWithMoreIsNotUnderstood() {
     var writer = ProtoWriter()
     writer.string(1, "5c0e3d2c-6a52-4d0e-9d55-0d6d7f1f0a22")

@@ -27,7 +27,9 @@ const INTERACTIVE: &[&str] = &[
     "Date",
     "DateTime",
     "InputTime",
+    "ColorWell",
 ];
+const PICKERS: &[&str] = &["Date", "DateTime", "InputTime", "ColorWell"];
 const SCROLLS: &[&str] = &[
     "Iframe",
     "IframePresentational",
@@ -816,7 +818,9 @@ impl<'a> Walk<'a> {
                     false => text,
                 };
                 parts.push(Part { text, plain: false });
-                self.parts(child, &name, parts, levels + 1)?;
+                if !PICKERS.contains(&role) {
+                    self.parts(child, &name, parts, levels + 1)?;
+                }
                 continue;
             }
             self.parts(child, parent_name, parts, levels + 1)?;
@@ -908,8 +912,10 @@ impl<'a> Walk<'a> {
                 .and_then(Value::as_i64)
                 .or(outer);
         }
-        for child in self.children(node) {
-            self.node(child, next, &next_name, levels + 1);
+        if !PICKERS.contains(&role) {
+            for child in self.children(node) {
+                self.node(child, next, &next_name, levels + 1);
+            }
         }
         self.form = outer;
         if let Some((at, size)) = frame
@@ -1444,7 +1450,7 @@ mod tests {
     }
 
     #[test]
-    fn date_and_time_fields_get_refs_and_a_colour_field_still_has_none() {
+    fn date_time_and_colour_fields_get_refs() {
         let mut nodes = vec![
             node("1", "RootWebArea", "Form", &["2", "3", "4", "5", "6"]),
             node("2", "Date", "Day", &[]),
@@ -1464,12 +1470,44 @@ mod tests {
             "- Date \"Day\" [e1] (empty)\n",
             "- InputTime \"Start\" [e2]\n",
             "- DateTime \"Meeting\" [e3]\n",
-            "- ColorWell \"Tint\" (filled)\n",
+            "- ColorWell \"Tint\" [e4] (filled)\n",
             "- image \"Logo\"",
         ] {
             assert!(outline.contains(line), "{line} in {outline}");
         }
-        assert!(!outline.contains("[e4]"), "{outline}");
+        assert!(!outline.contains("[e5]"), "{outline}");
+    }
+
+    #[test]
+    fn the_parts_a_picker_field_draws_inside_itself_get_no_refs() {
+        for role in PICKERS {
+            for in_a_row in [false, true] {
+                let mut nodes = match in_a_row {
+                    false => vec![node("1", "RootWebArea", "Form", &["2"])],
+                    true => vec![
+                        node("1", "RootWebArea", "Form", &["5"]),
+                        node("5", "list", "", &["6"]),
+                        node("6", "listitem", "", &["2"]),
+                    ],
+                };
+                nodes.extend([
+                    node("2", role, "Day", &["3", "4"]),
+                    node("3", "spinbutton", "Month", &[]),
+                    node("4", "button", "Show picker", &[]),
+                ]);
+                for node in &mut nodes {
+                    node["backendDOMNodeId"] =
+                        json!(node["nodeId"].as_str().unwrap().parse::<i64>().unwrap());
+                }
+                let outline = outline(&tab(), &nodes, &mut Refs::default(), None).text();
+                assert!(
+                    outline.contains(&format!("{role} \"Day\" [e1]")),
+                    "{outline}"
+                );
+                assert!(!outline.contains("[e2]"), "{outline}");
+                assert!(!outline.contains("Show picker"), "{outline}");
+            }
+        }
     }
 
     #[test]

@@ -300,7 +300,13 @@ expect '^browser: command back-to-pinned-url via page$' "⌘↩ didn't run Back 
 expect "^browser: loaded $c $site\$" "⌘↩ didn't land where the pinned URL redirects"
 expect "^browser: page $c away 0\$" "the pinned tab read as away where its pinned URL redirects"
 send key z cmd
-expect '^browser: command undo via \(ui\|page\)$' "⌘Z didn't undo the redirecting pinned URL"
+expect '^browser: command undo via \(ui\|page\)$' "⌘Z didn't undo Back to Pinned URL"
+expect "^browser: page $c away 1\$" "⌘Z didn't take Back to Pinned URL back to the page it was on"
+send key z cmd
+expect '^browser: command undo via \(ui\|page\)$' "the second ⌘Z didn't undo the redirecting pinned URL"
+send key return cmd
+expect '^browser: command back-to-pinned-url via page$' "⌘↩ didn't run Back to Pinned URL"
+expect "^browser: loaded $c $site\$" "⌘↩ didn't load the pinned URL ⌘Z gave back"
 link_away
 send move $(pinned_favicon 0)
 expect "^browser: hover tab $c close \(0\|−\) favicon $c\$" \
@@ -540,7 +546,7 @@ settled
 send key t cmd
 expect '^browser: command bar shown$' "⌘T didn't open the command bar"
 send type clear
-expect '^browser: command bar commands "clear": Clear Today, Clear Cache and Refresh, Clear Cookies and Refresh, Clear Archive, Clear Browsing Data…, Collapse All Folders$' "the command bar didn't find the five commands that start with \"clear\", then Collapse All Folders: $(grep '^browser: command bar commands' "$log" | tail -1)"
+expect '^browser: command bar commands "clear": Clear Today, Clear Cache and Refresh, Clear Cookies and Refresh, Clear Archive, Clear History…, Clear Browsing Data…, Collapse All Folders$' "the command bar didn't find the six commands that start with \"clear\", then Collapse All Folders: $(grep '^browser: command bar commands' "$log" | tail -1)"
 ../tools/window-screenshot.sh "$pid" "$out/command-bar-commands.png" || fail "no window to capture"
 send key escape
 expect '^browser: command bar hidden$' "escape didn't close the command bar"

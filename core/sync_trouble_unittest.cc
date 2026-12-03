@@ -1,6 +1,9 @@
 #include "browser_core/sync_trouble.h"
 
+#include "components/sync/base/data_type.h"
+#include "components/sync/engine/events/get_updates_response_event.h"
 #include "components/sync/engine/polling_constants.h"
+#include "components/sync/protocol/sync.pb.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace browser_core::sync_trouble {
@@ -26,6 +29,24 @@ Refused Of(int kind, int count) {
     refused.Add(kind);
   }
   return refused;
+}
+
+base::DictValue Downloaded(syncer::DataTypeSet types) {
+  sync_pb::ClientToServerResponse response;
+  for (syncer::DataType type : types) {
+    response.mutable_get_updates()->add_new_progress_marker()->set_data_type_id(
+        syncer::GetSpecificsFieldNumberFromDataType(type));
+  }
+  return syncer::GetUpdatesResponseEvent(base::Time(), response, SyncerError::Success())
+      .ToValue(false);
+}
+
+TEST(SyncTroubleTest, ADownloadSaysWhetherItAnsweredSpacesAndDevices) {
+  EXPECT_EQ(Answered(Downloaded({syncer::ILO_SPACE, syncer::DEVICE_INFO, syncer::BOOKMARKS})),
+            syncer::DataTypeSet({syncer::ILO_SPACE, syncer::DEVICE_INFO}));
+  EXPECT_EQ(Answered(Downloaded({syncer::BOOKMARKS})), syncer::DataTypeSet());
+  EXPECT_EQ(Answered(Downloaded({})), syncer::DataTypeSet());
+  EXPECT_EQ(Answered(base::DictValue()), syncer::DataTypeSet());
 }
 
 TEST(SyncTroubleTest, EachErrorIsItsKind) {

@@ -5,6 +5,7 @@
 #include "base/test/task_environment.h"
 #include "base/uuid.h"
 #include "browser_core/space.h"
+#include "browser_core/sync_shown.h"
 #include "browser_core/sync_today_folders.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "url/gurl.h"
@@ -13,6 +14,36 @@ namespace browser_core::sync_spaces {
 namespace {
 
 using Entity = sync_spaces_pb::SpaceEntity;
+
+constexpr char kNode[] = "4e5f6a7b-8c9d-4e0f-9a2b-3c4d5e6f7a8b";
+
+syncer::EntityData DataWith(const Entity& entity, const std::string& more = std::string()) {
+  syncer::EntityData data;
+  data.specifics.mutable_ilo_space()->set_entity(entity.SerializeAsString() + more);
+  return data;
+}
+
+TEST(SyncSpacesEntities, AComputersShownListIsValidHereAndNoEntityToAShippedDesktop) {
+  Entity tab;
+  tab.set_id(std::string(kTodayPrefix) + kNode);
+  tab.set_kind(Entity::TODAY);
+  EXPECT_TRUE(Parse(DataWith(tab)).has_value());
+  EXPECT_TRUE(Valid(DataWith(tab)));
+
+  const Entity shown = ShownList("desk-guid", {kNode}, base::Time::FromTimeT(1'800'000'000));
+  EXPECT_FALSE(Parse(DataWith(shown)).has_value());
+  EXPECT_TRUE(ParseShown(DataWith(shown)).has_value());
+  EXPECT_TRUE(Valid(DataWith(shown)));
+
+  const std::string newer("\xc0\x3e\x01", 3);
+  EXPECT_TRUE(Valid(DataWith(shown, newer)));
+  EXPECT_FALSE(Parse(DataWith(shown, newer)).has_value());
+
+  Entity odd;
+  odd.set_id("desk-guid");
+  EXPECT_FALSE(Valid(DataWith(odd)));
+  EXPECT_FALSE(Valid(syncer::EntityData()));
+}
 
 class SyncSpacesIndexTest : public testing::Test {
  protected:

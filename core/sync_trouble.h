@@ -4,12 +4,16 @@
 #include <string_view>
 
 #include "base/time/time.h"
+#include "base/values.h"
 #include "browser_core/public/browser_core.h"
+#include "components/sync/base/data_type.h"
 #include "components/sync/engine/syncer_error.h"
 
 namespace browser_core::sync_trouble {
 
 int KindOfField(std::string_view field);
+
+syncer::DataTypeSet Answered(const base::DictValue& response);
 
 class Refused {
  public:

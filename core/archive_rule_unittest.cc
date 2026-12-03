@@ -40,5 +40,20 @@ TEST(ArchiveRule, ATabBackWaitsItsWholeTimeAgain) {
   EXPECT_LT(*DueAt(back - base::Hours(20), after), back);
 }
 
+TEST(ArchiveRule, ATabAnotherComputerShowsWaitsForItsListUpToThirtyDays) {
+  const base::Time now = base::Time::Now();
+  const std::optional<base::TimeDelta> after = InSpace(false, base::Hours(12));
+  const std::optional<base::Time> due = DueAt(now - base::Days(3), after);
+  ASSERT_TRUE(due);
+  EXPECT_LT(*due, now);
+  const std::optional<base::Time> held = ShownElsewhere(due, now - base::Days(2));
+  ASSERT_TRUE(held);
+  EXPECT_EQ(*held, now - base::Days(2) + base::Days(30));
+  EXPECT_LT(*ShownElsewhere(due, now - base::Days(31)), now);
+  EXPECT_EQ(ShownElsewhere(due, std::nullopt), due);
+  EXPECT_EQ(ShownElsewhere(DueAt(now, base::Days(60)), now), now + base::Days(60));
+  EXPECT_EQ(ShownElsewhere(DueAt(now, FromPref(kNever, base::Hours(12))), now), std::nullopt);
+}
+
 }
 }

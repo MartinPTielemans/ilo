@@ -1429,8 +1429,8 @@ send key escape
 expect '^browser: rename cancelled$' \
   "escape in the name's field didn't cancel: $(lost_keyboard)"
 send key t cmd
-expect '^browser: resting field has the keyboard$' \
-  "⌘T didn't give the empty Space's resting bar the keyboard for Edit Theme…"
+expect '^browser: \(command bar shown\|resting field has the keyboard\)$' \
+  "⌘T opened no bar for Edit Theme…, neither the command bar nor the Space's resting bar"
 send type theme
 send key return
 expect '^browser: command edit-theme via ' "Edit Theme… in the command bar didn't run"

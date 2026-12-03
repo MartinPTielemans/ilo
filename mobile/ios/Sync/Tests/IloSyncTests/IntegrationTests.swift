@@ -1149,6 +1149,38 @@ final class IntegrationTests: XCTestCase {
   }
 
   @MainActor
+  func testAComputersShownListAndItsTombstonePassThePhoneBy() async throws {
+    let desk = try await Desk(server: try server, email: address())
+    let phone = try await phone(on: desk).account
+    await phone.refresh()
+    let records = phone.state.records
+    let today = phone.today(in: desk.work).map(\.id)
+    let marker = phone.state.markers[DataType.iloSpace]
+
+    var shown = SpaceEntity()
+    shown.id = "shown:desk-cache-guid"
+    shown.seen = desk.now
+    var tabs = ProtoWriter()
+    tabs.string(14, SpaceEntity.key(desk.second))
+    try await desk.computer.put(shown, bytes: shown.serialized + tabs.bytes)
+    await phone.refresh()
+    let listed = phone.state.markers[DataType.iloSpace]
+    XCTAssertNotEqual(listed, marker)
+    XCTAssertEqual(phone.state.records, records)
+    XCTAssertEqual(phone.today(in: desk.work).map(\.id), today)
+    XCTAssertNil(phone.problem)
+    XCTAssertTrue(phone.state.changes.isEmpty)
+
+    try await desk.computer.delete(try XCTUnwrap(shown.id))
+    await phone.refresh()
+    XCTAssertNotEqual(phone.state.markers[DataType.iloSpace], listed)
+    XCTAssertEqual(phone.state.records, records)
+    XCTAssertEqual(phone.today(in: desk.work).map(\.id), today)
+    XCTAssertNil(phone.problem)
+    XCTAssertTrue(phone.state.changes.isEmpty)
+  }
+
+  @MainActor
   func testNoTokenIsRefreshedInTheBackground() async throws {
     let desk = try await Desk(server: try server, email: address())
     let device = try await phone(on: desk, settle: .milliseconds(300))

@@ -4,6 +4,7 @@
 
 #include "base/strings/string_util.h"
 #include "browser_core/space.h"
+#include "browser_core/sync_shown.h"
 #include "browser_core/sync_today_folders.h"
 
 namespace browser_core::sync_spaces {
@@ -20,6 +21,22 @@ std::string NodeKey(const std::string& key) {
 
 bool Synced(const Space* space) {
   return !space->agent() && space->node().id.is_valid();
+}
+
+std::optional<Entity> Parse(const syncer::EntityData& data) {
+  Entity entity;
+  if (!data.specifics.has_ilo_space() ||
+      !entity.ParseFromString(data.specifics.ilo_space().entity()) ||
+      base::StartsWith(entity.id(), kTodayPrefix) !=
+          (entity.kind() == Entity::TODAY || entity.kind() == Entity::TODAY_FOLDER) ||
+      !base::Uuid::ParseLowercase(NodeKey(entity.id())).is_valid()) {
+    return std::nullopt;
+  }
+  return entity;
+}
+
+bool Valid(const syncer::EntityData& data) {
+  return Parse(data).has_value() || ParseShown(data).has_value();
 }
 
 Locals Index() {
