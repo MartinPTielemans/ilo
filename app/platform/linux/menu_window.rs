@@ -63,7 +63,7 @@ pub extern "C" fn host_show_menu_window(
     height: f64,
 ) {
     let Some(menu) = MENU.get() else { return };
-    let (over, (ui_view, origin)) = match overlays::placed(ui_view) {
+    let (over, (ui_view, placed)) = match overlays::placed(ui_view) {
         Some((browser, bounds)) => (Some(ui_view), (browser, bounds.origin)),
         None => (None, (ui_view, point(px(0.), px(0.)))),
     };
@@ -83,10 +83,10 @@ pub extern "C" fn host_show_menu_window(
         }
     }
     let bounds = Bounds::new(
-        origin + point(px(left as f32), px(top as f32)),
+        placed + point(px(left as f32), px(top as f32)),
         size(px(width as f32), px(height as f32)),
     );
-    menu_outside::show(ui_view, over, bounds.origin);
+    menu_outside::show(ui_view, over, bounds.origin, placed);
     crate::overlays::show_over(menu.view, ui_view, bounds, px(0.), true, left_menu);
     browser::log!("browser: menu window at {left:.0},{top:.0} {width:.0}x{height:.0}");
 }

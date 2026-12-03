@@ -328,42 +328,39 @@ impl menu::Host for MenuHost {
         if ui_view.is_null() || in_reveal {
             return false;
         }
-        let over = handle_with_view(ui_view).or_else(|| {
-            cx.windows().into_iter().find(|window| {
-                (window.update(cx, |_, window, _| ns_view(window) == ui_view)).unwrap_or(false)
-            })
-        });
-        let Some(over) = over else {
-            return false;
-        };
-        cx.defer(move |cx| {
-            (over.update(cx, |_, window, cx| {
-                let press = gpui::MouseDownEvent {
-                    button: gpui::MouseButton::Right,
-                    position: at,
-                    modifiers: window.modifiers(),
-                    click_count: 1,
-                    first_mouse: false,
-                };
-                let _handled = window.dispatch_event(gpui::PlatformInput::MouseDown(press), cx);
-                #[cfg(target_os = "linux")]
-                browser::log!(
-                    "browser: menu pressed under at {:.0},{:.0}, hovered {}, handled {}",
-                    f32::from(at.x),
-                    f32::from(at.y),
-                    window.is_window_hovered(),
-                    _handled.propagate
-                );
-            }))
-            .ok();
-        });
-        true
+        press_right_under(ui_view, at, cx)
     }
 
     #[cfg(target_os = "linux")]
     fn blends(&self) -> bool {
         gpui_linux::overlays_blend()
     }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) fn press_right_under(ui_view: *mut c_void, at: Point<Pixels>, cx: &mut App) -> bool {
+    let over = handle_with_view(ui_view).or_else(|| {
+        cx.windows().into_iter().find(|window| {
+            (window.update(cx, |_, window, _| ns_view(window) == ui_view)).unwrap_or(false)
+        })
+    });
+    let Some(over) = over else {
+        return false;
+    };
+    cx.defer(move |cx| {
+        (over.update(cx, |_, window, cx| {
+            let press = gpui::MouseDownEvent {
+                button: gpui::MouseButton::Right,
+                position: at,
+                modifiers: window.modifiers(),
+                click_count: 1,
+                first_mouse: false,
+            };
+            window.dispatch_event(gpui::PlatformInput::MouseDown(press), cx);
+        }))
+        .ok();
+    });
+    true
 }
 
 pub(crate) extern "C" fn menu_pointer(kind: i32, x: f64, y: f64) -> bool {

@@ -39,6 +39,7 @@ struct Shown {
     ui_view: *mut c_void,
     over: Option<*mut c_void>,
     origin: Point<Pixels>,
+    placed: Point<Pixels>,
 }
 
 struct Catcher;
@@ -60,11 +61,17 @@ pub(crate) fn added(menu_view: *mut c_void, pointer: PointerFn) {
     }
 }
 
-pub(crate) fn show(ui_view: *mut c_void, over: Option<*mut c_void>, origin: Point<Pixels>) {
+pub(crate) fn show(
+    ui_view: *mut c_void,
+    over: Option<*mut c_void>,
+    origin: Point<Pixels>,
+    placed: Point<Pixels>,
+) {
     let shown = Shown {
         ui_view,
         over,
         origin,
+        placed,
     };
     if SHOWN.replace(Some(shown)).is_some() {
         return;
@@ -169,7 +176,14 @@ fn caught(button: MouseButton, at: Point<Pixels>, cx: &mut App) {
         MouseButton::Right => Pointer::RightPressed,
         _ => Pointer::Pressed,
     };
-    to_menu(event, at, cx);
+    if !to_menu(event, at, cx) && event == Pointer::RightPressed {
+        press_right_under(shown, at, cx);
+    }
+}
+
+fn press_right_under(shown: Shown, at: Point<Pixels>, cx: &mut App) {
+    let view = shown.over.unwrap_or(shown.ui_view);
+    crate::hosts::press_right_under(view, at - shown.placed, cx);
 }
 
 fn open_catcher(menu_view: *mut c_void, cx: &mut App) {
@@ -319,7 +333,13 @@ fn pump() {
                 {
                     HELD.set(Some(shown.over.unwrap_or(shown.ui_view)));
                 }
-                to_menu_on_x11(&x, kind, press.root, press.root_x, press.root_y);
+                let shown = SHOWN.get();
+                let taken = to_menu_on_x11(&x, kind, press.root, press.root_x, press.root_y);
+                if let (false, RIGHT_PRESSED, Some(shown)) = (taken, kind, shown)
+                    && let Some(at) = in_ui_view(&x, shown, press.root, press.root_x, press.root_y)
+                {
+                    crate::update_app(|cx| press_right_under(shown, at, cx));
+                }
             }
             Event::ButtonRelease(release) if !(4..=7).contains(&release.detail) => {
                 if HELD.get().is_some() {
@@ -350,14 +370,27 @@ fn to_menu_on_x11(
     let (Some(pointer), Some(shown)) = (POINTER.get(), SHOWN.get()) else {
         return false;
     };
-    let Some(at) = (x.translate_coordinates(root, shown.ui_view as usize as u32, root_x, root_y))
-        .ok()
-        .and_then(|cookie| cookie.reply().ok())
-    else {
+    let Some(at) = in_ui_view(x, shown, root, root_x, root_y) else {
         return false;
     };
-    let scale = unsafe { bc::bc_display_scale() };
-    let x = f64::from(at.dst_x) / scale - f64::from(shown.origin.x);
-    let y = f64::from(at.dst_y) / scale - f64::from(shown.origin.y);
-    pointer(kind, x, y)
+    let in_menu = at - shown.origin;
+    pointer(kind, f64::from(in_menu.x), f64::from(in_menu.y))
+}
+
+fn in_ui_view(
+    x: &RustConnection,
+    shown: Shown,
+    root: xproto::Window,
+    root_x: i16,
+    root_y: i16,
+) -> Option<Point<Pixels>> {
+    let at = (x.translate_coordinates(root, shown.ui_view as usize as u32, root_x, root_y))
+        .ok()?
+        .reply()
+        .ok()?;
+    let scale = unsafe { bc::bc_display_scale() } as f32;
+    Some(point(
+        px(f32::from(at.dst_x) / scale),
+        px(f32::from(at.dst_y) / scale),
+    ))
 }
