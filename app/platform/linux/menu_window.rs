@@ -5,7 +5,7 @@ use std::{
 
 use gpui::{Bounds, Pixels, Size, point, px, size};
 
-use crate::{bc, overlays};
+use crate::{bc, menu_outside, overlays};
 
 struct Menu {
     view: *mut c_void,
@@ -22,11 +22,12 @@ thread_local! {
 #[unsafe(no_mangle)]
 pub extern "C" fn host_add_menu_window(
     view: *mut c_void,
-    _pointer: extern "C" fn(kind: i32, x: f64, y: f64) -> bool,
+    pointer: extern "C" fn(kind: i32, x: f64, y: f64) -> bool,
     dismissed: extern "C" fn(),
     choose: extern "C" fn(*const c_char) -> bool,
 ) {
     gpui_linux::set_overlay_menu(view);
+    menu_outside::added(view, pointer);
     MENU.set(Some(Box::leak(Box::new(Menu {
         view,
         dismissed,
@@ -85,6 +86,7 @@ pub extern "C" fn host_show_menu_window(
         origin + point(px(left as f32), px(top as f32)),
         size(px(width as f32), px(height as f32)),
     );
+    menu_outside::show(ui_view, over, bounds.origin);
     crate::overlays::show_over(menu.view, ui_view, bounds, px(0.), true, left_menu);
     browser::log!("browser: menu window at {left:.0},{top:.0} {width:.0}x{height:.0}");
 }
@@ -95,6 +97,7 @@ pub extern "C" fn host_hide_menu_window() {
         return;
     };
     OVER.take();
+    menu_outside::hide();
     let view = menu.view;
     if window != 0 && crate::WAYLAND.get() {
         overlays::lend_keyboard(window, view, false);
@@ -152,7 +155,7 @@ pub(crate) fn resized(ui_view: *mut c_void) {
 }
 
 pub(crate) fn over(view: *mut c_void) -> bool {
-    SHOWN.get().is_some() && OVER.get() == Some(view)
+    (SHOWN.get().is_some() && OVER.get() == Some(view)) || menu_outside::holds_over(view)
 }
 
 pub(crate) fn shown() -> Option<*mut c_void> {
@@ -170,6 +173,7 @@ pub(crate) fn dismiss() -> bool {
 }
 
 fn left_menu(_: *mut c_void) {
+    menu_outside::forward_caught();
     if SHOWN.get().is_some()
         && let Some(menu) = MENU.get()
     {

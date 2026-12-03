@@ -328,57 +328,45 @@ expect '^browser: title [0-9]* Example Domain$' "h again didn't give the page it
 post rightclick $(row 0)
 expect "^browser: menu shown $(cased 'Copy Link, ')" "a right-click on the top Today row didn't show its menu"
 expect '^browser: menu window at ' "the menu didn't take the keyboard"
-if [ "$(uname)" != Linux ]; then
-  send scroll $page_point 40 2
-  scrolled=$step
-  send order
-  none_since '^browser: menu closed$' "$scrolled" || fail "a scroll outside the menu closed it"
-fi
+send scroll $page_point 40 2
+scrolled=$step
+send order
+none_since '^browser: menu closed$' "$scrolled" || fail "a scroll outside the menu closed it"
 send click $page_point
 expect '^browser: menu closed$' "a click outside didn't close the menu"
 expect '^browser: menu window hidden$' "a click outside left the menu's window up"
 menu_window_gone "a click outside closed the menu"
-if [ "$(uname)" = Linux ]; then
-  echo "skip: the click that closes a menu going no further, to the page or the row under it, and" \
-    "a scroll outside it scrolling nothing, on Linux: its host lets them land (#4165)."
-else
-  send key h
-  expect '^browser: title [0-9]* heard [0-9 ]*$' \
-    "after the click that closed the menu, h didn't reach the page"
-  heard_since=$(since | sed -n 's/^browser: title [0-9]* heard //p' | tail -1)
-  [ "$heard_since" = "$heard" ] ||
-    fail "the scroll outside the menu or the click that closed it reached the page under them: of presses, releases and scrolls it had heard $heard, and then $heard_since"
-  send key h
-  expect '^browser: title [0-9]* Example Domain$' "h again didn't give the page its title back"
-  post rightclick $(row 1)
-  expect "^browser: menu shown $(cased 'Copy Link, ')" "a right-click on the second Today row didn't show its menu"
-  expect '^browser: menu window at ' "the menu didn't take the keyboard"
-  set -- $(row 0)
-  send click $(($1 - 60)) $2
-  closing=$step
-  expect '^browser: menu closed$' "a click on another row didn't close the menu"
-  expect '^browser: menu window hidden$' "a click on another row left the menu's window up"
-  send order
-  none_since '^browser: selected ' "$closing" ||
-    fail "the click on another row that closed a row's menu showed that row's tab too"
-  send click $(($1 - 60)) $2
-  expect "^browser: selected $c\( in .*\)\{0,1\}\$" "the click after the one that closed the menu didn't show its row's tab"
-  set -- $(row 1)
-  send click $(($1 - 60)) $2
-  expect "^browser: selected $b\( in .*\)\{0,1\}\$" "a click on the second row didn't show its tab again"
-fi
+send key h
+expect '^browser: title [0-9]* heard [0-9 ]*$' \
+  "after the click that closed the menu, h didn't reach the page"
+heard_since=$(since | sed -n 's/^browser: title [0-9]* heard //p' | tail -1)
+[ "$heard_since" = "$heard" ] ||
+  fail "the scroll outside the menu or the click that closed it reached the page under them: of presses, releases and scrolls it had heard $heard, and then $heard_since"
+send key h
+expect '^browser: title [0-9]* Example Domain$' "h again didn't give the page its title back"
+post rightclick $(row 1)
+expect "^browser: menu shown $(cased 'Copy Link, ')" "a right-click on the second Today row didn't show its menu"
+expect '^browser: menu window at ' "the menu didn't take the keyboard"
+set -- $(row 0)
+send click $(($1 - 60)) $2
+closing=$step
+expect '^browser: menu closed$' "a click on another row didn't close the menu"
+expect '^browser: menu window hidden$' "a click on another row left the menu's window up"
+send order
+none_since '^browser: selected ' "$closing" ||
+  fail "the click on another row that closed a row's menu showed that row's tab too"
+send click $(($1 - 60)) $2
+expect "^browser: selected $c\( in .*\)\{0,1\}\$" "the click after the one that closed the menu didn't show its row's tab"
+set -- $(row 1)
+send click $(($1 - 60)) $2
+expect "^browser: selected $b\( in .*\)\{0,1\}\$" "a click on the second row didn't show its tab again"
 post rightclick $(row 0)
 expect "^browser: menu shown $(cased 'Copy Link, ')" "a right-click on the top Today row didn't show its menu"
 expect '^browser: menu window at ' "the menu didn't take the keyboard"
 set -- $(row 1)
 post rightclick $(($1 - 60)) $2
-if [ "$(uname)" = Linux ]; then
-  expect '^browser: menu at .* closed by another menu$' \
-    "a right-click on the next row with the menu up didn't close the top row's menu"
-else
-  expect '^browser: menu at .* closed by pressed outside$' \
-    "a right-click on the next row with the menu up didn't close the top row's menu"
-fi
+expect '^browser: menu at .* closed by pressed outside$' \
+  "a right-click on the next row with the menu up didn't close the top row's menu"
 expect "^browser: menu shown $(cased 'Copy Link, ')" \
   "a right-click on the next row with the menu up didn't show that row's menu"
 expect '^browser: menu window at ' "the next row's menu didn't take the keyboard"

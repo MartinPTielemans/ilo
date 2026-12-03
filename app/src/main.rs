@@ -104,6 +104,9 @@ mod little_sites_host;
 #[path = "../platform/linux/menu_window.rs"]
 mod menu_window;
 #[cfg(target_os = "linux")]
+#[path = "../platform/linux/menu_outside.rs"]
+mod menu_outside;
+#[cfg(target_os = "linux")]
 #[path = "../platform/linux/motion.rs"]
 mod motion;
 #[cfg(target_os = "linux")]
