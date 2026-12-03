@@ -123,9 +123,17 @@ impl Shell {
         true
     }
 
+    fn window_has_keys(&self, window: &Window) -> bool {
+        if cfg!(target_os = "windows") {
+            self.window_main
+        } else {
+            window.is_window_active()
+        }
+    }
+
     fn give_resting_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let still = self.swipe.is_none() && self.settle.is_none();
-        let free = window.is_window_active()
+        let free = self.window_has_keys(window)
             && !self.browser.command_bar_open(cx)
             && self.resting_uncovered();
         let root = self.focus_handle.clone();
