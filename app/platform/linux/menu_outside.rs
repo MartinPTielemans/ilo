@@ -45,13 +45,16 @@ thread_local! {
     static POINTER: Cell<Option<PointerFn>> = const { Cell::new(None) };
     static SHOWN: Cell<Option<Shown>> = const { Cell::new(None) };
     static X: RefCell<Option<Rc<RustConnection>>> = const { RefCell::new(None) };
-    static GRABBED: RefCell<Vec<xproto::Window>> = const { RefCell::new(Vec::new()) };
+    static GRABBED: Cell<Option<xproto::Window>> = const { Cell::new(None) };
+    static OURS: RefCell<Vec<xproto::Window>> = const { RefCell::new(Vec::new()) };
+    static MENU_VIEW: Cell<Option<*mut c_void>> = const { Cell::new(None) };
     static CATCHER: Cell<Option<(WindowHandle<Catcher>, *mut c_void)>> = const { Cell::new(None) };
     static HELD: Cell<Option<*mut c_void>> = const { Cell::new(None) };
 }
 
 pub(crate) fn added(menu_view: *mut c_void, pointer: PointerFn) {
     POINTER.set(Some(pointer));
+    MENU_VIEW.set(Some(menu_view));
     if crate::WAYLAND.get() {
         crate::update_app_later(move |cx| open_catcher(menu_view, cx));
     }
@@ -70,7 +73,7 @@ pub(crate) fn show(ui_view: *mut c_void, over: Option<*mut c_void>, origin: Poin
     }
     match crate::WAYLAND.get() {
         true => show_catcher(ui_view),
-        false => grab([Some(ui_view), over].into_iter().flatten()),
+        false => grab([Some(ui_view), over, MENU_VIEW.get()].into_iter().flatten()),
     }
 }
 
@@ -230,42 +233,48 @@ fn grab(views: impl Iterator<Item = *mut c_void>) {
     let Some(x) = connection() else {
         return;
     };
-    let mut grabbed = Vec::new();
+    let mut root = x11rb::NONE;
+    let mut ours = Vec::new();
     for view in views {
-        let view = view as usize as xproto::Window;
-        let Some(tree) = (x.query_tree(view).ok()).and_then(|cookie| cookie.reply().ok()) else {
-            continue;
-        };
-        let window = match tree.parent == tree.root || tree.parent == x11rb::NONE {
-            true => view,
-            false => tree.parent,
-        };
-        let asked = x.grab_button(
-            false,
-            window,
-            EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE,
-            GrabMode::SYNC,
-            GrabMode::ASYNC,
-            x11rb::NONE,
-            x11rb::NONE,
-            ButtonIndex::ANY,
-            ModMask::ANY,
-        );
-        if asked.is_ok() {
-            grabbed.push(window);
+        let mut window = view as usize as xproto::Window;
+        while let Some(tree) = (x.query_tree(window).ok()).and_then(|cookie| cookie.reply().ok()) {
+            root = tree.root;
+            if tree.parent == tree.root || tree.parent == x11rb::NONE {
+                ours.push(window);
+                break;
+            }
+            window = tree.parent;
         }
     }
+    if root == x11rb::NONE {
+        return;
+    }
+    let asked = x.grab_button(
+        false,
+        root,
+        EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE,
+        GrabMode::SYNC,
+        GrabMode::ASYNC,
+        x11rb::NONE,
+        x11rb::NONE,
+        ButtonIndex::ANY,
+        ModMask::ANY,
+    );
     x.flush().ok();
-    GRABBED.set(grabbed);
+    if asked.is_ok() {
+        GRABBED.set(Some(root));
+        OURS.set(ours);
+    }
 }
 
 fn ungrab() {
     let Some(x) = X.with_borrow(Clone::clone) else {
         return;
     };
-    for window in GRABBED.take() {
-        x.ungrab_button(ButtonIndex::ANY, window, ModMask::ANY).ok();
+    if let Some(root) = GRABBED.take() {
+        x.ungrab_button(ButtonIndex::ANY, root, ModMask::ANY).ok();
     }
+    OURS.take();
     x.flush().ok();
 }
 
@@ -281,7 +290,9 @@ fn pump() {
                     4..=7 => SCROLLED,
                     _ => PRESSED,
                 };
-                let taken = pressed_on_x11(&x, kind, press.root, press.root_x, press.root_y);
+                let ours = OURS.with_borrow(|ours| ours.contains(&press.child));
+                let taken =
+                    ours && pressed_on_x11(&x, kind, press.root, press.root_x, press.root_y);
                 let allow = match taken {
                     true => Allow::ASYNC_POINTER,
                     false => Allow::REPLAY_POINTER,
