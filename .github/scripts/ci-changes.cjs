@@ -53,7 +53,7 @@ const JOBS = {
     /^tools\//,
     /^\.github\/workflows\//,
     /^\.github\/sparkle-mac-proof\/[^/]+\.sh$/,
-    /^\.github\/scripts\/runs\.sh$/,
+    /^\.github\/scripts\/(runs|main-check|main-check-test)\.sh$/,
   ],
   browser: [
     /^app\/(?!platform\/windows\/|windows\/|check\/[^/]+\.sh$)/,

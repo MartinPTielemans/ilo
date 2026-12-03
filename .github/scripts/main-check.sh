@@ -1,10 +1,11 @@
 #!/bin/bash
+# shellcheck disable=SC2016
 set -euo pipefail
 repo=$GITHUB_REPOSITORY
 runs=$GITHUB_SERVER_URL/$repo/actions/runs
 run=$runs/$GITHUB_RUN_ID
 gh() {
-  if [ -n "${MAIN_CHECK_DRY:-}" ] && [ "$1" = issue ] && [ "$2" != list ]; then
+  if [ -n "${MAIN_CHECK_DRY:-}" ] && [ "$1" = issue ] && [ "$2" != list ] && [ "$2" != view ]; then
     printf 'would run: gh'
     printf ' %q' "$@"
     echo
@@ -32,6 +33,15 @@ failed_runs() {
     sed -n -e 's/^The \([a-z0-9-]*\) run failed on \([a-z]*\)\..*/\1@\2/p' \
       -e 's/^The \([a-z0-9-]*\) run failed\..*/\1/p' \
       -e 's/^Drops under Wayland failed\..*/drops/p' -e 's/^Input methods failed\..*/ime/p' | sort -u
+}
+
+finished() {
+  gh api "repos/$repo/actions/runs/$1/jobs" --jq "$defaults"' | length > 0
+    and all(.[]; any(.steps[]; .name == "Runs" and (.conclusion == "success" or .conclusion == "failure")))'
+}
+
+has() {
+  printf '%s\n' "$1" | grep -qxF -- "$2"
 }
 
 case ${1:-} in
@@ -79,7 +89,6 @@ report)
     for job in $(gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .id'); do
       said=$(gh api "repos/$repo/check-runs/$job/annotations" --jq '.[] | select(.annotation_level == "failure"
         and (.message | startswith("Process completed with exit code") | not)) | "- " + .message')
-      # shellcheck disable=SC2016
       [ -n "$said" ] || said=$(gh api "repos/$repo/actions/jobs/$job" --jq '.name as $job | .steps[]
         | select(.conclusion == "failure" or .conclusion == "cancelled")
         | "- \($job): the \(.name) step \(if .conclusion == "failure" then "failed" else "was cancelled" end)"')
@@ -106,11 +115,19 @@ The next run of $GITHUB_WORKFLOW on main that passes closes this issue (.github/
   *Windows) os=windows ;;
   *) os=linux ;;
   esac
-  twice=" fails on main twice running"
-  open=$(gh issue list --repo "$repo" --state open --search "in:title \"$GITHUB_WORKFLOW: the\" in:title \"$twice\"" \
-    --json number,title --jq ".[] | select(.title | startswith(\"$GITHUB_WORKFLOW: the \")) | \"\(.number)\t\(.title)\"")
+  title="$GITHUB_WORKFLOW fails on main twice running"
+  number=$(gh issue list --repo "$repo" --state open --search "in:title \"$title\"" --json number,title \
+    --jq "map(select(.title == \"$title\"))[0].number // empty")
+  listed='' held=''
+  if [ -n "$number" ]; then
+    listed=$(gh issue view "$number" --repo "$repo" --json body --jq .body | tr -d '\r' | grep '^- `[^`]*` since ' || true)
+    held=$(awk -v n="#$number" '$1 !~ /^#/ && $2 == n { print $1 }' "app/check/quarantine.$os" 2> /dev/null | sort -u)
+  fi
+  twice='' current='' complete=false
   case $result in
   failure)
+    current=$(failed_runs "$GITHUB_RUN_ID")
+    complete=$(finished "$GITHUB_RUN_ID")
     read -r workflow created < <(gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID" --jq '"\(.workflow_id) \(.created_at)"')
     before=
     for id in $(gh api "repos/$repo/actions/workflows/$workflow/runs?branch=$GITHUB_REF_NAME&status=completed&created=<$created&per_page=30" \
@@ -120,31 +137,50 @@ The next run of $GITHUB_WORKFLOW on main that passes closes this issue (.github/
         break
       fi
     done
-    [ -n "$before" ] || exit 0
-    comm -12 <(failed_runs "$GITHUB_RUN_ID") <(failed_runs "$before") | while read -r what; do
-      on=
-      [ "${what#*@}" = "$what" ] || on=" on ${what#*@}"
-      title="$GITHUB_WORKFLOW: the ${what%@*} run$on$twice"
-      body="[This run]($run) and [the one before it]($runs/$before) on main both failed the ${what%@*} run$on, at $GITHUB_SHA."
-      number=$(printf '%s\n' "$open" | awk -F '\t' -v t="$title" '$2 == t { print $1 }')
-      if [ -n "$number" ]; then
-        gh issue comment "$number" --repo "$repo" --body "$body"
-      else
-        gh issue create --repo "$repo" --title "$title" --body "$body
-
-Fix it now: the next run of $GITHUB_WORKFLOW on main that passes closes this issue. Or quarantine it under this issue, with a line in app/check/quarantine.$os that starts \`$what #<this issue> <today>\` (app/check/quarantine.sh says how). From an hour after this issue opens, while neither is done, Check scripts fails (#2197)."
-      fi
-    done
+    [ -z "$before" ] || twice=$(comm -12 <(printf '%s\n' "$current" | sed '/^$/d') <(failed_runs "$before"))
     ;;
   success)
     [ "$found" = true ] || exit 0
-    printf '%s\n' "$open" | while IFS=$'\t' read -r number title; do
-      [ -n "$number" ] || continue
-      ! grep -q "[[:space:]]#$number[[:space:]]" app/check/quarantine.$os 2> /dev/null || continue
-      gh issue close "$number" --repo "$repo" --comment "[It passes]($run) on main at $GITHUB_SHA."
-    done
+    complete=true
     ;;
+  *) exit 0 ;;
   esac
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  names=$(printf '%s\n' "$listed" | sed -n 's/^- `\([^`]*\)`.*/\1/p')
+  lines=
+  for what in $(printf '%s\n%s\n%s\n' "$names" "$twice" "$held" | sed '/^$/d' | sort -u); do
+    old=$(printf '%s\n' "$listed" | awk -v w="- \`$what\` " 'index($0, w) == 1 { print; exit }' | sed 's/ Quarantined under this issue\.$//')
+    since=$(printf '%s\n' "$old" | sed -n 's/^- `[^`]*` since \([^:]*:[^:]*:[^:]*\):.*/\1/p')
+    quarantined=
+    if has "$held" "$what" || has "$held" "${what%@*}"; then quarantined=1; fi
+    on=
+    [ "${what#*@}" = "$what" ] || on=" on ${what#*@}"
+    if has "$twice" "$what"; then
+      line="- \`$what\` since ${since:-$now}: [this run]($run) and [the one before it]($runs/$before) both failed the ${what%@*} run$on, at $GITHUB_SHA."
+    elif [ -n "$old" ] && { [ -n "$quarantined" ] || [ "$complete" != true ] || has "$current" "$what"; }; then
+      line=$old
+    elif [ -n "$quarantined" ]; then
+      line="- \`$what\` since $now: quarantined, with no failure here yet."
+    else
+      continue
+    fi
+    [ -z "$quarantined" ] || line="$line Quarantined under this issue."
+    lines+=$line$'\n'
+  done
+  if [ -z "$lines" ]; then
+    [ -z "$number" ] || gh issue close "$number" --repo "$repo" --comment "[It passes]($run) on main at $GITHUB_SHA, and no run is left failing or quarantined."
+    exit 0
+  fi
+  [ "$lines" != "$listed"$'\n' ] || exit 0
+  body="These runs of $GITHUB_WORKFLOW failed on main twice running:
+
+$lines
+Fix each now: a run that passes on main leaves this list, and the issue closes when none is left. Or quarantine one under this issue, with a line in app/check/quarantine.$os that starts \`<run> #${number:-<this issue>} <today>\` (app/check/quarantine.sh says how). From an hour after a run joins this list, while it's neither fixed nor quarantined, Check scripts fails (#2197)."
+  if [ -n "$number" ]; then
+    gh issue edit "$number" --repo "$repo" --body "$body"
+  else
+    gh issue create --repo "$repo" --title "$title" --body "$body"
+  fi
   ;;
 *) echo "usage: main-check.sh seen | rerun | report <result> <found>" >&2 && exit 2 ;;
 esac

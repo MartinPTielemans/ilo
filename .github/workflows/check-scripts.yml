@@ -47,7 +47,7 @@ jobs:
         run: |
           status=0
           shopt -s nullglob
-          for file in app/check.sh app/check/*.sh app/check/*/*.sh .github/sparkle-mac-proof/*.sh .github/scripts/runs.sh; do
+          for file in app/check.sh app/check/*.sh app/check/*/*.sh .github/sparkle-mac-proof/*.sh .github/scripts/runs.sh .github/scripts/main-check.sh .github/scripts/main-check-test.sh; do
             [ "$file" = app/check/git-bash.sh ] && continue
             if [ "$(head -n 1 "$file")" = '#!/bin/bash' ]; then mode=; else mode=--posix; fi
             ~/bash32/bash $mode -n "$file" || { echo "::error file=$file::bash 3.2 can't parse it"; status=1; }
@@ -55,11 +55,14 @@ jobs:
               dash -n "$file" || { echo "::error file=$file::Linux's sh, dash, can't parse it"; status=1; }
             fi
           done
-          if grep -nE '^[^#]*(declare -A|local -A|typeset -A|\<mapfile\>|\<readarray\>|\<coproc\>|\$\{[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?(,|\^))' app/check.sh app/check/*.sh app/check/*/*.sh .github/sparkle-mac-proof/*.sh .github/scripts/runs.sh; then
+          if grep -nE '^[^#]*(declare -A|local -A|typeset -A|\<mapfile\>|\<readarray\>|\<coproc\>|\$\{[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?(,|\^))' app/check.sh app/check/*.sh app/check/*/*.sh .github/sparkle-mac-proof/*.sh .github/scripts/runs.sh .github/scripts/main-check.sh .github/scripts/main-check-test.sh; then
             echo "::error::bash 4 features above, which the Mac's bash 3.2 lacks"
             status=1
           fi
           exit $status
+
+      - name: Report main's red runs in one issue per workflow
+        run: BASH_UNDER_TEST=~/bash32/bash .github/scripts/main-check-test.sh
 
       - name: Each run in one job's share
         run: |
