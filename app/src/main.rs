@@ -416,6 +416,7 @@ unsafe extern "C" fn started(_: *mut c_void) {
         let keyboard = gpui_linux::EmbeddedKeyboard {
             pressed: |surface| {
                 if let Some(window) = window_in(surface) {
+                    menu_window::ui_pressed(window);
                     unsafe { bc::bc_window_ui_takes_keyboard(window) };
                 }
             },
@@ -459,6 +460,7 @@ unsafe extern "C" fn started(_: *mut c_void) {
                         windows.iter().find(|w| w.view == view).map(|w| w.id)
                     });
                     if let Some(window) = window {
+                        menu_window::ui_pressed(window);
                         unsafe { bc::bc_window_ui_takes_keyboard(window) };
                     }
                 }
