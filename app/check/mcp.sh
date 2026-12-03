@@ -1885,7 +1885,13 @@ painted(() => document.title = "fields");
   await_log "^browser: title $agent_tab fields\$" "the fields page didn't load in the agent's tab"
   await_log "^browser: page $agent_tab back 1 forward 0 loading 0 http://localhost:$port/fields\\.html\$" \
     "the fields page didn't finish loading"
+  taken=$(grep -c "^browser: task page $agent_tab out of its tile\$" "$log" || true)
   send click $page_point
+  if [ "$focus" != RenderWidgetHostViewCocoa ]; then
+    await_more "^browser: task page $agent_tab out of its tile\$" "$taken" ||
+      fail "a click on the agent's watched fields page didn't take it out of its tile, and left focus on $focus"
+    send click $page_point
+  fi
   [ "$focus" = RenderWidgetHostViewCocoa ] || fail "a click on the fields page left focus on $focus"
   send type typed-by-ada
   expect "^browser: title $agent_tab typed\$" "typing didn't reach the page's field"
