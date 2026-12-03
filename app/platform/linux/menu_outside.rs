@@ -46,6 +46,7 @@ struct Catcher;
 
 thread_local! {
     static POINTER: Cell<Option<PointerFn>> = const { Cell::new(None) };
+    static MENU_VIEW: Cell<Option<*mut c_void>> = const { Cell::new(None) };
     static SHOWN: Cell<Option<Shown>> = const { Cell::new(None) };
     static HELD: Cell<Option<*mut c_void>> = const { Cell::new(None) };
     static CATCHER: Cell<Option<(WindowHandle<Catcher>, *mut c_void)>> = const { Cell::new(None) };
@@ -56,6 +57,7 @@ thread_local! {
 
 pub(crate) fn added(menu_view: *mut c_void, pointer: PointerFn) {
     POINTER.set(Some(pointer));
+    MENU_VIEW.set(Some(menu_view));
     if crate::WAYLAND.get() {
         crate::update_app_later(move |cx| open_catcher(menu_view, cx));
     }
@@ -318,17 +320,22 @@ pub(crate) fn focus_moved_under() -> bool {
     let Some(focus) = (x.get_input_focus().ok()).and_then(|cookie| cookie.reply().ok()) else {
         return false;
     };
-    let moved_under = (focus.focus > 1)
+    let top = (focus.focus > 1)
         .then(|| top_level(&x, focus.focus as usize as *mut c_void))
-        .flatten()
-        .is_some_and(|top| {
-            X_CATCHERS.with_borrow(|catchers| catchers.iter().any(|&(parent, _)| parent == top))
-        });
+        .flatten();
+    let menu = MENU_VIEW.get().and_then(|view| top_level(&x, view));
+    let under =
+        |top| X_CATCHERS.with_borrow(|catchers| catchers.iter().any(|&(parent, _)| parent == top));
+    let kept = top.is_some_and(|top| Some(top) == menu || under(top));
+    browser::log!(
+        "browser: menu focus moved to {:?}, kept {kept}",
+        focus.focus
+    );
     extern "C" fn pump_queued() {
         pump();
     }
     overlays::later(pump_queued);
-    moved_under
+    kept
 }
 
 fn x11_kind(button: u8) -> i32 {
