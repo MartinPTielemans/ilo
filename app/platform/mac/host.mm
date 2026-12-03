@@ -42,9 +42,7 @@ static CGDirectDisplayID ReadStageDisplay() {
   const unsigned long long display = strtoull(named, &end, 10);
   if (!isdigit(static_cast<unsigned char>(named[0])) || *end || errno || display == 0 ||
       display > UINT32_MAX) {
-    fprintf(stderr,
-            "browser: HEADLESS_STAGE_DISPLAY \"%s\" names no display, so woven stays closed\n",
-            named);
+    fprintf(stderr, "browser: HEADLESS_STAGE_DISPLAY names no display, so woven stays closed\n");
     _exit(1);
   }
   return static_cast<CGDirectDisplayID>(display);
