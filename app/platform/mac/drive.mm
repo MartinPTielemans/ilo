@@ -128,7 +128,7 @@ const std::map<std::string, unsigned short> kKeyCodes = {
     {"pageup", 116}, {"pagedown", 121}, {"/", 44}, {"?", 44}, {"=", 24}, {"&", 26}, {"_", 27},
     {":", 41}, {"@", 19}, {"!", 18}, {"(", 25}, {")", 29}, {"%", 23}, {"#", 20}, {"f12", 111},
     {"f10", 109}, {"f6", 97},
-    {"\"", 19},
+    {"\"", 19}, {"'", 39},
 };
 const std::map<std::string, std::string> kCharacters = {
     {"return", "\r"},
