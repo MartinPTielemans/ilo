@@ -311,29 +311,38 @@ pub(crate) fn take_queued() {
 }
 
 pub(crate) fn focus_moved_under() -> bool {
-    let Some(x) = X
-        .with_borrow(Clone::clone)
-        .filter(|_| !crate::WAYLAND.get())
-    else {
+    let (Some(x), Some(shown)) = (X.with_borrow(Clone::clone), SHOWN.get()) else {
         return false;
     };
+    if crate::WAYLAND.get() {
+        return false;
+    }
     let Some(focus) = (x.get_input_focus().ok()).and_then(|cookie| cookie.reply().ok()) else {
         return false;
     };
-    let top = (focus.focus > 1)
-        .then(|| top_level(&x, focus.focus as usize as *mut c_void))
-        .flatten();
-    let menu = MENU_VIEW.get().and_then(|view| top_level(&x, view));
-    let under =
-        |top| X_CATCHERS.with_borrow(|catchers| catchers.iter().any(|&(parent, _)| parent == top));
-    let kept = top.is_some_and(|top| Some(top) == menu || under(top));
-    let parents: Vec<_> =
-        X_CATCHERS.with_borrow(|catchers| catchers.iter().map(|&(parent, _)| parent).collect());
-    let ui_view = SHOWN.get().map(|shown| shown.ui_view as usize);
-    browser::log!(
-        "browser: menu focus moved to {:#x} under {top:#x?}, menu {menu:#x?}, catchers on {parents:#x?}, ui view {ui_view:#x?}, kept {kept}",
-        focus.focus
-    );
+    let as_window = |view: *mut c_void| view as usize as xproto::Window;
+    let ui_view = as_window(shown.ui_view);
+    let browser = (x.query_tree(ui_view).ok())
+        .and_then(|cookie| cookie.reply().ok())
+        .map(|tree| tree.parent);
+    let ours = [
+        Some(ui_view),
+        browser,
+        shown.over.map(as_window),
+        MENU_VIEW.get().map(as_window),
+    ];
+    let mut window = focus.focus;
+    let mut kept = false;
+    while window > 1 && !kept {
+        kept = ours.contains(&Some(window));
+        let Some(tree) = (x.query_tree(window).ok()).and_then(|cookie| cookie.reply().ok()) else {
+            break;
+        };
+        window = match tree.parent == tree.root {
+            true => x11rb::NONE,
+            false => tree.parent,
+        };
+    }
     extern "C" fn pump_queued() {
         pump();
     }
