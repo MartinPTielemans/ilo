@@ -1424,6 +1424,43 @@ static void HoldActivationsUntilActive() {
 }
 
 static IMP g_set_activation_policy;
+static IMP g_stage_order_window;
+static IMP g_stage_order_front_regardless;
+
+static void OntoStage(NSWindow* window) {
+  NSScreen* stage = StageScreen();
+  const NSRect frame = window.frame;
+  if (!stage || NSContainsRect(stage.frame, frame) || NSIsEmptyRect(frame)) {
+    return;
+  }
+  const NSRect bounds = stage.frame;
+  const NSPoint origin = NSMakePoint(
+      std::clamp(NSMinX(frame), NSMinX(bounds), std::max(NSMinX(bounds), NSMaxX(bounds) - NSWidth(frame))),
+      std::clamp(NSMinY(frame), NSMinY(bounds), std::max(NSMinY(bounds), NSMaxY(bounds) - NSHeight(frame))));
+  [window setFrameOrigin:origin];
+  fprintf(stderr, "browser: %s at %.0f %.0f %.0fx%.0f moved onto the stage\n", ClassName(window),
+          NSMinX(frame), NSMinY(frame), NSWidth(frame), NSHeight(frame));
+}
+
+static void OrderOnStage(NSWindow* self,
+                         SEL selector,
+                         NSWindowOrderingMode mode,
+                         NSInteger relative_to) {
+  if (mode != NSWindowOut) {
+    OntoStage(self);
+  }
+  ((void (*)(id, SEL, NSWindowOrderingMode, NSInteger))g_stage_order_window)(self, selector, mode,
+                                                                            relative_to);
+}
+
+static void OrderFrontRegardlessOnStage(NSWindow* self, SEL selector) {
+  OntoStage(self);
+  ((void (*)(id, SEL))g_stage_order_front_regardless)(self, selector);
+}
+
+static BOOL TakesFirstClick(NSView*, SEL, NSEvent*) {
+  return YES;
+}
 
 static BOOL SetActivationPolicyProhibited(NSApplication* self,
                                           SEL selector,
@@ -1448,18 +1485,40 @@ __attribute__((constructor)) static void KeepOffTheUsersScreen() {
   static IMP constrained;
   Replace(NSWindow.class, @selector(constrainFrameRect:toScreen:), (IMP)Unconstrained,
           &constrained);
+  Replace(NSWindow.class, @selector(orderWindow:relativeTo:), (IMP)OrderOnStage,
+          &g_stage_order_window);
+  Replace(NSWindow.class, @selector(orderFrontRegardless), (IMP)OrderFrontRegardlessOnStage,
+          &g_stage_order_front_regardless);
   [NSNotificationCenter.defaultCenter
       addObserverForName:NSApplicationWillFinishLaunchingNotification
                   object:nil
                    queue:nil
               usingBlock:^(NSNotification*) {
                 NSApp.activationPolicy = NSApplicationActivationPolicyProhibited;
+                static IMP page_first_click;
+                if (Class page = NSClassFromString(@"RenderWidgetHostViewCocoa")) {
+                  Replace(page, @selector(acceptsFirstMouse:), (IMP)TakesFirstClick,
+                          &page_first_click);
+                }
               }];
+  [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidHideNotification
+                                                  object:nil
+                                                   queue:nil
+                                              usingBlock:^(NSNotification*) {
+                                                [NSApp unhideWithoutActivation];
+                                                fprintf(stderr,
+                                                        "browser: hidden by the system, shown again "
+                                                        "on the stage\n");
+                                              }];
 }
 
 static void ShowAsMain(NSWindow* window) {
+  if (!StageDisplay()) {
+    return;
+  }
+  window.animationBehavior = NSWindowAnimationBehaviorNone;
   SEL force = NSSelectorFromString(@"_setForceMainAppearance:");
-  if (StageDisplay() && [window respondsToSelector:force]) {
+  if ([window respondsToSelector:force]) {
     ((void (*)(id, SEL, BOOL))[window methodForSelector:force])(window, force, YES);
   }
 }
