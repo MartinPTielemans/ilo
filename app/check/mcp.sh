@@ -1441,7 +1441,7 @@ TILE
     send scroll $((${tile_x%.*} + ${tile_w%.*} / 2)) $((${tile_y%.*} + ${tile_h%.*} / 2)) 400 4
     scrolled=0
     for _ in $(seq 30); do
-      grep -q "localhost:$port/tile?y=[1-9]" "$out/site.log" && { scrolled=1; break; }
+      grep -q "^GET .*:$port/tile?y=[1-9]" "$out/site.log" && { scrolled=1; break; }
       sleep 0.1
     done
     [ "$scrolled" = 1 ] || miss "the trackpad over the tile didn't scroll its page"
