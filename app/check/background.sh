@@ -88,6 +88,7 @@ await '^browser: launched by the system$' ||
   fail "open's launch wasn't the system's: $(grep -m1 '^browser: launched ' "$log")"
 await '^browser: first frame at ' || fail "the window launched in front didn't draw"
 ! grep -q '^browser: launched behind$' "$log" ||
+  await '^browser: launched behind, brought forward by the activation$' ||
   fail "the launch by open put its window behind, the system's activation having come at $(grep -m1 '^browser: activated by the system at ' "$log" | cut -d' ' -f7-)"
 for _ in $(seq 100); do
   [ "$(app_active)" = 1 ] && break

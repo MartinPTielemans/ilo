@@ -1276,6 +1276,7 @@ bool SystemIsLight() {
 NSWindow* g_launch_window;
 NSView* g_launch_picture;
 bool g_awaiting_activation;
+__weak NSWindow* g_held_behind;
 
 NSString* LaunchPicturePath(const char* profile_dir, double width, double height) {
   return [NSString stringWithFormat:@"%s/launch-picture-%.0fx%.0f.png", profile_dir, width, height];
@@ -1390,6 +1391,11 @@ static void HoldActivationsUntilActive() {
                 if (Checked()) {
                   fprintf(stderr, "browser: activated by the system at %.1f ms\n",
                           host_since_launch());
+                }
+                if (NSWindow* held = g_held_behind) {
+                  g_held_behind = nil;
+                  [held makeKeyAndOrderFront:nil];
+                  fprintf(stderr, "browser: launched behind, brought forward by the activation\n");
                 }
                 [NSNotificationCenter.defaultCenter removeObserver:watching];
                 watching = nil;
@@ -2061,6 +2067,7 @@ static void ShowWindow(void* ui_view, NSWindow* above, bool unseen) {
     }
     if (g_awaiting_activation) {
       [window orderBack:nil];
+      g_held_behind = window;
       if (g_launch_window) {
         fprintf(stderr, "browser: launched behind\n");
       }
