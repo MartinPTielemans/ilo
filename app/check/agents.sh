@@ -1292,9 +1292,9 @@ PY
   settings_drew Threads
   in_sight "remove kept threads" || fail "Settings drew no Remove All for the kept threads"
   post clickkey $at
-  expect '^browser: alert shown Remove 2 threads?$' "Remove All didn't ask first"
-  send choose "Remove All"
-  expect_late "^browser: kept tasks: 2 removed, 0 couldn't be\$" "Remove All didn't remove the kept threads"
+  expect '^browser: alert shown Remove 1 thread?$' "Remove All didn't ask first, for the done thread alone"
+  send choose "Remove"
+  expect_late "^browser: kept tasks: 1 removed, 0 couldn't be\$" "Remove All didn't remove the done thread"
   left=$(ls "$projects" | grep -c -- '-Kept-tasks-' || true)
   [ "$left" = 0 ] || fail "the removed thread left its folder under projects"
   [ -f "$theirs/conversation.jsonl" ] || fail "Remove All touched a folder under projects no thread made"
