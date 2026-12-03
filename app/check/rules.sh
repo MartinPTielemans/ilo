@@ -514,12 +514,15 @@ EOF
   whole=$("$out/windows" "$pid" | awk '$1 == 0 { print $2, $3; exit }')
   [ -n "$whole" ] || fail "the browser window isn't on screen"
   others() { "$out/windows" "$pid" | awk -v whole="$whole" '$2 " " $3 != whole' | sort | tr '\n' ','; }
-  send move $page_point
-  for _ in $(seq 60); do
-    up=$(others)
-    [ -n "$up" ] || break
-    sleep 0.05
-  done
+  rest() {
+    send move $page_point
+    for _ in $(seq 60); do
+      up=$(others)
+      [ -n "$up" ] || break
+      sleep 0.05
+    done
+  }
+  rest
   [ -z "$up" ] || fail "before the page's asks the app has more than its window on screen: $up"
   opened=$(call open_tab "{\"url\":\"$local_site/rules-asks.html\"}")
   asks_tab=$(printf '%s\n' "$opened" | sed -n '1s/^Opened tab \([0-9]*\)\..*/\1/p')
@@ -577,6 +580,7 @@ PLATE
     send click $((px + pw / 2)) $((py + ph / 2))
     expect "^browser: task $first shown\$" "a click on the task's card didn't show its conversation"
     await "^browser: task tile $asks_tab live\$" || fail "the tile of the page that asks didn't go live"
+    rest
     asks "in a live tile"
     read -r px py pw ph << PICTURE
 $(grep "^browser: task picture $asks_tab at " "$log" | tail -1 | cut -d' ' -f6-)
@@ -585,6 +589,7 @@ PICTURE
     send click $((px + pw / 2)) $((py + ph / 2))
     await "^browser: task $first page $asks_tab\$" || fail "a click on the picture of the page that asks didn't open it"
     await "^browser: task page $asks_tab in place\$" || fail "the page that asks didn't come to rest in place"
+    rest
     asks "watched"
     ended
     if [ -z "$up" ]; then
