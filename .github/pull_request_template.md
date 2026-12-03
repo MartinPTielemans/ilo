@@ -28,7 +28,7 @@ say why it qualifies. Maintainers can skip this section. -->
 
 <!-- Walk "Hit every surface" in AGENTS.md and say which entries applied and how you
 covered them: UI and agents, keyboard with the page focused, over the page, text
-input (IME), window states, profiles and Spaces, platforms, hot paths, docs, reverse
+input (IME), window states, profiles and Spaces, platforms, hot paths, docs and the site, reverse
 states. -->
 
 ## Verification
