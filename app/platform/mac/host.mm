@@ -30,6 +30,21 @@ static bool Checked() {
   return checked;
 }
 
+static CGDirectDisplayID StageDisplay() {
+  static const auto display = static_cast<CGDirectDisplayID>(
+      strtoul(getenv("HEADLESS_STAGE_DISPLAY") ?: "0", nullptr, 10));
+  return display;
+}
+
+static NSScreen* StageScreen() {
+  for (NSScreen* screen in NSScreen.screens) {
+    if ([screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue] == StageDisplay()) {
+      return screen;
+    }
+  }
+  return nil;
+}
+
 bool HostIsMenuWindow(NSWindow* window);
 
 namespace {
@@ -547,6 +562,9 @@ NSAlert* g_alert;
 
 NSScreen* WindowScreen() {
   NSScreen* main = NSScreen.screens.firstObject;
+  if (StageDisplay()) {
+    return StageScreen() ?: main;
+  }
   if (strcmp(getenv("BROWSER_DISPLAY") ?: "", "builtin") != 0) {
     return main;
   }
@@ -667,7 +685,7 @@ void TellMain(NSWindow* window, bool main) {
     return;
   }
   if (Browser* browser = BrowserOf(window)) {
-    g_window_main_changed((__bridge void*)browser->ui_view, main);
+    g_window_main_changed((__bridge void*)browser->ui_view, main || StageDisplay());
   }
 }
 
@@ -1318,6 +1336,9 @@ static IMP g_activate_ignoring_other_apps;
 static IMP g_activate;
 
 static bool HeldActivation() {
+  if (StageDisplay()) {
+    return true;
+  }
   if (!g_awaiting_activation) {
     return false;
   }
@@ -1402,9 +1423,61 @@ static void HoldActivationsUntilActive() {
               }];
 }
 
+static IMP g_set_activation_policy;
+
+static BOOL SetActivationPolicyProhibited(NSApplication* self,
+                                          SEL selector,
+                                          NSApplicationActivationPolicy) {
+  return ((BOOL(*)(id, SEL, NSApplicationActivationPolicy))g_set_activation_policy)(
+      self, selector, NSApplicationActivationPolicyProhibited);
+}
+
+__attribute__((constructor)) static void KeepOffTheUsersScreen() {
+  if (!StageDisplay()) {
+    return;
+  }
+  Replace(NSApplication.class, @selector(setActivationPolicy:), (IMP)SetActivationPolicyProhibited,
+          &g_set_activation_policy);
+  Replace(NSApplication.class, @selector(activateIgnoringOtherApps:),
+          (IMP)ActivateIgnoringOtherApps, &g_activate_ignoring_other_apps);
+  if ([NSApplication instancesRespondToSelector:@selector(activate)]) {
+    Replace(NSApplication.class, @selector(activate), (IMP)Activate, &g_activate);
+  }
+  Replace(NSRunningApplication.class, @selector(activateWithOptions:), (IMP)ActivateWithOptions,
+          &g_activate_with_options);
+  static IMP constrained;
+  Replace(NSWindow.class, @selector(constrainFrameRect:toScreen:), (IMP)Unconstrained,
+          &constrained);
+  [NSNotificationCenter.defaultCenter
+      addObserverForName:NSApplicationWillFinishLaunchingNotification
+                  object:nil
+                   queue:nil
+              usingBlock:^(NSNotification*) {
+                NSApp.activationPolicy = NSApplicationActivationPolicyProhibited;
+              }];
+}
+
+static void ShowAsMain(NSWindow* window) {
+  SEL force = NSSelectorFromString(@"_setForceMainAppearance:");
+  if (StageDisplay() && [window respondsToSelector:force]) {
+    ((void (*)(id, SEL, BOOL))[window methodForSelector:force])(window, force, YES);
+  }
+}
+
 void host_show_launch_window(const char* profile_dir, double x, double y, double width,
                              double height, bool, double picture_width, double picture_height,
                              double foot_top, bool right) {
+  if (StageDisplay() && !StageScreen()) {
+    fprintf(stderr, "browser: no display %u to stage on, so the window stays unopened\n",
+            StageDisplay());
+    _exit(1);
+  }
+  if (StageDisplay()) {
+    NSApp.activationPolicy = NSApplicationActivationPolicyProhibited;
+    fprintf(stderr, "browser: staged on display %u, %s\n", StageDisplay(),
+            NSApp.activationPolicy == NSApplicationActivationPolicyProhibited ? "never active"
+                                                                              : "can be active");
+  }
   const NSRect frame =
       NSMakeRect(x, NSHeight(NSScreen.screens.firstObject.frame) - y - height, width, height);
   NSWindow* window = [[NSWindow alloc]
@@ -1418,6 +1491,7 @@ void host_show_launch_window(const char* profile_dir, double x, double y, double
   window.titlebarAppearsTransparent = YES;
   window.titleVisibility = NSWindowTitleHidden;
   window.ignoresMouseEvents = YES;
+  ShowAsMain(window);
   for (NSWindowButton button : {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton}) {
     [window standardWindowButton:button].hidden = YES;
   }
@@ -2040,6 +2114,7 @@ static void ShowWindow(void* ui_view, NSWindow* above, bool unseen) {
     WatchLittleOrderingOut(window);
   }
   window.title = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleName"];
+  ShowAsMain(window);
   browser->material = WindowMaterial(view.bounds, SystemIsLight());
   [view addSubview:browser->material positioned:NSWindowBelow relativeTo:nil];
   window.alphaValue = unseen ? kUnseen : 1;
@@ -2211,7 +2286,7 @@ size_t host_screens(double* frames, size_t count) {
   NSScreen* main = NSScreen.screens.firstObject;
   NSScreen* first = WindowScreen();
   NSMutableArray<NSScreen*>* screens = [NSMutableArray arrayWithObject:first];
-  if (strcmp(getenv("BROWSER_DISPLAY") ?: "", "builtin") != 0) {
+  if (!StageDisplay() && strcmp(getenv("BROWSER_DISPLAY") ?: "", "builtin") != 0) {
     for (NSScreen* screen in NSScreen.screens) {
       if (screen != first) {
         [screens addObject:screen];

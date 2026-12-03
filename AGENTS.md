@@ -19,7 +19,7 @@ Open-source Arc-style browser: ungoogled-chromium (`engine/`, C++ core in `core/
 
 - Never send synthetic keys/clicks outside the app: use `BROWSER_DRIVE=1` stdin commands (`app/platform/mac/drive.mm`), or confirm our app is frontmost right before each event.
 - Never run plain `screencapture` over the desktop: use `tools/window-screenshot.sh <pid> out.png` or `tools/window-record.sh <pid> <seconds> out.mp4`.
-- Open dev/preview windows off the owner's main monitor: `BROWSER_DISPLAY=builtin` on Mac, `tools/headless.sh` on Linux.
+- Open dev/preview windows off the owner's main monitor: `BROWSER_DISPLAY=builtin` on Mac, or `HEADLESS_STAGE_DISPLAY=<id>` for a virtual display (fails closed), `tools/headless.sh` on Linux.
 - Test with throwaway profiles (`~/Library/Caches/browser-app`); never touch real Chrome/Arc profiles or logged-in accounts without sign-off.
 - Ask before starting a fresh Chromium checkout, major bump, or GN args change. Build via `engine/build.sh` (never plain `ninja`, which can OOM/panic the Mac). Read `engine/README.md` before changing pins or patches.
 - Never edit `app/.deps/` in place (shared read-only cache); use `ILO_SETUP_LOCAL=1 ./setup.sh` and regenerate patches.
