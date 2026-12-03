@@ -1732,6 +1732,9 @@ class Account : public syncer::SyncServiceObserver,
   }
 
   void OnRelayOpen() override {
+    if (!relay_) {
+      return;
+    }
     sync_spaces::Away();
     relay_open_ = true;
     relay_wait_.Opened(base::TimeTicks::Now());

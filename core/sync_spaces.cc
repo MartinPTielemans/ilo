@@ -327,6 +327,9 @@ class Bridge : public syncer::DataTypeSyncBridge,
     std::unique_ptr<syncer::DataTypeStore::WriteBatch> batch = store_->CreateWriteBatch();
     shown_.Leave([&](const std::string& device) { return Ours(device); }, *batch,
                  std::move(done));
+    if (!shown_.leaving()) {
+      return;
+    }
     store_->CommitWriteBatch(std::move(batch),
                              base::BindOnce(&Bridge::OnCommit, weak_factory_.GetWeakPtr()));
   }
@@ -400,9 +403,8 @@ class Bridge : public syncer::DataTypeSyncBridge,
     }
     store_->CommitWriteBatch(std::move(batch),
                              base::BindOnce(&Bridge::OnCommit, weak_factory_.GetWeakPtr()));
-    const bool spaces = !put.empty() || !deleted.empty();
-    Apply(std::move(put), deleted);
-    if (spaces) {
+    if (!put.empty() || !deleted.empty()) {
+      Apply(std::move(put), deleted);
       Changed();
     }
     shown_.Applied();
