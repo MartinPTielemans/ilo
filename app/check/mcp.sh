@@ -1359,15 +1359,15 @@ addEventListener("load", () => {
     [ -n "$tile_tab" ] || fail "open_tab tile.html answered: $opened"
     misses=
     miss() { misses="${misses:+$misses; }$1"; }
-    heard() { grep -o "/tile?$1=[a-z]*&at=[0-9a-z.]*" "$out/site.log" | sed 's|^/tile?||' | tr '\n' ' '; }
+    heard() { grep "^GET " "$out/site.log" | grep -o "/tile?$1=[a-z]*&at=[0-9a-z.]*" | sed 's|^/tile?||' | tr '\n' ' '; }
     reported() {
-      reports=$(grep -c "/tile?state=" "$out/site.log" || true)
+      reports=$(grep -c "^GET .*/tile?state=" "$out/site.log" || true)
       ref=$(call snapshot "{\"tab\":$tile_tab}" | sed -n 's/.*- button "Report" \[\(e[0-9]*\)\].*/\1/p' | head -1)
       [ -n "$ref" ] || fail "the snapshot of the agent's tile.html, $1, had no Report button"
       clicked=$(call click "{\"tab\":$tile_tab,\"ref\":\"$ref\"}")
       case "$clicked" in "error: "*) fail "the agent's click on tile.html's Report, $1, answered: $clicked" ;; esac
       for _ in $(seq 100); do
-        [ "$(grep -c "/tile?state=" "$out/site.log" || true)" -gt "$reports" ] && break
+        [ "$(grep -c "^GET .*/tile?state=" "$out/site.log" || true)" -gt "$reports" ] && break
         sleep 0.1
       done
       state=$(grep -o "/tile?state=[a-z]*" "$out/site.log" | tail -1 | sed 's/.*=//')
