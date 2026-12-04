@@ -825,6 +825,8 @@ typedef struct bc_host {
   void (*profile_picked)(void* context, uint64_t request, bc_id profile, int why);
   void (*held_page)(void* context, bc_id tab, const bc_held_page* page);
   void (*held_files_chosen)(void* context, bc_id tab);
+  void (*tab_top_bar_changed)(void* context, bc_id tab, bool top_center_occupied,
+                              double header_height);
 } bc_host;
 
 // Call it once, on the main thread; it runs the main run loop.

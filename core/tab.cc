@@ -51,6 +51,7 @@
 #include "browser_core/space.h"
 #include "browser_core/system_engine.h"
 #include "browser_core/tile.h"
+#include "browser_core/top_bar_probe.h"
 #include "browser_core/window.h"
 #include "build/build_config.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
@@ -434,6 +435,7 @@ void Tab::Attach(content::WebContents* contents) {
   infobar_observation_.Reset();
   ScriptDialogs::Attach(contents);
   PagePresses::CreateForWebContents(contents, id_);
+  TopBarProbe::CreateForWebContents(contents);
   Boosts::CreateForWebContents(contents, id_);
   Arrange::CreateForWebContents(contents, id_);
   PagePoint::CreateForWebContents(contents, id_);
@@ -1473,6 +1475,7 @@ void Tab::DidFinishNavigation(content::NavigationHandle* navigation) {
   user_load_.Finished(navigation->GetNavigationId(), navigation->HasCommitted());
   if (navigation->HasCommitted() && !navigation->IsSameDocument()) {
     CloseEnded();
+    TopBarProbed({});
     net_error_ = navigation->IsErrorPage() ? navigation->GetNetErrorCode() : 0;
     if (net_error_) {
       LOG(ERROR) << "browser: tab " << id_ << " error " << net_error_;
@@ -1840,6 +1843,13 @@ void Tab::EnteredFullScreen() {
   }
 }
 
+void Tab::TopBarProbed(const TopBarProbeResult& result) {
+  if (TopBarProbeChanged(&top_bar_, result) && Host().tab_top_bar_changed) {
+    Host().tab_top_bar_changed(Host().context, id_, top_bar_.top_center_occupied,
+                               top_bar_.header_height_px);
+  }
+}
+
 void Tab::DidToggleFullscreenModeForTab(bool entered_fullscreen, bool will_cause_resize) {
   if (entered_fullscreen) {
     EnteredFullScreen();
@@ -1908,6 +1918,7 @@ void Tab::PrimaryMainFrameRenderProcessGone(base::TerminationStatus status) {
   }
   LOG(ERROR) << "browser: tab " << id_ << " page gone, status " << static_cast<int>(status);
   ClearHang();
+  TopBarProbed({});
   if (reload_after_kill_) {
     focus_when_ready_ = true;
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(

@@ -25,6 +25,7 @@
 #include "browser_core/public/browser_core.h"
 #include "browser_core/session.h"
 #include "browser_core/tab_background.h"
+#include "browser_core/top_bar_probe_rule.h"
 #include "chrome/browser/media/webrtc/media_stream_capture_indicator.h"
 #include "components/favicon/core/favicon_driver.h"
 #include "components/favicon/core/favicon_driver_observer.h"
@@ -194,6 +195,8 @@ class Tab : public content::WebContentsObserver,
   void set_last_seen(base::Time time) { last_seen_ = time; }
 
   void EnteredFullScreen();
+
+  void TopBarProbed(const TopBarProbeResult& result);
 
  private:
   Tab(bc_id id, Profile* profile);
@@ -389,6 +392,7 @@ class Tab : public content::WebContentsObserver,
   };
   SystemPageIconState system_page_icon_ = SystemPageIconState::kShown;
   bool system_page_icon_none_ = false;
+  TopBarProbeResult top_bar_;
   base::WeakPtrFactory<Tab> weak_factory_{this};
 };
 
