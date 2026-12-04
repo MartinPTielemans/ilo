@@ -12,6 +12,7 @@ pub mod handoff;
 pub mod icon;
 pub mod layout;
 pub mod model;
+pub mod onboarding;
 pub mod peek;
 pub mod settings;
 pub mod sheet;
