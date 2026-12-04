@@ -171,4 +171,5 @@ pub mod updates;
 pub mod usage;
 pub mod widevine;
 pub mod window_frames;
+pub mod woven2_thread;
 pub mod zoom_hud;
