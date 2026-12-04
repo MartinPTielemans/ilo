@@ -19,7 +19,7 @@ Open-source Arc-style browser: ungoogled-chromium (`engine/`, C++ core in `core/
 
 - Never send synthetic keys/clicks outside the app: use `BROWSER_DRIVE=1` stdin commands (`app/platform/mac/drive.mm`), or confirm our app is frontmost right before each event.
 - Never run plain `screencapture` over the desktop: use `tools/window-screenshot.sh <pid> out.png` or `tools/window-record.sh <pid> <seconds> out.mp4`.
-- Open dev/preview windows off the owner's main monitor: `BROWSER_DISPLAY=builtin` on Mac, or `HEADLESS_STAGE_DISPLAY=<id>` for a virtual display (fails closed), `tools/headless.sh` on Linux.
+- Open dev/preview windows off main monitor: `BROWSER_DISPLAY=builtin` or `HEADLESS_STAGE_DISPLAY=<id>` (fail-closed) on Mac, `tools/headless.sh` on Linux.
 - Test with throwaway profiles (`~/Library/Caches/browser-app`); never touch real Chrome/Arc profiles or logged-in accounts without sign-off.
 - Ask before starting a fresh Chromium checkout, major bump, or GN args change. Build via `engine/build.sh` (never plain `ninja`, which can OOM/panic the Mac). Read `engine/README.md` before changing pins or patches.
 - Never edit `app/.deps/` in place (shared read-only cache); use `ILO_SETUP_LOCAL=1 ./setup.sh` and regenerate patches.
@@ -40,7 +40,7 @@ Walk before calling work done:
 
 ## Dev, verify, and taste
 
-- `app/`: `./setup.sh` (`./setup.sh ui` for UI-only, `./setup.sh dev` for dev engine), `cargo test --profile fast --lib` (`--release` before push), `./build.sh`, `./check.sh [runs...]`, `cargo run --profile fast --bin preview`, `BROWSER_CHECK=1`. Stop every spawned process (`pgrep -fl Browser.app` empty). Report skipped driven checks when app cannot activate.
+- `app/`: `./setup.sh` (`ui`/`dev`), `cargo test --profile fast --lib` (`--release` before push), `./build.sh`, `./check.sh [runs...]`, `cargo run --profile fast --bin preview`, `BROWSER_CHECK=1`. Stop spawned processes (`pgrep -fl Browser.app` empty); report skipped driven checks.
 - Resize captures (`sips -Z 1000`) before inspecting. Run `python3 -I tools/check-lints.py`.
 - Taste: simple systems, smallest unsurprising model, zero speculative complexity; put the why in the commit message.
 - Commit (`git commit -s`, conventional title, human authorship only) and open PRs only when asked; one issue per scoped worktree from `origin/main`; keep scratch notes out of the repo. If a rule conflicts with the task, ask before breaking it.
