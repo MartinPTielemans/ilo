@@ -143,21 +143,27 @@ std::string SourceOf(const network::ResourceRequest& request) {
   return request.request_initiator ? request.request_initiator->GetURL().spec() : std::string();
 }
 
-int Ask(const GURL& url, const std::string& source, const char* type, std::string* answer) {
+bool Asks(const GURL& url) {
+  return g_on.load(std::memory_order_relaxed) && Host().ad_block_request &&
+         url.SchemeIsHTTPOrHTTPS();
+}
+
+int AskHost(const GURL& url, const std::string& source, const char* type, std::string* answer) {
   const bc_host& host = Host();
-  if (!g_on.load(std::memory_order_relaxed) || !host.ad_block_request ||
-      !url.SchemeIsHTTPOrHTTPS()) {
-    return BC_AD_BLOCK_ALLOW;
-  }
   return host.ad_block_request(host.context, url.spec().c_str(), source.c_str(), type, &Append,
                                answer);
 }
 
+int Ask(const GURL& url, const std::string& source, const char* type, std::string* answer) {
+  return Asks(url) ? AskHost(url, source, type, answer) : BC_AD_BLOCK_ALLOW;
+}
+
 int Ask(const network::ResourceRequest& request, std::string* answer) {
-  if (request.destination == network::mojom::RequestDestination::kDocument) {
+  if (request.destination == network::mojom::RequestDestination::kDocument ||
+      !Asks(request.url)) {
     return BC_AD_BLOCK_ALLOW;
   }
-  return Ask(request.url, SourceOf(request), TypeOf(request), answer);
+  return AskHost(request.url, SourceOf(request), TypeOf(request), answer);
 }
 
 constexpr size_t kPagesCounted = 8;

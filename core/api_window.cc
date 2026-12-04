@@ -182,7 +182,9 @@ bool bc_tab_background_color(bc_id id, uint32_t* color) {
   if (!kept) {
     return false;
   }
-  *color = *kept;
+  if (color) {
+    *color = *kept;
+  }
   return true;
 }
 
@@ -268,6 +270,9 @@ bc_id bc_window_open_closed(bc_id closed, bc_rect bounds, void* ui_view) {
     return 0;
   }
   const std::optional<browser_core::ClosedWindow> record = browser_core::TakeClosedWindow(closed);
+  if (!record) {
+    return window->id();
+  }
   window->SetSidebarWidth(record->sidebar_width);
   browser_core::Space* space = browser_core::Space::WithNode(record->space);
   if (!space && !browser_core::Space::All().empty()) {

@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/barrier_callback.h"
 #include "base/base64.h"
 #include "base/containers/adapters.h"
 #include "base/containers/span.h"
@@ -26,8 +27,10 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
+#include "browser_core/agent_autofill.h"
 #include "browser_core/agent_file_field.h"
 #include "browser_core/agent_job_voter.h"
+#include "browser_core/agent_session.h"
 #include "browser_core/agent_space_page.h"
 #include "browser_core/agent_splash_rule.h"
 #include "browser_core/ax_text.h"
@@ -575,9 +578,14 @@ AgentPage::~AgentPage() {
   Detach();
 }
 
-void AgentPage::Act(uint64_t request, int action, int64_t element, std::string text) {
+void AgentPage::Act(std::string agent,
+                    uint64_t request,
+                    int action,
+                    int64_t element,
+                    std::string text) {
   acted_ = true;
   Job job{request, action, element, std::move(text)};
+  job.agent = std::move(agent);
   job.asked = secure_connections_rule::TakenBy(asked_, action == BC_AGENT_PAGE_QUIET);
   jobs_.push_back(std::move(job));
   Next();
@@ -695,7 +703,21 @@ void AgentPage::FailNotWebPage() {
        BC_AGENT_FAILURE_NOT_WEB_PAGE);
 }
 
+bool AgentPage::StillTheAgents() {
+  return job_->agent.empty() ? IsAgentTab(&GetWebContents())
+                             : Space::AgentMayAct(job_->agent, tab_);
+}
+
 void AgentPage::Run() {
+  if (IsHeld(tab_)) {
+    Fail("The user has this tab until they hand it back. Ask for it with ask_for_tab.",
+         BC_AGENT_FAILURE_HELD);
+    return;
+  }
+  if (!StillTheAgents()) {
+    Fail("The tab isn't in the agent's own Space.", BC_AGENT_FAILURE_NOT_ITS_SPACE);
+    return;
+  }
   const int action = job_->action;
   const bool history = action == BC_AGENT_PAGE_BACK || action == BC_AGENT_PAGE_FORWARD;
   if (!history && !IsWebPage()) {
@@ -929,10 +951,10 @@ void AgentPage::Still(std::vector<base::ListValue> last) {
   }
   const uint64_t request = job_->request;
   ReadTrees(
-      request, Frames(), 0, {},
+      request, Frames(),
       base::BindOnce(
           [](base::WeakPtr<AgentPage> page, uint64_t request, std::vector<base::ListValue> last,
-             std::optional<std::vector<base::ListValue>> trees) {
+             std::vector<Frame> frames, std::optional<std::vector<base::ListValue>> trees) {
             if (!page || !page->job_ || page->job_->request != request) {
               return;
             }
@@ -949,47 +971,53 @@ void AgentPage::Still(std::vector<base::ListValue> last) {
               return;
             }
             page->job_->busy |= !same || splash;
-            page->Read(std::move(trees->front()));
+            page->Read(std::move(frames), std::move(*trees));
           },
           weak_factory_.GetWeakPtr(), request, std::move(last)));
 }
 
-void AgentPage::ReadTrees(
-    uint64_t request,
-    std::vector<Frame> frames,
-    size_t next,
-    std::vector<base::ListValue> trees,
-    base::OnceCallback<void(std::optional<std::vector<base::ListValue>>)> then) {
-  if (next >= frames.size()) {
-    std::move(then).Run(std::move(trees));
-    return;
+void AgentPage::ReadTrees(uint64_t request, std::vector<Frame> frames, TreesRead then) {
+  using Tree = std::pair<size_t, std::optional<base::ListValue>>;
+  std::vector<std::pair<std::string, int>> asked;
+  for (const Frame& frame : frames) {
+    asked.emplace_back(asked.empty() ? std::string() : frame.id, frame.slot);
   }
-  base::DictValue params;
-  if (next) {
-    params.Set("frameId", frames[next].id);
+  const auto read = base::BarrierCallback<Tree>(
+      asked.size(),
+      base::BindOnce(
+          [](base::WeakPtr<AgentPage> page, uint64_t request, std::vector<Frame> frames,
+             TreesRead then, std::vector<Tree> read) {
+            if (!page || !page->job_ || page->job_->request != request) {
+              return;
+            }
+            std::ranges::sort(read, std::ranges::less(), &Tree::first);
+            if (!read.front().second) {
+              std::move(then).Run(std::move(frames), std::nullopt);
+              return;
+            }
+            std::vector<base::ListValue> trees;
+            for (Tree& tree : read) {
+              trees.push_back(std::move(tree.second).value_or(base::ListValue()));
+            }
+            std::move(then).Run(std::move(frames), std::move(trees));
+          },
+          weak_factory_.GetWeakPtr(), request, std::move(frames), std::move(then)));
+  for (size_t next = 0; next < asked.size(); ++next) {
+    base::DictValue params;
+    if (next) {
+      params.Set("frameId", asked[next].first);
+    }
+    Send("Accessibility.getFullAXTree", std::move(params),
+         base::BindOnce(
+             [](base::RepeatingCallback<void(Tree)> read, size_t next,
+                const base::DictValue* result) {
+               const base::ListValue* nodes = result ? result->FindList("nodes") : nullptr;
+               read.Run({next, nodes ? std::optional<base::ListValue>(nodes->Clone())
+                                     : std::nullopt});
+             },
+             read, next),
+         asked[next].second);
   }
-  const int slot = frames[next].slot;
-  Send("Accessibility.getFullAXTree", std::move(params),
-       base::BindOnce(
-           [](base::WeakPtr<AgentPage> page, uint64_t request, std::vector<Frame> frames,
-              size_t next, std::vector<base::ListValue> trees,
-              base::OnceCallback<void(std::optional<std::vector<base::ListValue>>)> then,
-              const base::DictValue* result) {
-             if (!page || !page->job_ || page->job_->request != request) {
-               return;
-             }
-             const base::ListValue* nodes = result ? result->FindList("nodes") : nullptr;
-             if (!nodes && !next) {
-               std::move(then).Run(std::nullopt);
-               return;
-             }
-             trees.push_back(nodes ? nodes->Clone() : base::ListValue());
-             page->ReadTrees(request, std::move(frames), next + 1, std::move(trees),
-                             std::move(then));
-           },
-           weak_factory_.GetWeakPtr(), request, std::move(frames), next, std::move(trees),
-           std::move(then)),
-       slot);
 }
 
 void AgentPage::Click() {
@@ -2449,26 +2477,37 @@ void AgentPage::Snapshot() {
     FailNotWebPage();
     return;
   }
-  Send("Accessibility.getFullAXTree", base::DictValue(),
-       base::BindOnce(
-           [](base::WeakPtr<AgentPage> page, const base::DictValue* result) {
-             if (!page) {
-               return;
-             }
-             const base::ListValue* nodes = result ? result->FindList("nodes") : nullptr;
-             if (!nodes) {
-               page->Fail("The page's tree couldn't be read.");
-               return;
-             }
-             page->Read(nodes->Clone());
-           },
-           weak_factory_.GetWeakPtr()));
+  ReadTrees(job_->request, Frames(),
+            base::BindOnce(
+                [](base::WeakPtr<AgentPage> page, std::vector<Frame> frames,
+                   std::optional<std::vector<base::ListValue>> trees) {
+                  if (!page) {
+                    return;
+                  }
+                  if (!trees) {
+                    page->Fail("The page's tree couldn't be read.");
+                    return;
+                  }
+                  page->Read(std::move(frames), std::move(*trees));
+                },
+                weak_factory_.GetWeakPtr()));
 }
 
-void AgentPage::Read(base::ListValue nodes) {
+void AgentPage::Read(std::vector<Frame> read, std::vector<base::ListValue> trees) {
   frames_ = Frames();
-  frames_[0].nodes = std::move(nodes);
-  ReadTree(1);
+  const bool same = std::ranges::equal(frames_, read, [](const Frame& now, const Frame& then) {
+    return now.id == then.id && now.slot == then.slot && now.parent == then.parent;
+  });
+  frames_[0].nodes = std::move(trees[0]);
+  if (!same) {
+    ReadTree(1);
+    return;
+  }
+  for (size_t next = 1; next < frames_.size(); ++next) {
+    Frame& frame = frames_[next];
+    frame.nodes = Tagged(std::move(trees[next]), base::NumberToString(next) + ":", frame.slot);
+  }
+  StitchTree();
 }
 
 std::vector<AgentPage::Frame> AgentPage::Frames() {
@@ -2505,7 +2544,7 @@ std::vector<AgentPage::Frame> AgentPage::Frames() {
 
 void AgentPage::ReadTree(size_t next) {
   if (next >= frames_.size()) {
-    StitchTree(1);
+    StitchTree();
     return;
   }
   const Frame& frame = frames_[next];
@@ -2526,80 +2565,95 @@ void AgentPage::ReadTree(size_t next) {
        frame.slot);
 }
 
-void AgentPage::StitchTree(size_t next) {
-  if (next >= frames_.size()) {
-    std::vector<Frame> frames = std::exchange(frames_, {});
-    base::ListValue nodes = std::move(frames[0].nodes);
-    for (size_t each = 1; each < frames.size(); ++each) {
-      for (base::Value& node : frames[each].nodes) {
-        nodes.Append(std::move(node));
-      }
-    }
-    if (choosing_ == Choosing::kOptions || choosing_ == Choosing::kOpened) {
-      std::vector<std::string> ids;
-      for (const Frame& frame : frames) {
-        ids.push_back(frame.id);
-      }
-      Choose(nodes, ids);
-      return;
-    }
-    if (choosing_ == Choosing::kChosen) {
-      shows_ = Shows(nodes);
-    }
-    std::vector<int64_t> fields;
-    for (const base::Value& node : nodes) {
-      const base::DictValue* dict = node.GetIfDict();
-      const std::optional<int64_t> backend = dict ? ElementOf(*dict) : std::nullopt;
-      if (backend && IsTextField(*dict)) {
-        fields.push_back(*backend);
-      }
-    }
-    std::vector<int64_t> labels = UnnamedLabels(nodes, kLabelsAsked);
-    CheckLabels(std::move(nodes), std::move(fields), std::move(labels), {});
+void AgentPage::StitchTree() {
+  if (!job_) {
     return;
   }
-  const Frame& frame = frames_[next];
-  const Frame& parent = frames_[frame.parent];
-  if (frame.nodes.empty() || parent.nodes.empty()) {
-    frames_[next].nodes.clear();
-    StitchTree(next + 1);
+  using Owner = std::pair<size_t, std::optional<int>>;
+  const auto owned = base::BarrierCallback<Owner>(
+      frames_.size() - 1,
+      base::BindOnce(&AgentPage::Stitch, weak_factory_.GetWeakPtr(), job_->request));
+  for (size_t next = 1; next < frames_.size(); ++next) {
+    const Frame& frame = frames_[next];
+    const Frame& parent = frames_[frame.parent];
+    if (frame.nodes.empty() || parent.nodes.empty()) {
+      owned.Run({next, std::nullopt});
+      continue;
+    }
+    Send("DOM.getFrameOwner", base::DictValue().Set("frameId", frame.id),
+         base::BindOnce(
+             [](base::RepeatingCallback<void(Owner)> owned, size_t next,
+                const base::DictValue* result) {
+               owned.Run({next, result ? result->FindInt("backendNodeId") : std::nullopt});
+             },
+             owned, next),
+         parent.slot);
+  }
+}
+
+void AgentPage::Stitch(uint64_t request,
+                       std::vector<std::pair<size_t, std::optional<int>>> owners) {
+  if (!job_ || job_->request != request || owners.size() + 1 != frames_.size()) {
     return;
   }
-  Send("DOM.getFrameOwner", base::DictValue().Set("frameId", frame.id),
-       base::BindOnce(
-           [](base::WeakPtr<AgentPage> page, size_t next, const base::DictValue* result) {
-             if (!page || next >= page->frames_.size()) {
-               return;
-             }
-             Frame& frame = page->frames_[next];
-             Frame& parent = page->frames_[frame.parent];
-             const std::optional<int> owner =
-                 result ? result->FindInt("backendNodeId") : std::nullopt;
-             const base::DictValue* root = frame.nodes.front().GetIfDict();
-             const std::string* root_id = root ? root->FindString("nodeId") : nullptr;
-             bool stitched = false;
-             for (base::Value& node : parent.nodes) {
-               base::DictValue* dict = node.GetIfDict();
-               if (owner && root_id && dict &&
-                   ElementOf(*dict) == ElementId(parent.slot, *owner)) {
-                 dict->EnsureList("childIds")->Append(*root_id);
-                 stitched = true;
-                 break;
-               }
-             }
-             if (!stitched) {
-               frame.nodes.clear();
-             }
-             page->StitchTree(next + 1);
-           },
-           weak_factory_.GetWeakPtr(), next),
-       parent.slot);
+  std::ranges::sort(owners);
+  for (const auto& [next, owner] : owners) {
+    Frame& frame = frames_[next];
+    Frame& parent = frames_[frame.parent];
+    if (frame.nodes.empty() || parent.nodes.empty()) {
+      frame.nodes.clear();
+      continue;
+    }
+    const base::DictValue* root = frame.nodes.front().GetIfDict();
+    const std::string* root_id = root ? root->FindString("nodeId") : nullptr;
+    bool stitched = false;
+    for (base::Value& node : parent.nodes) {
+      base::DictValue* dict = node.GetIfDict();
+      if (owner && root_id && dict && ElementOf(*dict) == ElementId(parent.slot, *owner)) {
+        dict->EnsureList("childIds")->Append(*root_id);
+        stitched = true;
+        break;
+      }
+    }
+    if (!stitched) {
+      frame.nodes.clear();
+    }
+  }
+  std::vector<Frame> frames = std::exchange(frames_, {});
+  base::ListValue nodes = std::move(frames[0].nodes);
+  for (size_t each = 1; each < frames.size(); ++each) {
+    for (base::Value& node : frames[each].nodes) {
+      nodes.Append(std::move(node));
+    }
+  }
+  if (choosing_ == Choosing::kOptions || choosing_ == Choosing::kOpened) {
+    std::vector<std::string> ids;
+    for (const Frame& frame : frames) {
+      ids.push_back(frame.id);
+    }
+    Choose(nodes, ids);
+    return;
+  }
+  if (choosing_ == Choosing::kChosen) {
+    shows_ = Shows(nodes);
+  }
+  std::vector<int64_t> fields;
+  for (const base::Value& node : nodes) {
+    const base::DictValue* dict = node.GetIfDict();
+    const std::optional<int64_t> backend = dict ? ElementOf(*dict) : std::nullopt;
+    if (backend && IsTextField(*dict)) {
+      fields.push_back(*backend);
+    }
+  }
+  std::vector<int64_t> labels = UnnamedLabels(nodes, kLabelsAsked);
+  CheckLabels(std::move(nodes), std::move(fields), std::move(labels), {}, {});
 }
 
 void AgentPage::CheckLabels(base::ListValue nodes,
                             std::vector<int64_t> fields,
                             std::vector<int64_t> labels,
-                            std::map<int64_t, Choice> choices) {
+                            std::map<int64_t, Choice> choices,
+                            std::map<int, int> documents) {
   if (labels.empty()) {
     for (base::Value& node : nodes) {
       base::DictValue* dict = node.GetIfDict();
@@ -2617,78 +2671,88 @@ void AgentPage::CheckLabels(base::ListValue nodes,
                                          .Set("type", "tristate")
                                          .Set("value", choice->second.checked ? "true" : "false")));
     }
-    CheckPasswords(std::move(nodes), std::move(fields), {}, {});
+    CheckPasswords(std::move(nodes), std::move(fields), {}, {}, {});
     return;
   }
   const int64_t label = labels.back();
+  const int slot = SlotOfElement(label);
+  const auto document = documents.find(slot);
+  if (document == documents.end()) {
+    Send("DOM.getDocument", base::DictValue().Set("depth", 0),
+         base::BindOnce(
+             [](base::WeakPtr<AgentPage> page, base::ListValue nodes, std::vector<int64_t> fields,
+                std::vector<int64_t> labels, std::map<int64_t, Choice> choices,
+                std::map<int, int> documents, int slot, const base::DictValue* result) {
+               if (!page) {
+                 return;
+               }
+               const base::DictValue* root = result ? result->FindDict("root") : nullptr;
+               documents[slot] = root ? root->FindInt("nodeId").value_or(0) : 0;
+               page->CheckLabels(std::move(nodes), std::move(fields), std::move(labels),
+                                 std::move(choices), std::move(documents));
+             },
+             weak_factory_.GetWeakPtr(), std::move(nodes), std::move(fields), std::move(labels),
+             std::move(choices), std::move(documents), slot),
+         slot);
+    return;
+  }
   labels.pop_back();
-  ChoiceOf(label, base::BindOnce(
-                      [](base::WeakPtr<AgentPage> page, base::ListValue nodes,
-                         std::vector<int64_t> fields, std::vector<int64_t> labels,
-                         std::map<int64_t, Choice> choices, int64_t label,
-                         std::optional<Choice> choice) {
-                        if (!page) {
-                          return;
-                        }
-                        if (choice) {
-                          choices[label] = std::move(*choice);
-                        }
-                        page->CheckLabels(std::move(nodes), std::move(fields), std::move(labels),
-                                          std::move(choices));
-                      },
-                      weak_factory_.GetWeakPtr(), std::move(nodes), std::move(fields),
-                      std::move(labels), std::move(choices), label));
+  ChoiceOf(label, document->second,
+           base::BindOnce(
+               [](base::WeakPtr<AgentPage> page, base::ListValue nodes,
+                  std::vector<int64_t> fields, std::vector<int64_t> labels,
+                  std::map<int64_t, Choice> choices, std::map<int, int> documents, int64_t label,
+                  std::optional<Choice> choice) {
+                 if (!page) {
+                   return;
+                 }
+                 if (choice) {
+                   choices[label] = std::move(*choice);
+                 }
+                 page->CheckLabels(std::move(nodes), std::move(fields), std::move(labels),
+                                   std::move(choices), std::move(documents));
+               },
+               weak_factory_.GetWeakPtr(), std::move(nodes), std::move(fields), std::move(labels),
+               std::move(choices), std::move(documents), label));
 }
 
-void AgentPage::ChoiceOf(int64_t label, ChoiceThen then) {
+void AgentPage::ChoiceOf(int64_t label, int document, ChoiceThen then) {
+  if (!document) {
+    std::move(then).Run(std::nullopt);
+    return;
+  }
   const int slot = SlotOfElement(label);
-  Send(
-      "DOM.getDocument", base::DictValue().Set("depth", 0),
-      base::BindOnce(
-          [](base::WeakPtr<AgentPage> page, int slot, int64_t label, ChoiceThen then,
-             const base::DictValue* result) {
-            const base::DictValue* root = result ? result->FindDict("root") : nullptr;
-            const std::optional<int> document = root ? root->FindInt("nodeId") : std::nullopt;
-            if (!page || !document) {
-              std::move(then).Run(std::nullopt);
-              return;
-            }
-            page->Send(
-                "DOM.pushNodesByBackendIdsToFrontend",
-                base::DictValue().Set("backendNodeIds",
-                                      base::ListValue().Append(NodeOfElement(label))),
-                base::BindOnce(
-                    [](base::WeakPtr<AgentPage> page, int slot, int document, ChoiceThen then,
-                       const base::DictValue* result) {
-                      const base::ListValue* ids = result ? result->FindList("nodeIds") : nullptr;
-                      const std::optional<int> node =
-                          ids && !ids->empty() ? (*ids)[0].GetIfInt() : std::nullopt;
-                      if (!page || !node || *node == 0) {
-                        std::move(then).Run(std::nullopt);
-                        return;
-                      }
-                      page->Send(
-                          "DOM.getAttributes", base::DictValue().Set("nodeId", *node),
-                          base::BindOnce(
-                              [](base::WeakPtr<AgentPage> page, int slot, int document, int node,
-                                 ChoiceThen then, const base::DictValue* result) {
-                                if (!page) {
-                                  std::move(then).Run(std::nullopt);
-                                  return;
-                                }
-                                std::optional<std::string> id =
-                                    result ? CdpAttribute(*result, "for") : std::nullopt;
-                                const int scope = id ? document : node;
-                                page->FindChoice(slot, scope, std::move(id), 0, std::move(then));
-                              },
-                              page, slot, document, *node, std::move(then)),
-                          slot);
-                    },
-                    page, slot, *document, std::move(then)),
-                slot);
-          },
-          weak_factory_.GetWeakPtr(), slot, label, std::move(then)),
-      slot);
+  Send("DOM.pushNodesByBackendIdsToFrontend",
+       base::DictValue().Set("backendNodeIds", base::ListValue().Append(NodeOfElement(label))),
+       base::BindOnce(
+           [](base::WeakPtr<AgentPage> page, int slot, int document, ChoiceThen then,
+              const base::DictValue* result) {
+             const base::ListValue* ids = result ? result->FindList("nodeIds") : nullptr;
+             const std::optional<int> node =
+                 ids && !ids->empty() ? (*ids)[0].GetIfInt() : std::nullopt;
+             if (!page || !node || *node == 0) {
+               std::move(then).Run(std::nullopt);
+               return;
+             }
+             page->Send(
+                 "DOM.getAttributes", base::DictValue().Set("nodeId", *node),
+                 base::BindOnce(
+                     [](base::WeakPtr<AgentPage> page, int slot, int document, int node,
+                        ChoiceThen then, const base::DictValue* result) {
+                       if (!page) {
+                         std::move(then).Run(std::nullopt);
+                         return;
+                       }
+                       std::optional<std::string> id =
+                           result ? CdpAttribute(*result, "for") : std::nullopt;
+                       const int scope = id ? document : node;
+                       page->FindChoice(slot, scope, std::move(id), 0, std::move(then));
+                     },
+                     page, slot, document, *node, std::move(then)),
+                 slot);
+           },
+           weak_factory_.GetWeakPtr(), slot, document, std::move(then)),
+       slot);
 }
 
 void AgentPage::FindChoice(int slot,
@@ -2737,7 +2801,8 @@ void AgentPage::FindChoice(int slot,
 void AgentPage::CheckPasswords(base::ListValue nodes,
                                std::vector<int64_t> fields,
                                std::set<int64_t> passwords,
-                               std::map<int64_t, SecretKind> secrets) {
+                               std::map<int64_t, SecretKind> secrets,
+                               std::map<int64_t, base::DictValue> described) {
   if (fields.empty()) {
     if (job_ && (job_->action == BC_AGENT_PAGE_TYPE || job_->action == BC_AGENT_PAGE_TYPE_SUBMIT)) {
       KeepTyped(job_->element, base::UTF8ToUTF16(job_->text));
@@ -2771,37 +2836,57 @@ void AgentPage::CheckPasswords(base::ListValue nodes,
       filled.emplace_back(*element, std::move(facts));
     }
     Bound(filled);
-    ReadContents(std::move(nodes), std::move(passwords), std::move(filled), 0);
+    ReadContents(std::move(nodes), std::move(passwords), std::move(filled),
+                 std::move(described), 0);
     return;
   }
   const int64_t field = fields.back();
   fields.pop_back();
-  ReadKindOf(field,
-             base::BindOnce(
-                 [](base::WeakPtr<AgentPage> page, base::ListValue nodes,
-                    std::vector<int64_t> fields, std::set<int64_t> passwords,
-                    std::map<int64_t, SecretKind> secrets, int64_t field,
-                    std::optional<FieldKind> kind) {
-                   if (!page) {
-                     return;
-                   }
-                   if (!kind || kind->password) {
-                     passwords.insert(field);
-                   } else if (kind->secret) {
-                     secrets[field] = kind->kind;
-                   }
-                   page->CheckPasswords(std::move(nodes), std::move(fields), std::move(passwords),
-                                        std::move(secrets));
-                 },
-                 weak_factory_.GetWeakPtr(), std::move(nodes), std::move(fields),
-                 std::move(passwords), std::move(secrets), field));
+  DescribeField(
+      field,
+      base::BindOnce(
+          [](base::WeakPtr<AgentPage> page, base::ListValue nodes, std::vector<int64_t> fields,
+             std::set<int64_t> passwords, std::map<int64_t, SecretKind> secrets,
+             std::map<int64_t, base::DictValue> described, int64_t field,
+             const base::DictValue* result) {
+            if (!page) {
+              return;
+            }
+            const base::DictValue* node = result ? result->FindDict("node") : nullptr;
+            const std::optional<FieldKind> kind =
+                node ? std::optional<FieldKind>(
+                           KindOf(AttributeOf(*node, "type"), AttributeOf(*node, "autocomplete")))
+                     : std::nullopt;
+            if (!kind || kind->password) {
+              passwords.insert(field);
+            } else if (kind->secret) {
+              secrets[field] = kind->kind;
+            }
+            if (node) {
+              described.emplace(field, result->Clone());
+            }
+            page->CheckPasswords(std::move(nodes), std::move(fields), std::move(passwords),
+                                 std::move(secrets), std::move(described));
+          },
+          weak_factory_.GetWeakPtr(), std::move(nodes), std::move(fields), std::move(passwords),
+          std::move(secrets), std::move(described), field));
 }
 
 void AgentPage::ReadContents(base::ListValue nodes,
                              std::set<int64_t> passwords,
                              std::vector<std::pair<int64_t, FieldFacts>> filled,
+                             std::map<int64_t, base::DictValue> described,
                              size_t next) {
-  while (next < filled.size() && !Described(filled[next].second)) {
+  while (next < filled.size()) {
+    if (!Described(filled[next].second)) {
+      ++next;
+      continue;
+    }
+    const auto known = described.find(filled[next].first);
+    if (known == described.end()) {
+      break;
+    }
+    AddDescribed(filled[next].second, &known->second);
     ++next;
   }
   if (next < filled.size()) {
@@ -2809,17 +2894,19 @@ void AgentPage::ReadContents(base::ListValue nodes,
     DescribeField(element, base::BindOnce(
                                [](base::WeakPtr<AgentPage> page, base::ListValue nodes,
                                   std::set<int64_t> passwords,
-                                  std::vector<std::pair<int64_t, FieldFacts>> filled, size_t next,
-                                  const base::DictValue* described) {
+                                  std::vector<std::pair<int64_t, FieldFacts>> filled,
+                                  std::map<int64_t, base::DictValue> described, size_t next,
+                                  const base::DictValue* result) {
                                  if (!page) {
                                    return;
                                  }
-                                 AddDescribed(filled[next].second, described);
+                                 AddDescribed(filled[next].second, result);
                                  page->ReadContents(std::move(nodes), std::move(passwords),
-                                                    std::move(filled), next + 1);
+                                                    std::move(filled), std::move(described),
+                                                    next + 1);
                                },
                                weak_factory_.GetWeakPtr(), std::move(nodes), std::move(passwords),
-                               std::move(filled), next));
+                               std::move(filled), std::move(described), next));
     return;
   }
   std::map<int64_t, FieldShown> contents;
@@ -3024,24 +3111,6 @@ void AgentPage::Point(const gfx::RectF& box) {
   const gfx::RectF points = gfx::ScaleRect(box, zoom);
   Host().agent_page_element(Host().context, tab_, job_->request,
                             bc_rect{points.x(), points.y(), points.width(), points.height()});
-}
-
-void AgentPage::ReadKindOf(int64_t element,
-                           base::OnceCallback<void(std::optional<FieldKind>)> then) {
-  Send("DOM.describeNode", base::DictValue().Set("backendNodeId", NodeOfElement(element)),
-       base::BindOnce(
-           [](base::OnceCallback<void(std::optional<FieldKind>)> then,
-              const base::DictValue* result) {
-             const base::DictValue* node = result ? result->FindDict("node") : nullptr;
-             if (!node) {
-               std::move(then).Run(std::nullopt);
-               return;
-             }
-             std::move(then).Run(
-                 KindOf(AttributeOf(*node, "type"), AttributeOf(*node, "autocomplete")));
-           },
-           std::move(then)),
-       SlotOfElement(element));
 }
 
 void AgentPage::HideSuggestions() {

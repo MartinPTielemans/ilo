@@ -115,7 +115,7 @@ double bc_tab_last_seen(bc_id id) {
 static bc_id OpenTyped(bc_id window_id, const char* url, bool when_shown, const char* typed) {
   browser_core::Window* window = browser_core::Window::FromId(window_id);
   Profile* profile = window ? ProfileOf(*window) : nullptr;
-  const GURL to(url);
+  const GURL to(url ? url : "");
   const bool typed_http = typed && browser_core::TypedHttp(typed, to);
   content::WebContents* contents =
       window && profile ? window->OpenTab(profile, to, when_shown, typed_http) : nullptr;
@@ -263,7 +263,7 @@ void bc_tab_show(bc_id id, bc_rect frame) {
 }
 
 static void NavigateTyped(bc_id id, const char* url, const char* typed) {
-  const GURL to(url);
+  const GURL to(url ? url : "");
   const bool typed_http = typed && browser_core::TypedHttp(typed, to);
   const browser_core::Tab* tab = browser_core::Tab::Get(id);
   browser_core::Window* window = tab ? browser_core::Window::Holding(id) : nullptr;
@@ -370,11 +370,23 @@ void bc_tab_set_pinned(bc_id id, bool pinned) {
 }
 
 void bc_tab_move_to_favorites(bc_id id, size_t index) {
+  const browser_core::Space* from = browser_core::Space::Holding(id);
+  const bool agents = from && from->agent();
   browser_core::Window::MoveToFavorites(id, index);
+  if (agents && browser_core::Favorites::Has(id)) {
+    browser_core::FillForUser(id);
+  }
 }
 
 void bc_tab_move_split_to_favorites(bc_id id, size_t index) {
+  const browser_core::Space* from = browser_core::Space::Holding(id);
+  const std::vector<bc_id> panes = from && from->agent() ? from->Panes(id) : std::vector<bc_id>();
   browser_core::Window::MoveSplitToFavorites(id, index);
+  for (bc_id pane : panes) {
+    if (browser_core::Favorites::Has(pane)) {
+      browser_core::FillForUser(pane);
+    }
+  }
 }
 
 void bc_tab_move(bc_id id, bool pinned, bc_id folder, size_t index) {
@@ -505,7 +517,7 @@ void bc_tab_set_pinned_url(bc_id id, const char* url) {
 
 void bc_tab_rename(bc_id id, const char* name) {
   if (browser_core::Tab* tab = browser_core::Tab::Get(id)) {
-    tab->Rename(name);
+    tab->Rename(name ? name : "");
   }
 }
 

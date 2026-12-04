@@ -116,6 +116,7 @@
 #include "ui/gfx/image/image.h"
 #include "ui/gfx/image/image_skia.h"
 #include "ui/gfx/image/image_skia_rep.h"
+#include "ui/gfx/skia_span_util.h"
 #include "url/gurl.h"
 
 namespace browser_core {
@@ -123,6 +124,21 @@ namespace browser_core {
 namespace {
 
 constexpr int kFaviconPixels = 32;
+
+bool SamePixels(const SkBitmap& a, const SkBitmap& b) {
+  if (a.drawsNothing() || b.drawsNothing() || a.info() != b.info()) {
+    return false;
+  }
+  const base::span<const uint8_t> a_bytes = gfx::SkPixmapToSpan(a.pixmap());
+  const base::span<const uint8_t> b_bytes = gfx::SkPixmapToSpan(b.pixmap());
+  const size_t row = a.info().minRowBytes();
+  for (size_t y = 0; y < static_cast<size_t>(a.height()); ++y) {
+    if (a_bytes.subspan(y * a.rowBytes(), row) != b_bytes.subspan(y * b.rowBytes(), row)) {
+      return false;
+    }
+  }
+  return true;
+}
 
 struct ListedPage {
   int offset;
@@ -876,6 +892,7 @@ void Tab::FindFavicon(const GURL& url) {
       base::BindOnce(
           [](base::WeakPtr<Tab> tab, const favicon_base::FaviconRawBitmapResult& result) {
             if (tab && !Loaded(tab->id_) && result.is_valid() && Host().tab_favicon_changed) {
+              tab->favicon_shown_elsewhere_ = true;
               Host().tab_favicon_changed(Host().context, tab->id_, result.bitmap_data->data(),
                                          result.bitmap_data->size());
             }
@@ -1303,6 +1320,7 @@ void Tab::SystemPageHasNoIcon(int document) {
 void Tab::ShowSystemPageIcon(const uint8_t* png, size_t size) {
   system_page_icon_ = SystemPageIconState::kShown;
   if (Host().tab_favicon_changed) {
+    favicon_shown_elsewhere_ = true;
     Host().tab_favicon_changed(Host().context, id_, png, size);
   }
 }
@@ -1642,11 +1660,18 @@ void Tab::ReportFavicon(bool loading) {
   if (favicon.AsImageSkia().BackedBySameObjectAs(favicon_.AsImageSkia())) {
     return;
   }
+  const SkBitmap* bitmap =
+      favicon.IsEmpty() ? nullptr : &favicon.AsImageSkia().GetRepresentation(2).GetBitmap();
+  const bool same = bitmap && !favicon_shown_elsewhere_ && !favicon_.IsEmpty() &&
+                    SamePixels(*bitmap, favicon_.AsImageSkia().GetRepresentation(2).GetBitmap());
   favicon_ = favicon;
+  if (same) {
+    return;
+  }
+  favicon_shown_elsewhere_ = false;
   std::optional<std::vector<uint8_t>> png;
-  if (!favicon.IsEmpty()) {
-    png = gfx::PNGCodec::EncodeBGRASkBitmap(favicon.AsImageSkia().GetRepresentation(2).GetBitmap(),
-                                            false);
+  if (bitmap) {
+    png = gfx::PNGCodec::EncodeBGRASkBitmap(*bitmap, false);
   }
   Host().tab_favicon_changed(Host().context, id_, png ? png->data() : nullptr,
                              png ? png->size() : 0);

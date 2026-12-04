@@ -353,6 +353,7 @@ class Tab : public content::WebContentsObserver,
   bool page_may_close_ = false;
   GURL link_target_;
   gfx::Image favicon_;
+  bool favicon_shown_elsewhere_ = false;
   base::ScopedObservation<favicon::FaviconDriver, favicon::FaviconDriverObserver>
       favicon_observation_{this};
   base::CallbackListSubscription audible_subscription_;

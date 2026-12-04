@@ -48,7 +48,7 @@ class AgentPage : public content::WebContentsObserver,
   AgentPage& operator=(const AgentPage&) = delete;
   ~AgentPage() override;
 
-  void Act(uint64_t request, int action, int64_t element, std::string text);
+  void Act(std::string agent, uint64_t request, int action, int64_t element, std::string text);
 
   using Lands = base::OnceCallback<bool(const FileFieldNow& now)>;
   void Fill(int64_t element,
@@ -91,6 +91,7 @@ class AgentPage : public content::WebContentsObserver,
     base::OnceCallback<void(bool)> put;
     secure_connections_rule::Asked asked;
     bool sent = false;
+    std::string agent;
   };
   using Reply = base::OnceCallback<void(const base::DictValue* result)>;
   using Then = base::OnceCallback<void(std::optional<gfx::RectF>)>;
@@ -131,6 +132,7 @@ class AgentPage : public content::WebContentsObserver,
 
   void Next();
   void Run();
+  bool StillTheAgents();
   bool IsWebPage();
   void FailNotWebPage();
   void AfterLoad(base::OnceClosure then);
@@ -143,11 +145,9 @@ class AgentPage : public content::WebContentsObserver,
   void Settle();
   void Quiet();
   void Still(std::vector<base::ListValue> last);
-  void ReadTrees(uint64_t request,
-                 std::vector<Frame> frames,
-                 size_t next,
-                 std::vector<base::ListValue> trees,
-                 base::OnceCallback<void(std::optional<std::vector<base::ListValue>>)> then);
+  using TreesRead = base::OnceCallback<void(std::vector<Frame> frames,
+                                             std::optional<std::vector<base::ListValue>> trees)>;
+  void ReadTrees(uint64_t request, std::vector<Frame> frames, TreesRead then);
 
   void Click();
   void Press(bool focused);
@@ -216,10 +216,11 @@ class AgentPage : public content::WebContentsObserver,
   void KeepTyped(int64_t element, std::u16string sent);
 
   void Snapshot();
-  void Read(base::ListValue nodes);
+  void Read(std::vector<Frame> read, std::vector<base::ListValue> trees);
   std::vector<Frame> Frames();
   void ReadTree(size_t next);
-  void StitchTree(size_t next);
+  void StitchTree();
+  void Stitch(uint64_t request, std::vector<std::pair<size_t, std::optional<int>>> owners);
   struct Choice {
     std::string role;
     bool checked;
@@ -228,16 +229,19 @@ class AgentPage : public content::WebContentsObserver,
   void CheckLabels(base::ListValue nodes,
                    std::vector<int64_t> fields,
                    std::vector<int64_t> labels,
-                   std::map<int64_t, Choice> choices);
-  void ChoiceOf(int64_t label, ChoiceThen then);
+                   std::map<int64_t, Choice> choices,
+                   std::map<int, int> documents);
+  void ChoiceOf(int64_t label, int document, ChoiceThen then);
   void FindChoice(int slot, int scope, std::optional<std::string> id, size_t kind, ChoiceThen then);
   void CheckPasswords(base::ListValue nodes,
                       std::vector<int64_t> fields,
                       std::set<int64_t> passwords,
-                      std::map<int64_t, SecretKind> secrets);
+                      std::map<int64_t, SecretKind> secrets,
+                      std::map<int64_t, base::DictValue> described);
   void ReadContents(base::ListValue nodes,
                     std::set<int64_t> passwords,
                     std::vector<std::pair<int64_t, FieldFacts>> filled,
+                    std::map<int64_t, base::DictValue> described,
                     size_t next);
   void Answer(std::string text, bool error, bc_agent_failure failure = BC_AGENT_FAILURE_NONE);
   void Fail(std::string why, bc_agent_failure failure = BC_AGENT_FAILURE_NONE);
@@ -259,7 +263,6 @@ class AgentPage : public content::WebContentsObserver,
   void Measure(int slot, int element, Then then);
   void Offset(int slot, gfx::RectF box, Then then);
   void Point(const gfx::RectF& box);
-  void ReadKindOf(int64_t element, base::OnceCallback<void(std::optional<FieldKind>)> then);
   void HideSuggestions();
   void Covered(gfx::PointF at, base::OnceCallback<void(bool)> then);
   void CoveredIn(int slot, gfx::PointF at, int depth, base::OnceCallback<void(bool)> then);

@@ -677,7 +677,6 @@ class Account : public syncer::SyncServiceObserver,
   }
 
   void Left(int generation) {
-    leaving_ = false;
     if (generation == generation_) {
       SignOutNow();
     }
@@ -1430,6 +1429,7 @@ class Account : public syncer::SyncServiceObserver,
 
   void Forget(int problem) {
     ++generation_;
+    leaving_ = false;
     relay_retry_.Stop();
     relay_wait_.Reset();
     relay_open_ = false;

@@ -248,7 +248,12 @@ bool bc_agent_release_tab(const char* agent, bc_id tab) {
 }
 
 size_t bc_agent_disconnected(const char* agent) {
-  return agent ? browser_core::EndAgentSessions(agent, BC_AGENT_SESSION_DISCONNECTED) : 0;
+  if (!agent) {
+    return 0;
+  }
+  const size_t ended = browser_core::EndAgentSessions(agent, BC_AGENT_SESSION_DISCONNECTED);
+  browser_core::CancelAgentRequestsForAgent(agent);
+  return ended;
 }
 
 int bc_agent_close_tab(const char* agent, bc_id tab, bool discard) {
@@ -515,18 +520,16 @@ size_t bc_agent_list_tabs(const char* agent, bc_id* tabs, size_t capacity) {
   if (!agent || !*agent) {
     return 0;
   }
-  const browser_core::Space* space = nullptr;
+  std::vector<bc_id> listed;
   for (const browser_core::Space* each : browser_core::Space::All()) {
     if (each->agent() && browser_core::agent_space_rule::AgentHas(agent, each->agent()->id)) {
-      space = each;
+      std::ranges::copy(each->pinned(), std::back_inserter(listed));
+      std::ranges::copy(each->today(), std::back_inserter(listed));
     }
   }
-  if (!space) {
-    return 0;
+  if (tabs) {
+    std::copy_n(listed.begin(), std::min(capacity, listed.size()), tabs);
   }
-  std::vector<bc_id> listed = space->pinned();
-  std::ranges::copy(space->today(), std::back_inserter(listed));
-  std::copy_n(listed.begin(), std::min(capacity, listed.size()), tabs);
   return listed.size();
 }
 
@@ -569,7 +572,7 @@ void bc_agent_page(const char* agent,
     return;
   }
   browser_core::AgentPage::CreateForWebContents(contents);
-  browser_core::AgentPage::FromWebContents(contents)->Act(request, action, element,
+  browser_core::AgentPage::FromWebContents(contents)->Act(agent, request, action, element,
                                                           text ? text : "");
 }
 
@@ -589,8 +592,24 @@ void bc_agent_request(const char* agent,
                                      BC_AGENT_FAILURE_NOT_ITS_SPACE);
     return;
   }
-  browser_core::SendAgentRequest(*contents, request, method ? method : "", url ? url : "",
-                                 headers ? headers : "",
+  const browser_core::PagePoint* point = browser_core::PagePoint::FromWebContents(contents);
+  if (point && point->on()) {
+    browser_core::RefuseAgentRequest(
+        request, "The user is pointing at this page. Try again once they've answered.",
+        BC_AGENT_FAILURE_POINTING);
+    return;
+  }
+  const browser_core::Tab* page = browser_core::Tab::FromWebContents(contents);
+  if (page && page->system_page()) {
+    browser_core::RefuseAgentRequest(
+        request,
+        "The tab shows its page in the system's engine, where the browser can't keep an agent's "
+        "rules.",
+        BC_AGENT_FAILURE_SYSTEM_ENGINE);
+    return;
+  }
+  browser_core::SendAgentRequest(*contents, tab, agent, request, method ? method : "",
+                                 url ? url : "", headers ? headers : "",
                                  body && size ? std::string(body, size) : std::string());
 }
 

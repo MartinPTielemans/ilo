@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -67,7 +69,9 @@ int64_t LastVisit(const AutocompleteMatch& match) {
   return last.is_null() ? 0 : (last - base::Time::UnixEpoch()).InMicroseconds();
 }
 
-bc_id TabAt(const GURL& url, const Window& window, bc_id shown, const TemplateURLService* engines) {
+std::map<GURL, bc_id> OpenTabsByStrippedUrl(const Window& window,
+                                            bc_id shown,
+                                            const TemplateURLService* engines) {
   std::vector<Space*> spaces = Space::All();
   std::ranges::stable_partition(spaces, [&](Space* space) { return space->id() == window.space(); });
   std::vector<bc_id> favorites = Favorites::All();
@@ -85,15 +89,15 @@ bc_id TabAt(const GURL& url, const Window& window, bc_id shown, const TemplateUR
     lists.push_back(&space->pinned_rows());
     lists.push_back(&space->today());
   }
+  std::map<GURL, bc_id> open_tabs;
   for (const std::vector<bc_id>* tabs : lists) {
     for (bc_id tab : *tabs) {
-      const Tab* open = Tab::Get(tab);
-      if (tab != shown && open && Stripped(open->Url(), engines) == url) {
-        return tab;
+      if (const Tab* open = Tab::Get(tab); tab != shown && open) {
+        open_tabs.emplace(Stripped(open->Url(), engines), tab);
       }
     }
   }
-  return 0;
+  return open_tabs;
 }
 
 }
@@ -350,6 +354,15 @@ void Suggestions::Report() {
     bool typed_url = false;
     bool removable = false;
     int64_t last_visit = 0;
+    GURL stripped;
+  };
+  std::optional<std::map<GURL, bc_id>> open_tabs;
+  const auto tab_at = [&](const GURL& stripped) -> bc_id {
+    if (!open_tabs) {
+      open_tabs = OpenTabsByStrippedUrl(*window, window->selected(), engines);
+    }
+    auto open = open_tabs->find(stripped);
+    return open == open_tabs->end() ? 0 : open->second;
   };
   std::vector<Row> rows;
   const AutocompleteResult& result = controller_.result();
@@ -363,6 +376,7 @@ void Suggestions::Report() {
                                     ? nullptr
                                     : engines->GetTemplateURLForKeyword(match.associated_keyword);
     const bool site_search = engine && engine->type() == TemplateURL::NORMAL;
+    const GURL stripped = Stripped(match.destination_url, engines);
     rows.push_back({
         .url = match.destination_url.spec(),
         .text = base::UTF16ToUTF8(titled ? match.description : match.contents),
@@ -370,15 +384,14 @@ void Suggestions::Report() {
         .completion = &match == result.default_match()
                           ? base::UTF16ToUTF8(match.inline_autocompletion)
                           : std::string(),
-        .tab = search || rows.empty() ? 0
-                                      : TabAt(Stripped(match.destination_url, engines), *window,
-                                              window->selected(), engines),
+        .tab = search || rows.empty() ? 0 : tab_at(stripped),
         .keyword = site_search ? base::UTF16ToUTF8(engine->keyword()) : std::string(),
         .site = site_search ? base::UTF16ToUTF8(engine->short_name()) : std::string(),
         .typed_search = match.type == omnibox::AutocompleteMatchType::kSearchWhatYouTyped,
         .typed_url = match.type == omnibox::AutocompleteMatchType::kUrlWhatYouTyped,
         .removable = match.SupportsDeletion(),
         .last_visit = search ? 0 : LastVisit(match),
+        .stripped = stripped,
     });
   }
   if (auto typed = std::ranges::find_if(rows, &Row::typed_url);
@@ -400,15 +413,17 @@ void Suggestions::Report() {
   const std::vector<PopularSite> sites = rows.empty() || !keyword_.empty()
                                              ? std::vector<PopularSite>()
                                              : PopularSitesFor(text_);
+  std::set<GURL> listed;
+  for (const Row& row : rows) {
+    listed.insert(row.stripped);
+  }
   for (const PopularSite& site : sites) {
     if (rows.size() >= AutocompleteResult::GetMaxMatches()) {
       break;
     }
     const GURL url(site.url);
     const GURL stripped = Stripped(url, engines);
-    if (std::ranges::any_of(rows, [&](const Row& row) {
-          return Stripped(GURL(row.url), engines) == stripped;
-        })) {
+    if (!listed.insert(stripped).second) {
       continue;
     }
     rows.push_back({
@@ -418,7 +433,8 @@ void Suggestions::Report() {
             url, AutocompleteMatch::GetFormatTypes(false,
                                                    false),
             base::UnescapeRule::SPACES, nullptr, nullptr, nullptr)),
-        .tab = TabAt(stripped, *window, window->selected(), engines),
+        .tab = tab_at(stripped),
+        .stripped = stripped,
     });
   }
   std::vector<bc_suggestion> suggestions;

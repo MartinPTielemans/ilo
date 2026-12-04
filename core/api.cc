@@ -58,9 +58,20 @@ views::Widget* OpenWidget(bc_id id) {
   return widget && !widget->IsClosed() ? widget : nullptr;
 }
 
+namespace {
+
+bool ContinuesACodepoint(char byte) {
+  return (static_cast<unsigned char>(byte) & 0xC0) == 0x80;
+}
+
+}
+
 size_t CopyString(const std::string& text, char* to, size_t capacity) {
-  if (capacity > 0) {
-    const size_t length = std::min(capacity - 1, text.size());
+  if (to && capacity > 0) {
+    size_t length = std::min(capacity - 1, text.size());
+    while (length > 0 && length < text.size() && ContinuesACodepoint(text[length])) {
+      --length;
+    }
     std::copy_n(text.begin(), length, to);
     to[length] = '\0';
   }

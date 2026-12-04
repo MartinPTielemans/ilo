@@ -59,8 +59,16 @@ constexpr net::NetworkTrafficAnnotationTag kAgentRequest =
 constexpr size_t kMaxBody = 1 << 20;
 constexpr base::TimeDelta kTimeout = base::Seconds(30);
 
-std::map<uint64_t, std::unique_ptr<network::SimpleURLLoader>>& Sent() {
-  static base::NoDestructor<std::map<uint64_t, std::unique_ptr<network::SimpleURLLoader>>> sent;
+constexpr char kCancelled[] = "The agent's session with the tab ended, so the request stopped.";
+
+struct Sending {
+  bc_id tab;
+  std::string agent;
+  std::unique_ptr<network::SimpleURLLoader> loader;
+};
+
+std::map<uint64_t, Sending>& Sent() {
+  static base::NoDestructor<std::map<uint64_t, Sending>> sent;
   return *sent;
 }
 
@@ -83,7 +91,7 @@ void Answered(uint64_t request, std::optional<std::string> body) {
   if (sent == Sent().end()) {
     return;
   }
-  const std::unique_ptr<network::SimpleURLLoader> loader = std::move(sent->second);
+  const std::unique_ptr<network::SimpleURLLoader> loader = std::move(sent->second.loader);
   Sent().erase(sent);
   const network::mojom::URLResponseHead* head = loader->ResponseInfo();
   const int status = head && head->headers ? head->headers->response_code() : 0;
@@ -115,7 +123,29 @@ void RefuseAgentRequest(uint64_t request, std::string why, bc_agent_failure fail
                                 request, std::move(why), failure));
 }
 
+void CancelAgentRequestsForTab(bc_id tab) {
+  std::erase_if(Sent(), [tab](const auto& sent) {
+    if (sent.second.tab != tab) {
+      return false;
+    }
+    RefuseAgentRequest(sent.first, kCancelled);
+    return true;
+  });
+}
+
+void CancelAgentRequestsForAgent(std::string_view agent) {
+  std::erase_if(Sent(), [agent](const auto& sent) {
+    if (sent.second.agent != agent) {
+      return false;
+    }
+    RefuseAgentRequest(sent.first, kCancelled);
+    return true;
+  });
+}
+
 void SendAgentRequest(content::WebContents& contents,
+                      bc_id tab,
+                      std::string agent,
                       uint64_t request,
                       std::string method,
                       const std::string& url,
@@ -194,7 +224,7 @@ void SendAgentRequest(content::WebContents& contents,
   loader->SetAllowPartialResults(true);
   loader->SetTimeoutDuration(kTimeout);
   network::SimpleURLLoader* sending = loader.get();
-  Sent()[request] = std::move(loader);
+  Sent()[request] = {tab, std::move(agent), std::move(loader)};
   sending->DownloadToString(
       frame->GetStoragePartition()->GetURLLoaderFactoryForBrowserProcess().get(),
       base::BindOnce(&Answered, request), kMaxBody);

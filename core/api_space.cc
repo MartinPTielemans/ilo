@@ -86,7 +86,9 @@ bool bc_space_color(bc_id id, uint32_t* color) {
   if (!space || !space->color()) {
     return false;
   }
-  *color = *space->color();
+  if (color) {
+    *color = *space->color();
+  }
   return true;
 }
 

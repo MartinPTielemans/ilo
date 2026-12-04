@@ -239,6 +239,11 @@ std::set<bc_id>& DeletingSpaces() {
   return *deleting;
 }
 
+void ReleaseFromAgent(bc_id tab) {
+  EndTabSession(tab, BC_AGENT_SESSION_RELEASED);
+  handed::Left(tab);
+}
+
 std::vector<ClosedTab>& ClosedTabs() {
   static base::NoDestructor<std::vector<ClosedTab>> closed;
   return *closed;
@@ -1211,6 +1216,7 @@ void Window::OnTabClosing(bc_id tab) {
       FROM_HERE, base::BindOnce(&Window::PanesChanged));
   if (space && space->pinned().empty() && space->today().empty() &&
       DeletingSpaces().erase(space->id())) {
+    Favorites::SpaceDeleting(space->id());
     Space::Delete(space->id());
   }
 }
@@ -1258,7 +1264,7 @@ void Window::MoveToFavorites(bc_id tab, size_t index) {
   }
   Tab* moving = Tab::Get(tab);
   Space* space = Space::Holding(tab);
-  if (!moving || !space || space->own()) {
+  if (!moving || !space || space->own() || space->off_the_record()) {
     return;
   }
   if (space->agent() && Favorites::scope() == BC_FAVORITES_SPACE) {
@@ -1267,6 +1273,11 @@ void Window::MoveToFavorites(bc_id tab, size_t index) {
   Favorites::Add(tab, space->IsPinned(tab) ? space->PinnedUrl(tab) : moving->Url(), index,
                  space->id());
   space->Remove(tab);
+  if (space->agent()) {
+    ReleaseFromAgent(tab);
+    tiles::End(tab);
+    TrackExtensionScriptsAsItsSpaceSays(tab);
+  }
   PanesChanged();
   moving->StateChanged();
 }
@@ -1282,7 +1293,8 @@ void Window::MoveSplitToFavorites(bc_id tab, size_t index) {
     MoveToFavorites(tab, index);
     return;
   }
-  if (space->own() || (space->agent() && Favorites::scope() == BC_FAVORITES_SPACE) ||
+  if (space->own() || space->off_the_record() ||
+      (space->agent() && Favorites::scope() == BC_FAVORITES_SPACE) ||
       std::ranges::any_of(panes, [](bc_id pane) { return !Tab::Get(pane); })) {
     return;
   }
@@ -1306,6 +1318,11 @@ void Window::MoveSplitToFavorites(bc_id tab, size_t index) {
   Favorites::AddSplit(std::move(split), urls, index, space->id());
   for (bc_id pane : panes) {
     space->Remove(pane);
+    if (space->agent()) {
+      ReleaseFromAgent(pane);
+      tiles::End(pane);
+      TrackExtensionScriptsAsItsSpaceSays(pane);
+    }
   }
   PanesChanged();
   for (bc_id pane : panes) {
@@ -1380,15 +1397,23 @@ void Window::Unfavorite(bc_id tab, bool pinned, bc_id folder, size_t index) {
   const std::vector<bc_id> panes = Favorites::Panes(tab);
   const SplitView* split = Favorites::SplitOf(tab);
   const SplitView look = split ? *split : SplitView();
+  std::vector<GURL> urls;
+  for (bc_id pane : panes) {
+    urls.push_back(Favorites::Url(pane));
+  }
+  for (bc_id pane : panes) {
+    Favorites::Unfavorite(pane);
+  }
+  const bool into_today_folder = !pinned && shown->IsTodayFolder(folder);
   for (size_t i = 0; i < panes.size(); ++i) {
     const bc_id pane = panes[i];
     if (pinned) {
-      shown->AddPinned(pane, folder, index, Favorites::Url(pane));
+      shown->AddPinned(pane, folder, index, urls[i]);
     } else {
-      shown->AddAt(pane, index);
+      shown->AddAt(pane, into_today_folder ? 0 : index);
     }
     if (i > 0) {
-      shown->Split(pane, panes[i - 1], Favorites::Url(pane), false);
+      shown->Split(pane, panes[i - 1], urls[i], false);
     }
   }
   if (panes.size() > 1) {
@@ -1400,8 +1425,10 @@ void Window::Unfavorite(bc_id tab, bool pinned, bc_id folder, size_t index) {
     shown->SetSplitName(tab, look.name);
     shown->SetSplitIcon(tab, look.icon);
   }
+  if (into_today_folder) {
+    shown->Move(tab, false, folder, index, [](bc_id) { return GURL(); });
+  }
   for (bc_id pane : panes) {
-    Favorites::Unfavorite(pane);
     if (Tab* moving = Tab::Get(pane)) {
       moving->set_last_seen(base::Time::Now());
       moving->StateChanged();
@@ -1487,6 +1514,10 @@ void Window::CloseTab(bc_id tab, bool discard) {
 void Window::ClosingKept(bc_id tab) {
   UserClosing().Stayed(tab);
   TimerClosing().erase(tab);
+  if (const Space* space = Space::Holding(tab); space && DeletingSpaces().erase(space->id())) {
+    std::erase_if(DeletedSpaces(),
+                  [&](const DeletedSpace& deleted) { return deleted.id == space->id(); });
+  }
 }
 
 const SavedTab* Window::ClosedHistory(bc_id tab, size_t* index) {
@@ -1661,7 +1692,8 @@ void Window::MoveToSpace(bc_id tab, bc_id space, bool to_agent, bool follows) {
 void Window::MoveFolderToSpace(bc_id folder, bc_id space) {
   Space* from = Space::HoldingFolder(folder);
   Space* to = Space::FromId(space);
-  if (!from || !to || from == to || to->agent() || to->own() || DeletingSpaces().contains(space)) {
+  if (!from || !to || from == to || to->agent() || to->own() || from->off_the_record() ||
+      DeletingSpaces().contains(space)) {
     return;
   }
   std::vector<bc_id> tabs = from->TodayFolderTabs(folder);
@@ -1684,10 +1716,24 @@ void Window::MoveFolderToSpace(bc_id folder, bc_id space) {
     }
   }
   to->TakeFolder(*from, folder, copies);
+  if (Space::HoldingFolder(folder) != to) {
+    for (const auto& [tab, made] : copies) {
+      CloseTab(made);
+    }
+    return;
+  }
   const bc_id next = from->NextAfterLeaving(folder, &Tab::Loaded);
   for (bc_id tab : tabs) {
     auto copy = copies.find(tab);
-    FollowMove(tab, copy == copies.end() ? tab : copy->second, from->id(), space, next);
+    const bc_id moved = copy == copies.end() ? tab : copy->second;
+    if (from->agent()) {
+      ReleaseFromAgent(tab);
+    }
+    FollowMove(tab, moved, from->id(), space, next);
+    if (from->agent()) {
+      tiles::End(tab);
+      TrackExtensionScriptsAsItsSpaceSays(moved);
+    }
   }
   for (const auto& [tab, made] : copies) {
     CloseTab(tab);
@@ -1700,10 +1746,10 @@ void Window::FollowMove(bc_id tab, bc_id moved, bc_id from, bc_id space, bc_id n
     if (window->selected_ == tab && window->let_go_) {
       window->Pick(next);
     } else if (window->selected_ == tab && (window->own_space_ || !follows)) {
-      window->selected_ = next;
       if (next) {
         window->Pick(next);
-      } else {
+      }
+      if (window->selected_ == tab) {
         window->ShowNothing();
       }
     } else if (window->selected_ == tab) {
@@ -1779,10 +1825,10 @@ bool Window::DeleteSpace(bc_id space) {
     }
     window->selected_in_space_.erase(space);
   }
-  Favorites::SpaceDeleting(space);
   std::vector<bc_id> tabs = (*it)->pinned();
   std::ranges::copy((*it)->today(), std::back_inserter(tabs));
   if (tabs.empty()) {
+    Favorites::SpaceDeleting(space);
     Space::Delete(space);
     return true;
   }

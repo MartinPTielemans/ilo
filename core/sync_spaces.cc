@@ -97,6 +97,10 @@ syncer::UniquePosition PositionOf(const Entity& entity) {
                                                   : syncer::UniquePosition();
 }
 
+bool PlacedBefore(const syncer::UniquePosition& a, const syncer::UniquePosition& b) {
+  return a.IsValid() && (!b.IsValid() || a.LessThan(b));
+}
+
 bool Newer(const std::unique_ptr<syncer::EntityChange>& change) {
   if (change->type() == syncer::EntityChange::ACTION_DELETE) {
     return false;
@@ -263,12 +267,41 @@ bool IsToday(const Space& space, bc_id row) {
   return row && (std::ranges::contains(space.today(), row) || space.IsTodayFolder(row));
 }
 
-bool OnlyTitle(const Entity& a, const Entity& b) {
-  Entity a_untitled = a;
-  Entity b_untitled = b;
-  a_untitled.clear_title();
-  b_untitled.clear_title();
-  return a_untitled.SerializeAsString() == b_untitled.SerializeAsString();
+bool SameKind(const Entity& entity, const Local& local) {
+  if (entity.kind() == Entity::SPACE || !local.row) {
+    return entity.kind() == Entity::SPACE && !local.row;
+  }
+  const bool folder = entity.kind() == Entity::FOLDER || entity.kind() == Entity::TODAY_FOLDER;
+  return folder == local.space->IsFolder(local.row);
+}
+
+bool SameFields(const Entity& a, const Entity& b, bool ignore_title) {
+  return a.has_id() == b.has_id() && a.id() == b.id() && a.has_kind() == b.has_kind() &&
+         a.kind() == b.kind() && a.has_space() == b.has_space() && a.space() == b.space() &&
+         a.has_parent() == b.has_parent() && a.parent() == b.parent() &&
+         a.has_position() == b.has_position() && a.position() == b.position() &&
+         a.has_name() == b.has_name() && a.name() == b.name() && a.has_url() == b.has_url() &&
+         a.url() == b.url() &&
+         (ignore_title || (a.has_title() == b.has_title() && a.title() == b.title())) &&
+         a.has_color() == b.has_color() && a.color() == b.color() &&
+         a.has_icon() == b.has_icon() && a.icon() == b.icon() && a.has_theme() == b.has_theme() &&
+         a.theme() == b.theme() && a.has_seen() == b.has_seen() && a.seen() == b.seen() &&
+         a.has_today_folder() == b.has_today_folder() && a.today_folder() == b.today_folder() &&
+         std::ranges::equal(a.shown(), b.shown()) && a.unknown_fields() == b.unknown_fields();
+}
+
+bool SameEntity(const Entity& a, const Entity& b, bool ignore_title) {
+  const bool same = SameFields(a, b, ignore_title);
+#if DCHECK_IS_ON()
+  Entity a_compared = a;
+  Entity b_compared = b;
+  if (ignore_title) {
+    a_compared.clear_title();
+    b_compared.clear_title();
+  }
+  DCHECK_EQ(same, a_compared.SerializeAsString() == b_compared.SerializeAsString());
+#endif
+  return same;
 }
 
 class Bridge;
@@ -616,26 +649,25 @@ class Bridge : public syncer::DataTypeSyncBridge,
     size_t bytes = 0;
     for (auto& [key, entity] : current) {
       auto it = known_.find(key);
-      if (entity.kind() == Entity::TODAY) {
-        const std::string here = entity.url();
+      const bool today = entity.kind() == Entity::TODAY;
+      if (today) {
         auto was = pages_.find(key);
-        if (it != known_.end() && it->second.kind() == Entity::TODAY &&
-            (was == pages_.end() || was->second == here)) {
+        const bool keep = it != known_.end() && it->second.kind() == Entity::TODAY &&
+                          (was == pages_.end() || was->second == entity.url());
+        pages[key] = entity.url();
+        if (keep) {
           entity.set_url(it->second.url());
         }
-        pages[key] = here;
-        if (it != known_.end() && OnlyTitle(it->second, entity)) {
-          continue;
-        }
       }
-      if (it != known_.end() && it->second.SerializeAsString() == entity.SerializeAsString()) {
+      if (it != known_.end() && SameEntity(it->second, entity, today)) {
         continue;
       }
       change_processor()->Put(key, DataOf(entity), batch->GetMetadataChangeList());
-      batch->WriteData(key, entity.SerializeAsString());
-      known_[key] = entity;
+      std::string data = entity.SerializeAsString();
+      bytes += data.size();
+      batch->WriteData(key, std::move(data));
+      known_.insert_or_assign(key, std::move(entity));
       ++sent;
-      bytes += entity.ByteSizeLong();
     }
     for (auto it = known_.begin(); it != known_.end();) {
       if (current.contains(it->first) || waiting_.contains(it->first)) {
@@ -648,10 +680,10 @@ class Bridge : public syncer::DataTypeSyncBridge,
       it = known_.erase(it);
       ++gone;
     }
-    store_->CommitWriteBatch(std::move(batch),
-                             base::BindOnce(&Bridge::OnCommit, weak_factory_.GetWeakPtr()));
     pages_ = std::move(pages);
     if (sent || gone) {
+      store_->CommitWriteBatch(std::move(batch),
+                               base::BindOnce(&Bridge::OnCommit, weak_factory_.GetWeakPtr()));
       LOG(ERROR) << "browser: sync spaces sent " << sent << " deleted " << gone << " bytes "
                  << bytes;
     }
@@ -683,7 +715,7 @@ class Bridge : public syncer::DataTypeSyncBridge,
       if ((a.kind() == Entity::SPACE) != (b.kind() == Entity::SPACE)) {
         return a.kind() == Entity::SPACE;
       }
-      return PositionOf(a).LessThan(PositionOf(b));
+      return PlacedBefore(PositionOf(a), PositionOf(b));
     });
     for (bool progress = true; progress && !put.empty();) {
       progress = false;
@@ -773,6 +805,9 @@ class Bridge : public syncer::DataTypeSyncBridge,
     const std::string node_key = NodeKey(entity.id());
     const Space::Node node{base::Uuid::ParseLowercase(node_key), PositionOf(entity)};
     auto here = index.find(node_key);
+    if (here != index.end() && !SameKind(entity, here->second)) {
+      return {};
+    }
     if (entity.kind() == Entity::SPACE) {
       Space* space = here != index.end() ? here->second.space : nullptr;
       if (!space) {
@@ -786,7 +821,11 @@ class Bridge : public syncer::DataTypeSyncBridge,
       space->RestoreNodes(node, {});
       return {space, 0};
     }
-    Space* space = index.at(entity.space()).space;
+    auto in = index.find(entity.space());
+    if (in == index.end() || in->second.row) {
+      return {};
+    }
+    Space* space = in->second.space;
     if (entity.kind() == Entity::TODAY_FOLDER) {
       PutTodayFolder(entity, space, here != index.end() ? here->second : Local());
       return {};
@@ -807,12 +846,16 @@ class Bridge : public syncer::DataTypeSyncBridge,
     if (entity.kind() == Entity::TODAY) {
       return {space, PutToday(entity, space, row, index)};
     }
-    const bc_id folder = entity.parent().empty() ? 0 : index.at(entity.parent()).row;
+    auto parent = entity.parent().empty() ? index.end() : index.find(entity.parent());
+    bc_id folder = parent != index.end() && parent->second.space == space ? parent->second.row : 0;
+    if (!space->IsFolder(folder) || space->IsTodayFolder(folder)) {
+      folder = 0;
+    }
     size_t at = 0;
     for (bc_id sibling : space->pinned_rows()) {
       const Space::Node* each = space->NodeOf(sibling);
       if (sibling != row && space->FolderOf(sibling) == folder && each &&
-          each->position.LessThan(node.position)) {
+          PlacedBefore(each->position, node.position)) {
         ++at;
       }
     }
@@ -895,7 +938,7 @@ class Bridge : public syncer::DataTypeSyncBridge,
     size_t at = 0;
     for (bc_id sibling : folder ? space->TodayFolderTabs(folder) : space->today()) {
       const Space::Node* each = space->NodeOf(sibling);
-      if (sibling != row && each && each->position.LessThan(node.position)) {
+      if (sibling != row && each && PlacedBefore(each->position, node.position)) {
         ++at;
       }
     }

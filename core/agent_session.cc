@@ -13,6 +13,7 @@
 #include "browser_core/agent_autofill.h"
 #include "browser_core/agent_page.h"
 #include "browser_core/agent_permissions.h"
+#include "browser_core/agent_request.h"
 #include "browser_core/agent_tabs_close.h"
 #include "browser_core/handed.h"
 #include "browser_core/held_page.h"
@@ -42,6 +43,11 @@ void Blur(bc_id tab) {
   }
 }
 
+void StopAgentOn(bc_id tab) {
+  AgentPage::SessionEnded(tab);
+  CancelAgentRequestsForTab(tab);
+}
+
 bool End(bc_id tab, std::optional<std::string_view> agent, int why) {
   auto it = Sessions().find(tab);
   if (it == Sessions().end() || (agent && it->second != *agent)) {
@@ -49,7 +55,7 @@ bool End(bc_id tab, std::optional<std::string_view> agent, int why) {
   }
   const std::string held = std::move(it->second);
   Sessions().erase(it);
-  AgentPage::SessionEnded(tab);
+  StopAgentOn(tab);
   if (!Space::AgentMayAct(held, tab)) {
     return false;
   }
@@ -66,7 +72,7 @@ void AgentActed(const std::string& agent, bc_id tab) {
     if (Space::AgentMayAct(session.second, session.first)) {
       return false;
     }
-    AgentPage::SessionEnded(session.first);
+    StopAgentOn(session.first);
     return true;
   });
   if (Sessions().insert_or_assign(tab, agent).second) {
@@ -96,7 +102,11 @@ size_t EndAgentSessions(const std::string& agent, int why) {
 }
 
 bool EndTabSession(bc_id tab, int why) {
-  return End(tab, std::nullopt, why);
+  if (Sessions().contains(tab)) {
+    return End(tab, std::nullopt, why);
+  }
+  StopAgentOn(tab);
+  return false;
 }
 
 std::string RefusedAction(std::string_view action) {

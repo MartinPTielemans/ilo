@@ -257,7 +257,9 @@ SavedTab SaveTab(content::WebContents& contents) {
       entry.set_transition_type(ui::PAGE_TRANSITION_LINK);
       entry.set_timestamp(base::Time::Now());
     }
-    tab.current = tab.history.size() - 1;
+    if (!tab.history.empty()) {
+      tab.current = tab.history.size() - 1;
+    }
   }
   const Tab* waiting = Tab::FromWebContents(&contents);
   if (tab.history.empty() && waiting && waiting->waiting()) {
@@ -456,10 +458,11 @@ Saved Collect() {
         });
   }
   saved.archive = Archived();
-  const std::vector<bc_id> with_history = ArchiveWithHistory();
+  const std::vector<bc_id> histories = ArchiveWithHistory();
+  const std::set<bc_id> with_history(histories.begin(), histories.end());
   for (const ArchivedTab& row : saved.archive) {
     size_t index = 0;
-    const SavedTab* tab = std::ranges::contains(with_history, row.tab)
+    const SavedTab* tab = with_history.contains(row.tab)
                               ? Window::ClosedHistory(row.tab, &index)
                               : nullptr;
     saved.archive_history.push_back(
@@ -1162,6 +1165,14 @@ void PutBackSidebar(Window& window, const std::string& dir, const Saved& saved) 
       }
     }
     RestoreFavoriteSplits(saved.favorites, favorites);
+  } else if (Favorites::scope() == BC_FAVORITES_EVERY) {
+    const std::vector<bc_id> now = Favorites::Of(dir);
+    for (const SavedTab& saved_tab : saved.favorites) {
+      auto same = std::ranges::find_if(now, [&](bc_id tab) {
+        return saved_tab.site > 0 && Favorites::SiteOf(tab) == saved_tab.site;
+      });
+      favorites.push_back(same == now.end() ? 0 : *same);
+    }
   }
   bc_id show = 0;
   for (const SavedSpace& saved_space : saved.spaces) {
