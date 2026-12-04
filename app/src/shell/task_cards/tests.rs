@@ -988,7 +988,7 @@ fn ageing_takes_only_the_seen(cx: &mut TestAppContext) {
         paged(1, Dot::Working, &[1010]),
     ];
     let (shell, host, cx) = with_task_spaces(cx, live);
-    host.archive_after.set(Some(60.));
+    host.archive_after.set(Some(2.));
     shell.update(cx, |shell, cx| {
         shell.show_task("task-1".into(), cx);
         shell.set_task_cards(
@@ -1002,11 +1002,11 @@ fn ageing_takes_only_the_seen(cx: &mut TestAppContext) {
         );
     });
     host.take();
-    cx.executor().advance_clock(Duration::from_secs(600));
+    cx.executor().advance_clock(Duration::from_secs(20));
     cx.run_until_parked();
     assert!(dismissed(&host).is_empty());
     shell.update(cx, |shell, cx| shell.close_task(cx));
-    cx.executor().advance_clock(Duration::from_secs(61));
+    cx.executor().advance_clock(Duration::from_secs(3));
     cx.run_until_parked();
     assert_eq!(dismissed(&host), ["task task-1 Dismiss"]);
 }

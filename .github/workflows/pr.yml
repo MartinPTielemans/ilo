@@ -564,7 +564,7 @@ jobs:
             for c in $CRATES; do args+=(-p "$c"); done
             cargo test --profile ci "${args[@]}" --lib
           else
-            cargo test --profile ci --lib --bin preview
+            cargo test --profile ci --lib
           fi
       - id: gpui-linux
         name: Does this change GPUI's Linux code?
@@ -603,6 +603,7 @@ jobs:
           rm -rf target/release target/fast target/debug target/ci/incremental \
             target/ci/build/browser target/ci/build/browser-* target/ci/build/woven-* \
             target/ci/deps/*browser* target/ci/deps/*woven_* \
+            target/ci/deps/*.pdb target/ci/deps/*.exe target/ci/deps/*.d \
             target/ci/.fingerprint/browser* target/ci/.fingerprint/woven-* \
             ~/.cargo/registry/cache
 
@@ -646,6 +647,8 @@ jobs:
       contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      RUSTFLAGS: -C link-arg=-fuse-ld=lld
     defaults:
       run:
         working-directory: app
@@ -694,7 +697,8 @@ jobs:
             exit 1
           }
       - run: cargo check --profile ci --locked --manifest-path linux/Cargo.toml --target-dir target
-      - run: cargo check --profile ci --tests --bin preview --bin mcp-bridge --bin ilo-command
+      - run: cargo test --profile ci --bin preview
+      - run: cargo check --profile ci --bin mcp-bridge --bin ilo-command
 
   app_mac:
     if: >-
@@ -711,6 +715,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - id: rustc
@@ -747,9 +752,10 @@ jobs:
       - name: Check and test on macOS
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            cargo check --profile ci --tests --bin Browser
-            if [ -d crates/woven-agents ]; then
-              cargo test --profile ci -p woven-agents --lib
+            cargo check --profile ci --bin Browser
+            if [ -d crates/woven-agents ] && git rev-parse -q --verify HEAD^1 >/dev/null &&
+              git diff --name-only HEAD^1 HEAD | grep -q '^app/crates/woven-agents/'; then
+              cargo test --profile ci -p woven-agents --lib -- wall::
             fi
           else
             cargo test --profile ci --lib
@@ -766,6 +772,7 @@ jobs:
           rm -rf target/release target/fast target/debug target/ci/incremental \
             target/ci/build/browser target/ci/build/browser-* target/ci/build/woven-* \
             target/ci/deps/*browser* target/ci/deps/*woven_* \
+            target/ci/deps/*.pdb target/ci/deps/*.exe target/ci/deps/*.d \
             target/ci/.fingerprint/browser* target/ci/.fingerprint/woven-* \
             ~/.cargo/registry/cache
 
@@ -859,7 +866,8 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: stable
         run: cargo test --release -p gpui_windows --lib device_recovery --target-dir "$RUNNER_TEMP/gpui-windows"
-      - run: cargo check --profile ci --tests --bin preview --bin mcp-bridge --bin ilo-command
+      - if: github.event_name != 'pull_request'
+        run: cargo check --profile ci --tests --bin preview --bin mcp-bridge --bin ilo-command
       - name: Is windows/Cargo.lock seeded from Cargo.lock?
         run: |
           cargo metadata --locked --format-version 1 --manifest-path windows/Cargo.toml >/dev/null || {
@@ -878,6 +886,7 @@ jobs:
           rm -rf target/release target/fast target/debug target/ci/incremental \
             target/ci/build/browser target/ci/build/browser-* target/ci/build/woven-* \
             target/ci/deps/*browser* target/ci/deps/*woven_* \
+            target/ci/deps/*.pdb target/ci/deps/*.exe target/ci/deps/*.d \
             target/ci/.fingerprint/browser* target/ci/.fingerprint/woven-* \
             ~/.cargo/registry/cache
 
