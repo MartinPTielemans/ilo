@@ -1413,6 +1413,9 @@ void AgentPage::Mouse(const char* type, gfx::PointF at, int slot, base::OnceClos
 }
 
 void AgentPage::Type(bool submit) {
+  if (content::RenderWidgetHostView* view = GetWebContents().GetRenderWidgetHostView()) {
+    view->GetRenderWidgetHost()->Focus();
+  }
   const int64_t element = job_->element;
   Send("DOM.describeNode", base::DictValue().Set("backendNodeId", NodeOfElement(element)),
        base::BindOnce(
