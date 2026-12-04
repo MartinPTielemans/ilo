@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "base/base64.h"
+#include "base/barrier_closure.h"
 #include "base/containers/adapters.h"
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
@@ -855,36 +856,59 @@ void AgentPage::Listen(base::OnceClosure then) {
   listening_ = true;
   for (size_t slot = 1; slot < targets_.size(); ++slot) {
     if (!targets_[slot].session.empty()) {
-      Log(static_cast<int>(slot));
       Send("Network.enable", Hearing(), base::DoNothing(), static_cast<int>(slot));
     }
   }
-  Log(0);
   Send("Network.enable", Hearing(),
        base::BindOnce(
            [](base::WeakPtr<AgentPage> page, base::OnceClosure then, const base::DictValue*) {
              if (!page) {
                return;
              }
-             page->keys_refused_ = false;
-             std::move(then).Run();
+             page->Logged(base::BindOnce(
+                 [](base::WeakPtr<AgentPage> page, base::OnceClosure then) {
+                   if (!page) {
+                     return;
+                   }
+                   page->keys_refused_ = false;
+                   std::move(then).Run();
+                 },
+                 page, std::move(then)));
            },
            weak_factory_.GetWeakPtr(), std::move(then)));
 }
 
-void AgentPage::Log(int slot) {
+void AgentPage::Log(int slot, base::OnceClosure then) {
   Send("Log.enable", base::DictValue(),
        base::BindOnce(
            [](base::WeakPtr<AgentPage> page, int slot, std::string session,
-              const base::DictValue* enabled) {
-             if (page && enabled && static_cast<size_t>(slot) < page->targets_.size() &&
+              base::OnceClosure then, const base::DictValue* enabled) {
+             if (!page) {
+               return;
+             }
+             if (enabled && static_cast<size_t>(slot) < page->targets_.size() &&
                  page->targets_[slot].session == session) {
                page->targets_[slot].logging = true;
              }
+             std::move(then).Run();
            },
            weak_factory_.GetWeakPtr(), slot,
-           static_cast<size_t>(slot) < targets_.size() ? targets_[slot].session : std::string()),
+           static_cast<size_t>(slot) < targets_.size() ? targets_[slot].session : std::string(),
+           std::move(then)),
        slot);
+}
+
+void AgentPage::Logged(base::OnceClosure then) {
+  std::vector<int> slots = {0};
+  for (size_t slot = 1; slot < targets_.size(); ++slot) {
+    if (!targets_[slot].session.empty()) {
+      slots.push_back(static_cast<int>(slot));
+    }
+  }
+  base::RepeatingClosure each = base::BarrierClosure(slots.size(), std::move(then));
+  for (int slot : slots) {
+    Log(slot, each);
+  }
 }
 
 void AgentPage::Unlisten() {
@@ -1718,9 +1742,11 @@ void AgentPage::SendKeys(std::vector<int64_t> holders,
                return;
              }
              std::vector<int64_t> checked = holders;
-             page->HasKeyboard(std::move(checked),
-                               base::BindOnce(&AgentPage::SendKeys, page, std::move(holders),
-                                              std::move(keys), next, std::move(then)));
+             page->Logged(base::BindOnce(
+                 &AgentPage::HasKeyboard, page, std::move(checked),
+                 base::BindOnce(&AgentPage::SendKeys, page, std::move(holders), std::move(keys),
+                                next, std::move(then)),
+                 size_t{0}));
            },
            weak_factory_.GetWeakPtr(), std::move(holders), std::move(keys), last + 1,
            std::move(then)));
@@ -1889,20 +1915,18 @@ void AgentPage::PressKey(const std::string& name, base::OnceClosure then) {
              if (!page) {
                return;
              }
-             page->Send("Log.enable", base::DictValue(),
-                        base::BindOnce(
-                            [](base::WeakPtr<AgentPage> page, base::OnceClosure then,
-                               const base::DictValue*) {
-                              if (!page) {
-                                return;
-                              }
-                              if (page->keys_refused_) {
-                                page->FailPassword();
-                                return;
-                              }
-                              std::move(then).Run();
-                            },
-                            page, std::move(then)));
+             page->Logged(base::BindOnce(
+                 [](base::WeakPtr<AgentPage> page, base::OnceClosure then) {
+                   if (!page) {
+                     return;
+                   }
+                   if (page->keys_refused_) {
+                     page->FailPassword();
+                     return;
+                   }
+                   std::move(then).Run();
+                 },
+                 page, std::move(then)));
            },
            weak_factory_.GetWeakPtr(), std::move(then)));
 }
@@ -3554,7 +3578,7 @@ void AgentPage::Attached(const std::string& session, const base::DictValue& even
                        }
                        page->AutoAttach(slot);
                        if (page->listening_) {
-                         page->Log(slot);
+                         page->Log(slot, base::DoNothing());
                          page->Send("Network.enable", Hearing(), base::DoNothing(), slot);
                        }
                      },

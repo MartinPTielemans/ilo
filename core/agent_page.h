@@ -140,7 +140,8 @@ class AgentPage : public content::WebContentsObserver,
   void Ready(bool enabled, Then then);
   void Look(bool enabled, std::optional<gfx::RectF> last, int still, Then then);
   void Listen(base::OnceClosure then);
-  void Log(int slot);
+  void Log(int slot, base::OnceClosure then);
+  void Logged(base::OnceClosure then);
   void Unlisten();
   void Heard(const std::string& session, const std::string& method, const base::DictValue& event);
   void Settle();
