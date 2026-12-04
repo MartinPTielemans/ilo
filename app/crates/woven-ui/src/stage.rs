@@ -636,9 +636,9 @@ impl StageView {
         let focus = self.stage.focus;
         let cells: Vec<Cell> = (active.iter().enumerate())
             .map(|(at, agent)| {
-                let (cue, color) = match agent.state {
-                    AgentState::NeedsYou => ("needs you", theme.signal),
-                    _ => ("working", theme.ink3),
+                let (cue, color) = match agent.state.needs_you() {
+                    true => ("needs you", theme.signal),
+                    false => ("working", theme.ink3),
                 };
                 let name = agent.name.clone();
                 let label = format!("{} · {}", agent.name, agent.tab.title);
@@ -874,7 +874,7 @@ mod tests {
             spaces(),
             vec![
                 agent("claude", AgentState::Working),
-                agent("codex", AgentState::NeedsYou),
+                agent("codex", AgentState::Handoff),
             ],
         );
         assert_eq!(stage.active_agents().len(), 2);
@@ -1042,7 +1042,7 @@ mod tests {
 
     #[gpui::test]
     fn the_agent_row_renders_while_active_and_opens_its_agent(cx: &mut TestAppContext) {
-        let (view, host, cx) = open(cx, vec![agent("claude", AgentState::NeedsYou)]);
+        let (view, host, cx) = open(cx, vec![agent("claude", AgentState::Handoff)]);
         cx.simulate_keystrokes("up enter");
         assert_eq!(
             *host.commands.borrow(),
