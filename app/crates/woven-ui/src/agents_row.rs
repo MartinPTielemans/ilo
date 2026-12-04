@@ -115,16 +115,18 @@ impl WovenShell {
     ) -> Option<gpui::Div> {
         let agents = &self.snapshot().agents;
         let row = row(agents)?;
-        let summary = needs_you(agents).map(|summary| {
-            div()
-                .px(px(space::CELL_PAD))
-                .text_size(px(text::CUE))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(rgba(theme.signal))
-                .child(summary)
-        });
-        let open = self.drawer().open().map(str::to_string);
         let handoff = self.handoff().cloned();
+        let summary = needs_you(agents)
+            .filter(|_| handoff.is_none())
+            .map(|summary| {
+                div()
+                    .px(px(space::CELL_PAD))
+                    .text_size(px(text::CUE))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgba(theme.signal))
+                    .child(summary)
+            });
+        let open = self.drawer().open().map(str::to_string);
         let entries = row.agents.into_iter().map(|agent| {
             let id = agent.id.clone();
             let opened = open.as_deref() == Some(agent.id.as_ref());

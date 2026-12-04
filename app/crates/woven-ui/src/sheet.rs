@@ -293,6 +293,7 @@ impl WovenShell {
     fn agents(&self, theme: &'static Theme, cx: &mut Context<Self>) -> Option<gpui::Div> {
         let (words, needs) = agents_label(self.snapshot())?;
         let rows = self.agents_foot(theme, cx)?;
+        let needs = needs.filter(|_| self.handoff().is_none());
         let label = Self::label(theme, words).when_some(needs, |label, needs| {
             noted(needs);
             label.child(
@@ -364,7 +365,7 @@ impl WovenShell {
         noted("New Tab");
         let new_tab = Cell::new("woven-new-tab", theme, LIST_WIDTH, Icon::Plus, "New Tab")
             .look(Look::Quiet)
-            .cue("⌘T", theme.ink4)
+            .cue("⌘T", theme.ink3)
             .on_click(cx.listener(|shell, _, _, cx| shell.act(SheetAction::NewTab, cx)));
         div()
             .id("woven-open-tabs")

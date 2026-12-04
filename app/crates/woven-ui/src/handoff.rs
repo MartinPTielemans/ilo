@@ -2,7 +2,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, BoxShadow, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
+    App, BoxShadow, Div, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
     Window, div, point, prelude::*, px, rgba,
 };
 
@@ -64,18 +64,44 @@ impl Handoff {
     }
 }
 
-pub fn hairline(theme: &Theme) -> [BoxShadow; 2] {
-    let ring = |color: u32, spread: f32| BoxShadow {
-        color: rgba(color).into(),
-        offset: point(px(0.), px(0.)),
-        blur_radius: px(0.),
-        spread_radius: px(spread),
-        inset: false,
-    };
-    [
-        ring(theme.signal, size::FRAME_LINE),
-        ring(theme.signal_glow, size::FRAME_GLOW),
-    ]
+pub const AMBER_LINE: u32 = 0x99;
+
+pub fn amber_line(theme: &Theme) -> u32 {
+    (theme.signal & !0xFF) | AMBER_LINE
+}
+
+pub fn framed(frame: Div, theme: &Theme, amber: bool) -> Div {
+    frame.border_1().border_color(rgba(match amber {
+        true => amber_line(theme),
+        false => theme.well_line,
+    }))
+}
+
+pub fn amber_card(card: Div, theme: &Theme) -> Div {
+    framed(card.bg(rgba(theme.glass_solid)), theme, true)
+}
+
+pub fn needs_badge(theme: &Theme, label: &'static str) -> Div {
+    div()
+        .flex_none()
+        .h(px(size::BADGE))
+        .px(px(space::PILL_PAD + 2.))
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .rounded(px(size::BADGE / 2.))
+        .bg(rgba(theme.signal_halo))
+        .text_size(px(text::CUE))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgba(theme.ink))
+        .child(
+            div()
+                .flex_none()
+                .size(px(size::STATUS_DOT))
+                .rounded(px(size::STATUS_DOT / 2.))
+                .bg(rgba(theme.signal)),
+        )
+        .child(label)
 }
 
 pub fn need_dot(theme: &Theme) -> impl IntoElement {
@@ -113,12 +139,12 @@ pub fn title(name: &str, phase: Phase) -> String {
 pub fn moves(phase: Phase) -> &'static [(Move, &'static str, Weight)] {
     match phase {
         Phase::Asked => &[
-            (Move::Stop, "Stop", Weight::Ghost),
+            (Move::Stop, "Stop", Weight::Plain),
             (Move::HandBack, "Hand Back", Weight::Quiet),
             (Move::StepIn, "Step In", Weight::Strong),
         ],
         Phase::Yours => &[
-            (Move::Stop, "Stop", Weight::Ghost),
+            (Move::Stop, "Stop", Weight::Plain),
             (Move::HandBack, "Hand Back", Weight::Strong),
         ],
     }
@@ -201,30 +227,32 @@ impl RenderOnce for HandoffBar {
                 .child(need_dot(theme))
                 .child(words)
                 .children(buttons),
-            Some(width) => div()
-                .w(px(width))
-                .p(px(space::CARD_PAD))
-                .flex()
-                .flex_col()
-                .gap(px(space::CELL_GAP))
-                .rounded(px(radius::CARD))
-                .bg(rgba(theme.well))
-                .shadow(hairline(theme).to_vec())
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::CELL_GAP))
-                        .child(need_dot(theme))
-                        .child(words),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .justify_end()
-                        .gap(px(space::LIST_GAP))
-                        .children(buttons),
-                ),
+            Some(width) => amber_card(
+                div()
+                    .w(px(width))
+                    .p(px(space::CARD_PAD))
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::CELL_GAP))
+                    .rounded(px(radius::CARD)),
+                theme,
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::CELL_GAP))
+                    .child(need_dot(theme))
+                    .child(words),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .justify_end()
+                    .gap(px(space::LIST_GAP))
+                    .children(buttons),
+            ),
         }
     }
 }
@@ -326,16 +354,10 @@ mod tests {
     }
 
     #[test]
-    fn the_hairline_is_drawn_in_the_amber_signal_alone() {
+    fn the_amber_frame_is_the_signal_over_a_solid_card() {
         for theme in [&LIGHT, &DARK] {
-            for shadow in hairline(theme) {
-                let warm: Vec<gpui::Hsla> = theme
-                    .warm_colors()
-                    .iter()
-                    .map(|&color| rgba(color).into())
-                    .collect();
-                assert!(warm.contains(&shadow.color));
-            }
+            assert_eq!(amber_line(theme) >> 8, theme.signal >> 8);
+            assert_eq!(amber_line(theme) & 0xFF, AMBER_LINE);
         }
     }
 }

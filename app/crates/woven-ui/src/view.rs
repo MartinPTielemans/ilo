@@ -725,12 +725,16 @@ mod tests {
             "Pin Sidebar",
             "New Tab",
             "AGENTS",
-            "Needs you",
+            "Step In",
             "Downloads",
             "History",
         ] {
             assert!(drawn(label, &shell, cx), "no {label}");
         }
+        assert!(
+            !drawn("Needs you", &shell, cx),
+            "the handoff card already says so"
+        );
         let sheet = sheet_of(&shell, cx).rect;
         let new_tab = point(
             px(sheet.x + sheet.width / 2.),

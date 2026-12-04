@@ -2,10 +2,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, PathBuilder, Render,
-    SharedString, Window, canvas, div, point, prelude::*, px, rgba,
+    App, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla, KeyDownEvent, PathBuilder,
+    Render, SharedString, Window, canvas, div, point, prelude::*, px, rgba,
 };
-use woven_text_input::TextInput;
+use woven_text_input::{Colors, TextInput};
 
 use crate::cell::{line, monogram};
 use crate::glass;
@@ -309,6 +309,19 @@ fn trefoil(color: u32) -> impl IntoElement {
     )
     .flex_none()
     .size(px(TREFOIL))
+}
+
+pub(crate) fn placeholder_ink(input: &Entity<TextInput>, theme: &Theme, cx: &mut App) {
+    let ink: Hsla = rgba(theme.ink3).into();
+    if input.read(cx).placeholder_hsla() != ink {
+        input.update(cx, |input, cx| {
+            input.wear(Colors {
+                placeholder: ink,
+                ..input.colors()
+            });
+            cx.notify();
+        });
+    }
 }
 
 impl OneField {
@@ -692,6 +705,7 @@ impl Focusable for OneField {
 impl Render for OneField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme_of(window);
+        placeholder_ink(&self.input, theme, cx);
         let bar = glass::pane(theme, self.surface, radius::FIELD)
             .h(px(size::FIELD))
             .w_full()

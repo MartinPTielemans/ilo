@@ -11,9 +11,11 @@ use woven_text_input::TextInput;
 use crate::agents_row::{attention, cue};
 use crate::button::{Weight, button, icon_button};
 use crate::cell::{line, monogram};
-use crate::field::{ComposerState, Effort, ModelChoice, Pill};
+use crate::field::{ComposerState, Effort, ModelChoice, Pill, placeholder_ink};
 use crate::glass;
-use crate::handoff::{Handoff, HandoffBar, Move, NEEDS_YOU, Phase, hairline, need_dot, title};
+use crate::handoff::{
+    Handoff, HandoffBar, Move, NEEDS_YOU, Phase, amber_card, framed, need_dot, needs_badge, title,
+};
 use crate::icon::{Icon, icon};
 use crate::layout::Rect;
 use crate::model::{self, AgentSummary, Ask, SurfaceStyle, Tier};
@@ -26,12 +28,13 @@ pub const MIN_TRAY: f32 = 220.;
 pub const MAX_TRAY: f32 = 540.;
 pub const FOCUS_CHAT: f32 = 0.25;
 pub const MIN_FOCUS_CHAT: f32 = 280.;
-pub const COMPACT_BELOW: f32 = 380.;
 pub const TILE_ASPECT: f32 = 0.625;
 pub const SPLITTER: f32 = 8.;
 pub const TILE_GAP: f32 = 12.;
 pub const PAD: f32 = 16.;
 pub const BUBBLE: f32 = MIN_CONVERSATION - 2. * PAD;
+pub const LIGHTS: f32 = 72.;
+pub const GRIP: f32 = 28.;
 
 pub const HAND_BACK: &str = "Hand back ↩";
 pub const ESC_TO_RETURN: &str = "Esc to return";
@@ -139,17 +142,6 @@ pub fn focus(width: f32, height: f32) -> (Rect, Rect) {
         height,
     };
     (chat, site)
-}
-
-pub fn compact(chat_width: f32) -> bool {
-    chat_width < COMPACT_BELOW
-}
-
-pub fn pill_rows(compact: bool) -> &'static [&'static [Pill]] {
-    match compact {
-        true => &[&[Pill::Model], &[Pill::Effort, Pill::Tier]],
-        false => &[&[Pill::Model, Pill::Effort, Pill::Tier]],
-    }
 }
 
 pub fn live_tiles(count: usize) -> String {
@@ -391,6 +383,7 @@ impl ThreadWorkspace {
         div()
             .flex_none()
             .h(px(size::SPACE_HEADER))
+            .pl(px(LIGHTS))
             .flex()
             .items_center()
             .gap(px(space::CELL_GAP))
@@ -486,60 +479,56 @@ impl ThreadWorkspace {
             .on_click(cx.listener(move |view, _, _, cx| view.verdict(verdict, cx)))
         });
         Some(
-            div()
-                .flex_none()
-                .w(px(width))
-                .p(px(space::CARD_PAD))
-                .flex()
-                .flex_col()
-                .gap(px(space::CELL_GAP))
-                .rounded(px(radius::CARD))
-                .bg(rgba(theme.well))
-                .shadow(hairline(theme).to_vec())
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::CELL_GAP))
-                        .child(need_dot(theme))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px(text::NEED_TITLE))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgba(theme.ink))
-                                .child(title(&self.thread.agent.name, Phase::Asked)),
-                        ),
-                )
-                .child(
-                    div()
-                        .px(px(space::CARD_PAD))
-                        .py(px(space::CELL_PAD))
-                        .rounded(px(radius::CELL))
-                        .bg(rgba(theme.fill))
-                        .text_size(px(text::LABEL))
-                        .text_color(rgba(theme.ink))
-                        .child(SharedString::from(ask.line.to_string())),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .justify_end()
-                        .gap(px(space::LIST_GAP))
-                        .children(buttons),
-                ),
+            amber_card(
+                div()
+                    .flex_none()
+                    .w(px(width))
+                    .p(px(space::CARD_PAD))
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::CELL_GAP))
+                    .rounded(px(radius::CARD)),
+                theme,
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::CELL_GAP))
+                    .child(need_dot(theme))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(text::NEED_TITLE))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba(theme.ink))
+                            .child(title(&self.thread.agent.name, Phase::Asked)),
+                    ),
+            )
+            .child(
+                div()
+                    .px(px(space::CARD_PAD))
+                    .py(px(space::CELL_PAD))
+                    .rounded(px(radius::CELL))
+                    .bg(rgba(theme.fill))
+                    .text_size(px(text::LABEL))
+                    .text_color(rgba(theme.ink))
+                    .child(SharedString::from(ask.line.to_string())),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .justify_end()
+                    .gap(px(space::LIST_GAP))
+                    .children(buttons),
+            ),
         )
     }
 
-    fn composer(
-        &self,
-        theme: &'static Theme,
-        compact: bool,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    fn composer(&self, theme: &'static Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let menu = self.composer.menu.map(|pill| {
             let chosen = self.composer.chosen(pill);
             div()
@@ -574,37 +563,35 @@ impl ThreadWorkspace {
                     },
                 ))
         });
-        let rows = pill_rows(compact).iter().map(|row| {
-            div()
-                .flex()
-                .min_w_0()
-                .gap(px(space::DETACHED))
-                .children(row.iter().map(|&pill| {
-                    let label = self.composer.label(pill);
-                    #[cfg(test)]
-                    crate::button::BUILT.with_borrow_mut(|built| built.push(label.clone()));
-                    div()
-                        .id(("woven-thread-pill", pill as usize))
-                        .h(px(size::COMPOSER))
-                        .min_w_0()
-                        .when(compact && pill == Pill::Model, |pill| pill.flex_1())
-                        .px(px(space::CELL_PAD + 3.))
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .rounded(px(radius::PILL))
-                        .bg(rgba(theme.fill))
-                        .hover(|pill| pill.bg(rgba(theme.fill2)))
-                        .text_size(px(text::CUE))
-                        .text_color(rgba(theme.ink2))
-                        .child(div().min_w_0().truncate().child(label))
-                        .child(icon(Icon::ChevronDown, 11., theme.ink3))
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            view.composer.toggle(pill);
-                            cx.notify();
-                        }))
-                }))
-        });
+        let pills = div()
+            .flex()
+            .flex_wrap()
+            .min_w_0()
+            .gap(px(space::DETACHED))
+            .children(crate::field::PILLS.iter().map(|&pill| {
+                let label = self.composer.label(pill);
+                #[cfg(test)]
+                crate::button::BUILT.with_borrow_mut(|built| built.push(label.clone()));
+                div()
+                    .id(("woven-thread-pill", pill as usize))
+                    .h(px(size::COMPOSER))
+                    .min_w_0()
+                    .px(px(space::CELL_PAD + 3.))
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .rounded(px(radius::PILL))
+                    .bg(rgba(theme.fill))
+                    .hover(|pill| pill.bg(rgba(theme.fill2)))
+                    .text_size(px(text::CUE))
+                    .text_color(rgba(theme.ink2))
+                    .child(div().min_w_0().truncate().child(label))
+                    .child(icon(Icon::ChevronDown, 11., theme.ink3))
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.composer.toggle(pill);
+                        cx.notify();
+                    }))
+            }));
         div()
             .flex_none()
             .flex()
@@ -623,7 +610,7 @@ impl ThreadWorkspace {
                     .text_color(rgba(theme.ink))
                     .child(self.input.clone()),
             )
-            .children(rows)
+            .child(pills)
     }
 
     fn chat(
@@ -664,7 +651,7 @@ impl ThreadWorkspace {
             .child(self.messages(theme, area.width))
             .children(self.guard_card(theme, inner, cx))
             .children(bar)
-            .child(self.composer(theme, compact(area.width), cx))
+            .child(self.composer(theme, cx))
     }
 
     fn ribbon(&self, theme: &'static Theme, tile: &Tile) -> gpui::Div {
@@ -712,32 +699,30 @@ impl ThreadWorkspace {
         crate::button::BUILT.with_borrow_mut(|built| built.push(header.clone()));
         let tiles = self.thread.tiles.iter().map(|tile| {
             let tab = tile.tab;
-            let cue = tile_cue(tab, handing, &self.yours).map(|(label, amber)| {
-                div()
+            let cue = tile_cue(tab, handing, &self.yours).map(|(label, amber)| match amber {
+                true => needs_badge(theme, label),
+                false => div()
                     .flex_none()
                     .text_size(px(text::CUE))
-                    .text_color(rgba(match amber {
-                        true => theme.signal,
-                        false => theme.ink3,
-                    }))
-                    .child(label)
+                    .text_color(rgba(theme.ink2))
+                    .child(label),
             });
-            div()
-                .id(("woven-tile", tab))
-                .flex_none()
-                .h(px(height))
-                .flex()
-                .flex_col()
-                .rounded(px(radius::CARD))
-                .bg(rgba(theme.well))
-                .shadow(match handing == Some(tab) {
-                    true => hairline(theme).to_vec(),
-                    false => vec![line(theme.well_line)],
-                })
-                .cursor_pointer()
-                .child(self.ribbon(theme, tile).children(cue))
-                .child(div().flex_1())
-                .on_click(cx.listener(move |view, _, _, cx| view.focus_tile(tab, cx)))
+            framed(
+                div()
+                    .flex_none()
+                    .h(px(height))
+                    .flex()
+                    .flex_col()
+                    .rounded(px(radius::CARD))
+                    .bg(rgba(theme.well)),
+                theme,
+                handing == Some(tab),
+            )
+            .id(("woven-tile", tab))
+            .cursor_pointer()
+            .child(self.ribbon(theme, tile).children(cue))
+            .child(div().flex_1())
+            .on_click(cx.listener(move |view, _, _, cx| view.focus_tile(tab, cx)))
         });
         div()
             .absolute()
@@ -781,14 +766,33 @@ impl ThreadWorkspace {
             .top_0()
             .w(px(SPLITTER))
             .h_full()
+            .group("woven-thread-splitter")
             .cursor_col_resize()
             .flex()
             .justify_center()
+            .items_center()
             .child(
                 div()
+                    .absolute()
+                    .top_0()
+                    .left(px((SPLITTER - size::SEAM) / 2.))
                     .w(px(size::SEAM))
                     .h_full()
-                    .when(self.resizing, |seam| seam.bg(rgba(theme.fill2))),
+                    .bg(rgba(match self.resizing {
+                        true => theme.fill2,
+                        false => theme.hair,
+                    })),
+            )
+            .child(
+                div()
+                    .w(px(3.))
+                    .h(px(GRIP))
+                    .rounded(px(1.5))
+                    .bg(rgba(match self.resizing {
+                        true => theme.ink2,
+                        false => theme.ink4,
+                    }))
+                    .group_hover("woven-thread-splitter", |grip| grip.bg(rgba(theme.ink3))),
             )
             .on_mouse_down(
                 MouseButton::Left,
@@ -813,18 +817,17 @@ impl ThreadWorkspace {
             .as_ref()
             .is_some_and(|handoff| handoff.tab == tab);
         let tile = self.thread.tiles.iter().find(|tile| tile.tab == tab);
-        let state = div()
-            .flex_none()
-            .text_size(px(text::CUE))
-            .text_color(rgba(match amber {
-                true => theme.signal,
-                false => theme.ink3,
-            }))
-            .child(match (amber, paused) {
-                (true, _) => NEEDS_YOU,
-                (false, true) => "Agent paused",
-                (false, false) => "Agent working",
-            });
+        let state = match (amber, paused) {
+            (true, _) => needs_badge(theme, NEEDS_YOU),
+            (false, paused) => div()
+                .flex_none()
+                .text_size(px(text::CUE))
+                .text_color(rgba(theme.ink2))
+                .child(match paused {
+                    true => "Agent paused",
+                    false => "Agent working",
+                }),
+        };
         let ribbon = tile
             .map(|tile| self.ribbon(theme, tile))
             .unwrap_or_else(|| div().h(px(size::RIBBON)))
@@ -848,29 +851,27 @@ impl ThreadWorkspace {
             .py(px(PAD))
             .pr(px(PAD))
             .child(
-                div()
-                    .size_full()
-                    .flex()
-                    .flex_col()
-                    .rounded(px(radius::CARD))
-                    .bg(rgba(theme.well))
-                    .shadow(match amber {
-                        true => hairline(theme).to_vec(),
-                        false => vec![line(theme.well_line)],
-                    })
-                    .child(ribbon)
-                    .child(
-                        div()
-                            .id("woven-thread-site")
-                            .flex_1()
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|view, _: &MouseDownEvent, _, cx| view.page_input(cx)),
-                            )
-                            .on_scroll(
-                                cx.listener(|view, _: &ScrollEvent, _, cx| view.page_input(cx)),
-                            ),
-                    ),
+                framed(
+                    div()
+                        .size_full()
+                        .flex()
+                        .flex_col()
+                        .rounded(px(radius::CARD))
+                        .bg(rgba(theme.well)),
+                    theme,
+                    amber,
+                )
+                .child(ribbon)
+                .child(
+                    div()
+                        .id("woven-thread-site")
+                        .flex_1()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|view, _: &MouseDownEvent, _, cx| view.page_input(cx)),
+                        )
+                        .on_scroll(cx.listener(|view, _: &ScrollEvent, _, cx| view.page_input(cx))),
+                ),
             )
     }
 }
@@ -884,6 +885,7 @@ impl Focusable for ThreadWorkspace {
 impl Render for ThreadWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme_of(window);
+        placeholder_ink(&self.input, theme, cx);
         let viewport = window.viewport_size();
         let (width, height): (f32, f32) = (viewport.width.into(), viewport.height.into());
         let root = div()
@@ -1026,23 +1028,6 @@ mod tests {
         assert_eq!(site.width / 1424., 0.75);
         assert_eq!(chat.right(), site.x);
         assert_eq!(focus(900., 900.).0.width, MIN_FOCUS_CHAT);
-        assert!(compact(chat.width), "a 356 px chat keeps the model in view");
-        assert!(compact(379.5));
-        assert!(!compact(COMPACT_BELOW));
-        assert!(!compact(focus(1600., 900.).0.width));
-    }
-
-    #[test]
-    fn the_compact_composer_gives_the_model_its_own_row() {
-        assert_eq!(pill_rows(true)[0], [Pill::Model]);
-        assert_eq!(pill_rows(false), [[Pill::Model, Pill::Effort, Pill::Tier]]);
-        for compact in [true, false] {
-            let pills: Vec<Pill> = pill_rows(compact)
-                .iter()
-                .flat_map(|row| row.to_vec())
-                .collect();
-            assert_eq!(pills, crate::field::PILLS);
-        }
     }
 
     #[test]

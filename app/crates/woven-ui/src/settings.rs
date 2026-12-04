@@ -293,7 +293,7 @@ macro_rules! prefs {
 prefs! {
     DefaultBrowser => (General, "Browsing", "Default browser", "make default"),
     SearchEngine => (General, "Browsing", "Search engine", "search with"),
-    Startup => (General, "Browsing", "When Woven opens", "startup restore windows launch"),
+    Startup => (General, "Browsing", "When woven opens", "startup restore windows launch"),
     AskBeforeQuitting => (General, "Browsing", "Ask before quitting", "quit"),
     Downloads => (General, "Downloads", "Save downloads to", "folder"),
     AskWhereToSave => (General, "Downloads", "Ask where to save each file", "download"),

@@ -617,7 +617,7 @@ impl StageView {
             .map(|(at, agent)| {
                 let (cue, color) = match agent.state {
                     AgentState::Handoff => ("your step", theme.signal),
-                    AgentState::Waiting => ("needs you", theme.ink2),
+                    AgentState::Waiting => ("needs you", theme.signal),
                     _ => ("working", theme.ink3),
                 };
                 let name = agent.name.clone();
