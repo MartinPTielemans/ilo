@@ -59,5 +59,10 @@ opt-level = 0
 codegen-units = 256
 incremental = true
 
+[profile.ci.package.woven-text-input]
+opt-level = 0
+codegen-units = 256
+incremental = true
+
 [patch.crates-io]
 accesskit_atspi_common = { path = "../.deps/accesskit_atspi_common" }

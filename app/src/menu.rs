@@ -258,12 +258,7 @@ fn take_reorder(cx: &mut App) -> Option<Reorder> {
 
 pub type Chosen = Box<dyn FnOnce(Closed, &mut App)>;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Closed {
-    Chose(usize),
-    Left,
-    Otherwise,
-}
+pub use woven_text_input::menu::Closed;
 
 pub type Stays = Rc<dyn Fn(&mut App) -> bool>;
 
@@ -304,15 +299,6 @@ impl Closing {
             f32::from(at.x),
             f32::from(at.y)
         )
-    }
-}
-
-impl Closed {
-    pub fn chosen(self) -> Option<usize> {
-        match self {
-            Closed::Chose(item) => Some(item),
-            _ => None,
-        }
     }
 }
 

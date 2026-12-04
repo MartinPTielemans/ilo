@@ -760,6 +760,7 @@ dependencies = [
  "woven-agents",
  "woven-core-ffi",
  "woven-state",
+ "woven-text-input",
  "woven-ui",
  "x11rb",
  "xkbcommon",
@@ -7144,6 +7145,18 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "proptest",
+]
+
+[[package]]
+name = "woven-text-input"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "proptest",
+ "unicode-properties",
+ "unicode-segmentation",
+ "woven-agents",
+ "woven-core-ffi",
 ]
 
 [[package]]

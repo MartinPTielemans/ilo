@@ -1,0 +1,21 @@
+[package]
+name = "woven-text-input"
+version.workspace = true
+edition.workspace = true
+publish = false
+license.workspace = true
+
+[features]
+test-support = ["woven-core-ffi/test-support"]
+
+[dependencies]
+woven-core-ffi = { path = "../woven-core-ffi" }
+woven-agents = { path = "../woven-agents" }
+gpui = { path = "../../.deps/zed/crates/gpui" }
+unicode-segmentation = "1.10"
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
+
+[dev-dependencies]
+gpui = { path = "../../.deps/zed/crates/gpui", features = ["test-support"] }
+woven-core-ffi = { path = "../woven-core-ffi", features = ["test-support"] }
+proptest = "1"

@@ -18,26 +18,8 @@ use crate::{
     space_icon::{SpaceIcon, has_glyph, has_icon},
     theme::Theme,
 };
-
-const PROPER_NOUNS: [&str; 4] = ["Space", "Spaces", "Library", "Markdown"];
-
-fn sentence_case(title: &str) -> String {
-    let word = |(i, word): (usize, &str)| {
-        let noun = word.trim_end_matches('…');
-        let stem = noun.strip_suffix('s').unwrap_or(noun);
-        let acronym = stem.len() > 1 && stem.chars().all(|c| c.is_ascii_uppercase());
-        match i == 0 || acronym || PROPER_NOUNS.contains(&noun) {
-            true => word.to_string(),
-            false => word.to_lowercase(),
-        }
-    };
-    title
-        .split(' ')
-        .enumerate()
-        .map(word)
-        .collect::<Vec<_>>()
-        .join(" ")
-}
+#[cfg(test)]
+use woven_text_input::menu::sentence_case;
 
 pub(super) type MenuAction = Box<dyn FnOnce(&mut Shell, &mut Context<Shell>)>;
 
@@ -100,10 +82,7 @@ impl MenuEntry {
     }
 
     pub fn label(title: &'static str) -> SharedString {
-        match super::OFF_THE_MAC {
-            true => sentence_case(title).into(),
-            false => title.into(),
-        }
+        woven_text_input::menu::label_on(title, super::OFF_THE_MAC)
     }
 
     pub fn named(title: impl Into<SharedString>, enabled: bool) -> Self {

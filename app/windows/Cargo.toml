@@ -47,3 +47,8 @@ incremental = true
 opt-level = 0
 codegen-units = 256
 incremental = true
+
+[profile.ci.package.woven-text-input]
+opt-level = 0
+codegen-units = 256
+incremental = true

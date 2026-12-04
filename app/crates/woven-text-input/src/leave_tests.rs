@@ -6,7 +6,8 @@ use gpui::{
 };
 
 use super::*;
-use crate::shell::{CancelName, KeepName};
+
+actions!(space_name, [KeepName, CancelName]);
 
 const TOOLBAR_TAB: Point<Pixels> = point(px(100.), px(20.));
 const FIELD: Point<Pixels> = point(px(100.), px(55.));

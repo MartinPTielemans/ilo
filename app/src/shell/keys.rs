@@ -6,6 +6,8 @@ use gpui::{
     OperatingSystem,
 };
 
+use woven_text_input::keys::{held, written};
+
 use super::Command;
 use super::commands::{
     BAR_COMMANDS, KEY_CONTEXT, Run, SHORTCUTS, keystroke_keys, keystroke_label_on,
@@ -260,15 +262,7 @@ pub(super) fn pressed_off_the_mac(key: &str) -> Vec<String> {
 }
 
 pub fn view_binding(key: &str, action: Box<dyn Action>, context: &str, cx: &App) -> KeyBinding {
-    let ([ctrl, alt, shift, cmd], rest) = held(key);
-    let pressed = match OFF_THE_MAC {
-        true => written([cmd, ctrl || alt, shift, false], rest),
-        false => key.to_string(),
-    };
-    let context = KeyBindingContextPredicate::parse(context)
-        .ok()
-        .map(std::rc::Rc::new);
-    KeyBinding::load(&pressed, action, context, false, None, cx).expect("a valid key")
+    woven_text_input::keys::view_binding_on(key, action, context, OFF_THE_MAC, cx)
 }
 
 pub fn page_key_answer(cx: Option<&gpui::AsyncApp>, ask: impl FnOnce() -> bool) -> bool {
@@ -354,25 +348,6 @@ fn written_off_the_mac(keystroke: &str) -> String {
         false => written([false, alt, shift, ctrl], rest),
     }
 }
-
-fn held(key: &str) -> ([bool; 4], &str) {
-    let mut rest = key;
-    let held = MODIFIERS.map(|modifier| match rest.strip_prefix(modifier) {
-        Some(after) => {
-            rest = after;
-            true
-        }
-        None => false,
-    });
-    (held, rest)
-}
-
-fn written(held: [bool; 4], key: &str) -> String {
-    let modifiers = MODIFIERS.iter().zip(held).filter(|&(_, held)| held);
-    modifiers.map(|(modifier, _)| *modifier).collect::<String>() + key
-}
-
-const MODIFIERS: [&str; 4] = ["ctrl-", "alt-", "shift-", "cmd-"];
 
 pub fn recorded(keystroke: &Keystroke) -> Result<Vec<String>, Refused> {
     let modifiers = &keystroke.modifiers;

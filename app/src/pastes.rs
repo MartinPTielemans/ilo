@@ -1,23 +1,17 @@
 use std::io::Cursor;
-use std::path::Path;
 use std::sync::Arc;
 
-use gpui::{ClipboardEntry, ClipboardItem, ImageFormat, SharedString};
+use gpui::SharedString;
 
-use crate::agents::picture::{Kind, Picture};
+use crate::agents::picture::Picture;
 use crate::agents::task::PickedPage;
 
-pub const LONG_LINES: usize = 10;
-pub const LONG_CHARS: usize = 800;
+pub use woven_text_input::pastes::{LONG_CHARS, LONG_LINES, MOST_BYTES, Offered, is_long, offered};
+
 pub const MOST_IMAGES: usize = 20;
-pub const MOST_BYTES: usize = 5 * 1024 * 1024;
 const MOST_BYTES_SAID: &str = "5 MB";
 
 pub const EXPAND_HELP: &str = "Press Return to expand";
-
-pub fn is_long(text: &str) -> bool {
-    text.lines().count() >= LONG_LINES || text.chars().count() >= LONG_CHARS
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Paste {
@@ -28,72 +22,6 @@ pub enum Paste {
         site: SharedString,
         url: String,
     },
-}
-
-#[derive(Clone, Debug)]
-pub struct Offered {
-    pub bytes: Vec<u8>,
-    pub size: usize,
-    pub kind: Result<Kind, String>,
-    pub name: Option<String>,
-}
-
-pub fn offered(item: &ClipboardItem) -> Vec<Offered> {
-    let mut offered = Vec::new();
-    for entry in item.entries() {
-        match entry {
-            ClipboardEntry::Image(image) => offered.push(Offered {
-                bytes: image.bytes.clone(),
-                size: image.bytes.len(),
-                kind: kind_of_format(image.format),
-                name: None,
-            }),
-            ClipboardEntry::ExternalPaths(paths) => {
-                for path in paths.paths() {
-                    let Some(kind) = kind_of_path(path) else {
-                        continue;
-                    };
-                    let size = std::fs::metadata(path).map_or(0, |file| file.len() as usize);
-                    let bytes = match size <= MOST_BYTES {
-                        true => std::fs::read(path).unwrap_or_default(),
-                        false => Vec::new(),
-                    };
-                    offered.push(Offered {
-                        bytes,
-                        size,
-                        kind,
-                        name: path.file_name().map(|name| name.to_string_lossy().into()),
-                    });
-                }
-            }
-            ClipboardEntry::String(_) => {}
-        }
-    }
-    offered
-}
-
-fn kind_of_format(format: ImageFormat) -> Result<Kind, String> {
-    match format {
-        ImageFormat::Png => Ok(Kind::Png),
-        ImageFormat::Jpeg => Ok(Kind::Jpeg),
-        ImageFormat::Gif => Ok(Kind::Gif),
-        ImageFormat::Webp => Ok(Kind::Webp),
-        other => Err(format!("{other:?}").to_uppercase()),
-    }
-}
-
-fn kind_of_path(path: &Path) -> Option<Result<Kind, String>> {
-    let extension = path.extension()?.to_string_lossy().to_lowercase();
-    Some(match extension.as_str() {
-        "png" => Ok(Kind::Png),
-        "jpg" | "jpeg" => Ok(Kind::Jpeg),
-        "gif" => Ok(Kind::Gif),
-        "webp" => Ok(Kind::Webp),
-        "heic" | "heif" | "tif" | "tiff" | "bmp" | "svg" | "ico" | "avif" => {
-            Err(extension.to_uppercase())
-        }
-        _ => return None,
-    })
 }
 
 fn refused(offered: &Offered, takes: bool) -> Option<String> {
@@ -387,7 +315,10 @@ fn measure(text: &str) -> String {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use gpui::{ClipboardEntry, ClipboardItem};
+
     use super::*;
+    use crate::agents::picture::Kind;
 
     pub(crate) fn png() -> Vec<u8> {
         let mut bytes = Cursor::new(Vec::new());

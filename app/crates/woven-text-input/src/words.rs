@@ -46,7 +46,7 @@ pub(super) fn next_start(text: &str, offset: usize) -> usize {
         .unwrap_or(text.len())
 }
 
-pub(crate) fn at(text: &str, offset: usize, trailing_spaces: bool) -> Range<usize> {
+pub fn at(text: &str, offset: usize, trailing_spaces: bool) -> Range<usize> {
     let mut segments = segments(text).peekable();
     while let Some((range, word)) = segments.next() {
         if range.end <= offset && range.end < text.len() {

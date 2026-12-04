@@ -15,7 +15,6 @@ use std::{
 };
 
 use crate::menu::Closed;
-use crate::shell::MenuEntry;
 use crate::tokens::palette::NO_THEME_SELECTION;
 use crate::tokens::text_input::PLACEHOLDER;
 use gpui::{
@@ -29,8 +28,17 @@ use gpui::{
 };
 use unicode_segmentation::*;
 
+pub mod clipboard;
+pub mod keys;
 mod lines;
-pub(crate) mod words;
+pub mod menu;
+pub mod pastes;
+pub mod words;
+
+#[allow(dead_code)]
+mod tokens {
+    include!(concat!(env!("OUT_DIR"), "/tokens.rs"));
+}
 
 use lines::Lines;
 
@@ -121,11 +129,11 @@ pub fn on_lose_keyboard<T: 'static>(
     let focus = field.focus_handle(cx);
     vec![
         on_leave(&focus, window, cx, move |view, window, cx| {
-            crate::log!("browser: field lost the keyboard to another element");
+            woven_core_ffi::log!("browser: field lost the keyboard to another element");
             left(view, window, cx)
         }),
         cx.subscribe_in(field, window, move |view, _, _: &Away, window, cx| {
-            crate::log!("browser: field lost the keyboard to a press away");
+            woven_core_ffi::log!("browser: field lost the keyboard to a press away");
             away(view, window, cx)
         }),
         cx.observe_window_activation(window, move |_, window, cx| {
@@ -136,7 +144,7 @@ pub fn on_lose_keyboard<T: 'static>(
             cx.spawn_in(window, async move |view, cx| {
                 view.update_in(cx, |view, window, cx| {
                     if left_window(&input, window, cx) {
-                        crate::log!("browser: field lost the keyboard with its window");
+                        woven_core_ffi::log!("browser: field lost the keyboard with its window");
                         deactivated(view, window, cx)
                     }
                 })
@@ -175,8 +183,8 @@ pub fn set_window_has_keyboard(has_keyboard: fn(&Window) -> bool) {
 }
 
 impl TextInput {
-    #[cfg(test)]
-    pub(crate) fn drawn_bounds(&self) -> Option<Bounds<Pixels>> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn drawn_bounds(&self) -> Option<Bounds<Pixels>> {
         self.last_bounds
     }
 }
@@ -238,7 +246,7 @@ pub enum Keys {
 }
 
 impl Keys {
-    pub const HERE: Keys = match (crate::shell::OFF_THE_MAC, cfg!(target_os = "windows")) {
+    pub const HERE: Keys = match (keys::OFF_THE_MAC, cfg!(target_os = "windows")) {
         (false, _) => Keys::Mac,
         (true, false) => Keys::Linux,
         (true, true) => Keys::Windows,
@@ -251,7 +259,7 @@ pub fn bind_keys(cx: &mut App) {
 
 pub fn bind_keys_for(keys: Keys, cx: &mut App) {
     let context = Some("TextInput");
-    let key = |key, action| crate::shell::view_binding(key, action, "TextInput", cx);
+    let key = |key, action| keys::view_binding_on(key, action, "TextInput", keys::OFF_THE_MAC, cx);
     let mac_keys = [
         key("cmd-a", Box::new(SelectAll)),
         key("cmd-v", Box::new(Paste)),
@@ -644,7 +652,7 @@ impl TextInput {
         let blinks = self.blink.drawn
             && self.focus_handle.is_focused(window)
             && window_has_keyboard(window)
-            && !crate::motion::still(cx);
+            && !cx.reduce_motion();
         match blinks {
             true => {
                 self.blink.hidden = !self.blink.hidden;
@@ -1028,7 +1036,7 @@ impl TextInput {
             Some(Box::new(SelectAll)),
         ));
         let titles = (items.iter())
-            .map(|&(title, enabled, _)| (MenuEntry::label(title), enabled))
+            .map(|&(title, enabled, _)| (menu::label_on(title, keys::OFF_THE_MAC), enabled))
             .collect();
         let mut actions: Vec<Option<Box<dyn Action>>> =
             items.into_iter().map(|(_, _, action)| action).collect();
@@ -1392,7 +1400,7 @@ impl TextInput {
         cx.notify();
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn placeholder(&self) -> &SharedString {
         &self.placeholder
     }
@@ -1643,7 +1651,7 @@ struct PrepaintState {
     fades: Vec<PaintQuad>,
 }
 
-pub(crate) const CARET: Pixels = px(2.);
+pub const CARET: Pixels = px(2.);
 const CARET_GAP: Pixels = px(2.);
 
 const SOLID: f32 = 2. / 3.;
@@ -2055,7 +2063,7 @@ impl TextElement {
 
     fn caret_shown(&self, caret: bool, window: &mut Window, cx: &mut App) -> bool {
         let focused = self.input.read(cx).focus_handle.is_focused(window);
-        let blinks = caret && focused && window_has_keyboard(window) && !crate::motion::still(cx);
+        let blinks = caret && focused && window_has_keyboard(window) && !cx.reduce_motion();
         let shown = self
             .input
             .update(cx, |input, cx| input.blink_drawn(blinks, window, cx));
@@ -2068,7 +2076,7 @@ impl TextElement {
         self.input.update(cx, |input, _cx| {
             input.last_bounds = Some(bounds);
             if focused && !input.keyboard_drawn {
-                crate::log!("browser: field {} has the keyboard", input.name());
+                woven_core_ffi::log!("browser: field {} has the keyboard", input.name());
             }
             input.keyboard_drawn = focused;
         });
@@ -2198,8 +2206,8 @@ impl Focusable for TextInput {
 
 #[cfg(test)]
 mod blink_tests;
-#[cfg(test)]
-pub(crate) mod korean;
+#[cfg(any(test, feature = "test-support"))]
+pub mod korean;
 #[cfg(test)]
 mod leave_tests;
 #[cfg(test)]
