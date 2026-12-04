@@ -104,6 +104,7 @@ class AgentPage : public content::WebContentsObserver,
   struct Target {
     std::string frame;
     std::string session;
+    bool logging = false;
   };
   enum class Choosing { kNo, kOptions, kOpened, kChosen };
   class WheelWatch;
@@ -139,6 +140,7 @@ class AgentPage : public content::WebContentsObserver,
   void Ready(bool enabled, Then then);
   void Look(bool enabled, std::optional<gfx::RectF> last, int still, Then then);
   void Listen(base::OnceClosure then);
+  void Log(int slot);
   void Unlisten();
   void Heard(const std::string& session, const std::string& method, const base::DictValue& event);
   void Settle();

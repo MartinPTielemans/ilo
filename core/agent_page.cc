@@ -855,11 +855,11 @@ void AgentPage::Listen(base::OnceClosure then) {
   listening_ = true;
   for (size_t slot = 1; slot < targets_.size(); ++slot) {
     if (!targets_[slot].session.empty()) {
-      Send("Log.enable", base::DictValue(), base::DoNothing(), static_cast<int>(slot));
+      Log(static_cast<int>(slot));
       Send("Network.enable", Hearing(), base::DoNothing(), static_cast<int>(slot));
     }
   }
-  Send("Log.enable", base::DictValue(), base::DoNothing());
+  Log(0);
   Send("Network.enable", Hearing(),
        base::BindOnce(
            [](base::WeakPtr<AgentPage> page, base::OnceClosure then, const base::DictValue*) {
@@ -870,6 +870,21 @@ void AgentPage::Listen(base::OnceClosure then) {
              std::move(then).Run();
            },
            weak_factory_.GetWeakPtr(), std::move(then)));
+}
+
+void AgentPage::Log(int slot) {
+  Send("Log.enable", base::DictValue(),
+       base::BindOnce(
+           [](base::WeakPtr<AgentPage> page, int slot, std::string session,
+              const base::DictValue* enabled) {
+             if (page && enabled && static_cast<size_t>(slot) < page->targets_.size() &&
+                 page->targets_[slot].session == session) {
+               page->targets_[slot].logging = true;
+             }
+           },
+           weak_factory_.GetWeakPtr(), slot,
+           static_cast<size_t>(slot) < targets_.size() ? targets_[slot].session : std::string()),
+       slot);
 }
 
 void AgentPage::Unlisten() {
@@ -3501,6 +3516,10 @@ void AgentPage::Dispatched(const std::string& method,
   } else if (listening_ && method.starts_with("Network.")) {
     Heard(from, method, params);
   } else if (method == "Log.entryAdded") {
+    const auto target = std::ranges::find(targets_, from, &Target::session);
+    if (target == targets_.end() || !target->logging) {
+      return;
+    }
     const std::string* source = params.FindStringByDottedPath("entry.source");
     const std::string* text = params.FindStringByDottedPath("entry.text");
     if (source && *source == "other" && text && *text == kKeyRefused) {
@@ -3526,6 +3545,7 @@ void AgentPage::Attached(const std::string& session, const base::DictValue& even
     target = targets_.end() - 1;
   }
   target->session = session;
+  target->logging = false;
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(
                      [](base::WeakPtr<AgentPage> page, int slot) {
@@ -3534,7 +3554,7 @@ void AgentPage::Attached(const std::string& session, const base::DictValue& even
                        }
                        page->AutoAttach(slot);
                        if (page->listening_) {
-                         page->Send("Log.enable", base::DictValue(), base::DoNothing(), slot);
+                         page->Log(slot);
                          page->Send("Network.enable", Hearing(), base::DoNothing(), slot);
                        }
                      },
@@ -3547,6 +3567,7 @@ void AgentPage::Detached(const std::string& session) {
     return;
   }
   const std::string ended = std::exchange(target->session, std::string());
+  target->logging = false;
   client_.FailSession(ended);
 }
 
