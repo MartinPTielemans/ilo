@@ -258,7 +258,8 @@ jobs:
             /opt/homebrew/Cellar/xcodegen
             /opt/homebrew/opt/xcodegen
             /opt/homebrew/bin/xcodegen
-          key: ios-xcodegen-xcode27
+            /opt/homebrew/share/xcodegen
+          key: ios-xcodegen-xcode27-v2
 
       - name: Rules and project
         run: ci_scripts/ci_post_clone.sh
@@ -276,6 +277,7 @@ jobs:
             /opt/homebrew/Cellar/xcodegen
             /opt/homebrew/opt/xcodegen
             /opt/homebrew/bin/xcodegen
+            /opt/homebrew/share/xcodegen
           key: ${{ steps.xcodegen-cache.outputs.cache-primary-key }}
 
       - name: Build for testing
@@ -460,7 +462,8 @@ jobs:
             /opt/homebrew/Cellar/xcodegen
             /opt/homebrew/opt/xcodegen
             /opt/homebrew/bin/xcodegen
-          key: ios-xcodegen-xcode27
+            /opt/homebrew/share/xcodegen
+          key: ios-xcodegen-xcode27-v2
 
       - name: Rules and project
         run: ci_scripts/ci_post_clone.sh
