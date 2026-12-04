@@ -68,7 +68,7 @@ def gh(*args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("number", type=int)
-    parser.add_argument("--repo", default="MartinPTielemans/woven")
+    parser.add_argument("--repo", default="tielemans-dev/woven")
     args = parser.parse_args()
     pr = json.loads(gh("pr", "view", str(args.number), "--repo", args.repo,
                        "--json", "body,headRefName"))

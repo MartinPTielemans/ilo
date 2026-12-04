@@ -59,7 +59,7 @@ pin
 open_tab en.wikipedia.org/wiki/Web_browser
 wiki=$tab
 pin
-open_tab github.com/MartinPTielemans/woven
+open_tab github.com/tielemans-dev/woven
 pin
 open_tab "en.wikipedia.org/wiki/Chromium_(web_browser)"
 open_tab wovenbrowser.com/

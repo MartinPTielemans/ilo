@@ -30,5 +30,5 @@ The name is written lowercase, "woven". It was called ilo until 2026.
 
 ## Source
 
-- [The browser's source](https://github.com/MartinPTielemans/woven)
-- [Releases](https://github.com/MartinPTielemans/woven/releases)
+- [The browser's source](https://github.com/tielemans-dev/woven)
+- [Releases](https://github.com/tielemans-dev/woven/releases)

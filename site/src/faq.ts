@@ -29,7 +29,7 @@ export const FAQ: { question: string; answer: string }[] = [
   {
     question: "Is woven open source?",
     answer:
-      "Yes. woven’s own code is under the GPL-3.0, and its source is on GitHub at github.com/MartinPTielemans/woven.",
+      "Yes. woven’s own code is under the GPL-3.0, and its source is on GitHub at github.com/tielemans-dev/woven.",
   },
   {
     question: "What is woven built on?",

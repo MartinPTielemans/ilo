@@ -29,9 +29,9 @@ woven is licensed under the GPL-3.0-or-later, with no paid features, no license 
 ## Install
 
 > [!NOTE]
-> woven's first build isn't out yet. Until it is, the latest download is [ilo 0.3.0](https://github.com/MartinPTielemans/woven/releases/tag/ilo-v0.3.0), woven's earlier release.
+> woven's first build isn't out yet. Until it is, the latest download is [ilo 0.3.0](https://github.com/tielemans-dev/woven/releases/tag/ilo-v0.3.0), woven's earlier release.
 
-Releases are published on [GitHub Releases](https://github.com/MartinPTielemans/woven/releases) for macOS, Windows, and Linux (beta). Once installed, woven updates itself on macOS and Windows, and through Flatpak on Linux.
+Releases are published on [GitHub Releases](https://github.com/tielemans-dev/woven/releases) for macOS, Windows, and Linux (beta). Once installed, woven updates itself on macOS and Windows, and through Flatpak on Linux.
 
 - **macOS** (macOS 15 Sequoia or later, Apple silicon): download the `.dmg` from GitHub Releases, open it, and drag the app into Applications. Protected video plays through macOS's own engine.
 - **Windows** (64-bit Windows 10 1809 or later): download and run the `-setup.exe` installer from GitHub Releases. Builds aren't signed yet, so Windows may warn before running. Protected video is untested on real Windows hardware.
@@ -55,7 +55,7 @@ For UI-only work without the engine, run `cargo run --profile fast --bin preview
 
 ## Contributing
 
-woven is in beta on macOS, Windows, and Linux. Report bugs in [Issues](https://github.com/MartinPTielemans/woven/issues/new/choose); in woven, **Help › Report a Problem…** prefills your build details.
+woven is in beta on macOS, Windows, and Linux. Report bugs in [Issues](https://github.com/tielemans-dev/woven/issues/new/choose); in woven, **Help › Report a Problem…** prefills your build details.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Focused bug fixes, reliability, and performance work are likeliest to land; new features start with an agreed issue. Contributions use [DCO sign-off](CONTRIBUTING.md#sign-off) (`git commit -s`), not a CLA.
 

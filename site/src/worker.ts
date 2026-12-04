@@ -11,7 +11,7 @@ interface Context {
 
 export type Numbers = { stars: number; contributors: number; faces: string[] };
 
-const REPO = "MartinPTielemans/woven";
+const REPO = "tielemans-dev/woven";
 const NUMBERS = "/github.json";
 const FACE = /^\/github\/faces\/([A-Za-z0-9-]{1,39})$/;
 

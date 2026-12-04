@@ -281,7 +281,7 @@ function Privacy() {
               its own download host. Each update is signed, and woven checks the signature before it
               installs. A copy from the Microsoft Store leaves its updates to the Store. There's no
               switch to stop the checks yet (
-              <a href="https://github.com/MartinPTielemans/woven/issues/1793">#1793</a>).
+              <a href="https://github.com/tielemans-dev/woven/issues/1793">#1793</a>).
             </p>
             <p className="hosts">
               <code className="path">

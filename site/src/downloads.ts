@@ -26,7 +26,7 @@ export type Platform = (typeof PLATFORMS)[number];
 
 export const STAGE = "in beta";
 
-export const SOURCE = "https://github.com/MartinPTielemans/woven";
+export const SOURCE = "https://github.com/tielemans-dev/woven";
 const RELEASES = `${SOURCE}/releases`;
 
 export const X = "https://x.com/ilobrowser";
