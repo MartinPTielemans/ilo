@@ -413,6 +413,7 @@ bool bc_agent_hand_off(const char* agent, bc_id tab) {
   }
   browser_core::Hold(tab);
   browser_core::AgentPage::SessionEnded(tab);
+  browser_core::CancelAgentRequestsForTab(tab);
   return true;
 }
 

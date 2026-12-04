@@ -12,7 +12,9 @@
 #include "base/strings/string_util.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
+#include "browser_core/agent_session.h"
 #include "browser_core/host.h"
+#include "browser_core/space.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/storage_partition.h"
 #include "content/public/browser/web_contents.h"
@@ -91,8 +93,14 @@ void Answered(uint64_t request, std::optional<std::string> body) {
   if (sent == Sent().end()) {
     return;
   }
+  const bc_id tab = sent->second.tab;
+  const std::string agent = std::move(sent->second.agent);
   const std::unique_ptr<network::SimpleURLLoader> loader = std::move(sent->second.loader);
   Sent().erase(sent);
+  if (!Space::AgentMayAct(agent, tab) || IsHeld(tab)) {
+    Fail(request, 0, kCancelled);
+    return;
+  }
   const network::mojom::URLResponseHead* head = loader->ResponseInfo();
   const int status = head && head->headers ? head->headers->response_code() : 0;
   const int error = loader->NetError();

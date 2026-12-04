@@ -2570,24 +2570,36 @@ void AgentPage::StitchTree() {
     return;
   }
   using Owner = std::pair<size_t, std::optional<int>>;
-  const auto owned = base::BarrierCallback<Owner>(
-      frames_.size() - 1,
-      base::BindOnce(&AgentPage::Stitch, weak_factory_.GetWeakPtr(), job_->request));
+  struct Pending {
+    size_t index;
+    std::string frame_id;
+    int parent_slot;
+    bool skip;
+  };
+  std::vector<Pending> pending;
+  pending.reserve(frames_.size() > 1 ? frames_.size() - 1 : 0);
   for (size_t next = 1; next < frames_.size(); ++next) {
     const Frame& frame = frames_[next];
     const Frame& parent = frames_[frame.parent];
-    if (frame.nodes.empty() || parent.nodes.empty()) {
-      owned.Run({next, std::nullopt});
+    pending.push_back(
+        {next, frame.id, parent.slot, frame.nodes.empty() || parent.nodes.empty()});
+  }
+  const auto owned = base::BarrierCallback<Owner>(
+      pending.size(),
+      base::BindOnce(&AgentPage::Stitch, weak_factory_.GetWeakPtr(), job_->request));
+  for (const Pending& item : pending) {
+    if (item.skip) {
+      owned.Run({item.index, std::nullopt});
       continue;
     }
-    Send("DOM.getFrameOwner", base::DictValue().Set("frameId", frame.id),
+    Send("DOM.getFrameOwner", base::DictValue().Set("frameId", item.frame_id),
          base::BindOnce(
              [](base::RepeatingCallback<void(Owner)> owned, size_t next,
                 const base::DictValue* result) {
                owned.Run({next, result ? result->FindInt("backendNodeId") : std::nullopt});
              },
-             owned, next),
-         parent.slot);
+             owned, item.index),
+         item.parent_slot);
   }
 }
 

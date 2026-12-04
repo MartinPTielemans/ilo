@@ -1215,9 +1215,18 @@ void Window::OnTabClosing(bc_id tab) {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(&Window::PanesChanged));
   if (space && space->pinned().empty() && space->today().empty() &&
-      DeletingSpaces().erase(space->id())) {
-    Favorites::SpaceDeleting(space->id());
-    Space::Delete(space->id());
+      DeletingSpaces().contains(space->id())) {
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(
+                       [](bc_id id) {
+                         Space* deleting = Space::FromId(id);
+                         if (deleting && deleting->pinned().empty() &&
+                             deleting->today().empty() && DeletingSpaces().erase(id)) {
+                           Favorites::SpaceDeleting(id);
+                           Space::Delete(id);
+                         }
+                       },
+                       space->id()));
   }
 }
 

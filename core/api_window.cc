@@ -270,27 +270,28 @@ bc_id bc_window_open_closed(bc_id closed, bc_rect bounds, void* ui_view) {
     return 0;
   }
   const std::optional<browser_core::ClosedWindow> record = browser_core::TakeClosedWindow(closed);
-  if (!record) {
-    return window->id();
+  if (record) {
+    window->SetSidebarWidth(record->sidebar_width);
   }
-  window->SetSidebarWidth(record->sidebar_width);
-  browser_core::Space* space = browser_core::Space::WithNode(record->space);
+  browser_core::Space* space = record ? browser_core::Space::WithNode(record->space) : nullptr;
   if (!space && !browser_core::Space::All().empty()) {
     space = browser_core::Space::All().front();
   }
   if (space) {
-    std::vector<bc_id> tabs = space->pinned();
-    std::ranges::copy(space->today(), std::back_inserter(tabs));
-    for (bc_id tab : tabs) {
-      const browser_core::Space::Node* node = space->NodeOf(tab);
-      if (record->tab.is_valid() && node && node->id == record->tab) {
-        window->SetSelectedIn(space->id(), tab);
-        break;
+    if (record && record->tab.is_valid()) {
+      std::vector<bc_id> tabs = space->pinned();
+      std::ranges::copy(space->today(), std::back_inserter(tabs));
+      for (bc_id tab : tabs) {
+        const browser_core::Space::Node* node = space->NodeOf(tab);
+        if (node && node->id == record->tab) {
+          window->SetSelectedIn(space->id(), tab);
+          break;
+        }
       }
     }
     window->ShowSpace(space->id());
   }
-  if (record->fullscreen && window->widget()) {
+  if (record && record->fullscreen && window->widget()) {
     window->widget()->SetFullscreen(true);
   }
   return window->id();
