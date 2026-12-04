@@ -256,7 +256,7 @@ class Dice {
     return z ^ (z >> 31);
   }
 
-  size_t Below(size_t n) { return static_cast<size_t>(Next() % n); }
+  size_t Below(size_t n) { return n ? static_cast<size_t>(Next() % n) : 0; }
 
  private:
   uint64_t seed_;

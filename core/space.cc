@@ -632,7 +632,7 @@ void Space::MoveFolder(bc_id folder,
     const auto first = std::ranges::find(pinned_, folder);
     std::vector<bc_id> rows(first + 1, pinned_.begin() + end);
     std::ranges::copy_if(rows, std::back_inserter(tabs), [&](bc_id row) { return !IsFolder(row); });
-    if (tabs.size() < 2 || std::ranges::any_of(rows, [&](bc_id row) { return FolderLive(row); })) {
+    if (tabs.empty() || std::ranges::any_of(rows, [&](bc_id row) { return FolderLive(row); })) {
       return;
     }
     pinned_.erase(first, pinned_.begin() + end);

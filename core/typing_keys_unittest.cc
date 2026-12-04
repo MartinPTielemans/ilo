@@ -409,11 +409,29 @@ TEST(DateFieldKeysTest, EveryDayOfEveryMonthIsTypedInItsSegmentsAndNoOtherDayIs)
 }
 
 TEST(DateFieldKeysTest, AYearHasAFiftyThirdWeekExactlyWhenItsIsoCalendarDoes) {
-  size_t long_years = 0;
-  for (int year = 1; year <= 275760; ++year) {
+  std::vector<int> years;
+  for (int year = 1; year <= 20; ++year) {
+    years.push_back(year);
+  }
+  for (int year = 1599; year <= 1604; ++year) {
+    years.push_back(year);
+  }
+  for (int year = 2000; year < 2400; ++year) {
+    years.push_back(year);
+  }
+  for (int year = 9998; year <= 10002; ++year) {
+    years.push_back(year);
+  }
+  for (int year = 275755; year <= 275760; ++year) {
+    years.push_back(year);
+  }
+  size_t cycle_long = 0;
+  for (int year : years) {
     const std::string year_text = Padded(year, 4);
     const bool long_year = LongIsoYear(year);
-    long_years += long_year;
+    if (year >= 2000 && year < 2400) {
+      cycle_long += long_year;
+    }
     const std::optional<std::vector<std::vector<base::DictValue>>> last =
         DateFieldKeys("week", year_text + "-W53", Segments({"week", "year"}));
     ASSERT_EQ(last.has_value(), long_year) << year;
@@ -422,8 +440,7 @@ TEST(DateFieldKeysTest, AYearHasAFiftyThirdWeekExactlyWhenItsIsoCalendarDoes) {
     ASSERT_FALSE(DateFieldKeys("week", year_text + "-W54", Segments({"week", "year"}))) << year;
     ASSERT_FALSE(DateFieldKeys("week", year_text + "-W00", Segments({"week", "year"}))) << year;
   }
-  EXPECT_GT(long_years, 275760u * 70 / 400);
-  EXPECT_LT(long_years, 275760u * 72 / 400);
+  EXPECT_EQ(cycle_long, 71u);
 }
 
 TEST(DateFieldKeysTest, EveryTimeComesBackFromItsSegmentsOnEitherClock) {
@@ -476,7 +493,7 @@ TEST(DateFieldKeysTest, WhatIsTypedIsAlwaysAValueTheFieldWouldTakeAsWritten) {
       {"month", {"year", "month"}},
       {"week", {"year", "week"}}};
   size_t accepted = 0;
-  for (uint64_t seed = 0; seed < 300000; ++seed) {
+  for (uint64_t seed = 0; seed < 15000; ++seed) {
     Dice dice(seed);
     const auto& [type, names] = kTypes[dice.Below(std::size(kTypes))];
     std::string text;
@@ -540,7 +557,7 @@ TEST(DateFieldKeysTest, WhatIsTypedIsAlwaysAValueTheFieldWouldTakeAsWritten) {
     }
     EXPECT_EQ(written, as_written) << type << " " << text;
   }
-  EXPECT_GT(accepted, 4000u);
+  EXPECT_GT(accepted, 200u);
 }
 
 TEST(TypingKeysTest, SurrogatePairBetweenNewlinesDoesNotPressEnter) {

@@ -1,6 +1,7 @@
 #include "browser_core/handed_back.h"
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 #include <utility>
 

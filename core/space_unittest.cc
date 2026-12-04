@@ -644,13 +644,19 @@ TEST_F(SpaceTest, APinnedFolderGoesToTodayOnlyAsAFolderTodayCanKeep) {
   EXPECT_EQ(work_->FolderLive(notes_), BC_LIVE_PULL_REQUESTS);
   EXPECT_EQ(work_->pinned_rows(), (Rows{1, docs_, 2, notes_, 3, 4, 5, 6}));
 
+  const bc_id empty = work_->AddFolder("Empty", 0, 0);
+  work_->MoveFolder(empty, false, 0, 0, &Url);
+  EXPECT_FALSE(work_->IsTodayFolder(empty));
+  EXPECT_TRUE(work_->IsFolder(empty));
+  EXPECT_TRUE(work_->today().empty());
+
   const bc_id solo = work_->AddFolder("Solo", 0, 0);
   work_->AddPinned(31, solo, 0, Url(31));
   work_->MoveFolder(solo, false, 0, 0, &Url);
-  EXPECT_FALSE(work_->IsTodayFolder(solo));
-  EXPECT_TRUE(work_->IsPinned(31));
+  EXPECT_TRUE(work_->IsTodayFolder(solo));
+  EXPECT_FALSE(work_->IsPinned(31));
   EXPECT_EQ(work_->FolderOf(31), solo);
-  EXPECT_TRUE(work_->today().empty());
+  EXPECT_EQ(work_->today(), (Rows{31}));
 }
 
 TEST_F(SpaceTest, ATodaysFolderKeepsASplitWholeAndInItsOrder) {
