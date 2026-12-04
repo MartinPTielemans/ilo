@@ -1,9 +1,19 @@
-[package]
-name = "browser"
+[workspace]
+members = ["crates/*"]
+default-members = [".", "crates/*"]
+exclude = [".deps", "check"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
-publish = false
 license = "GPL-3.0-or-later"
+
+[package]
+name = "browser"
+version.workspace = true
+edition.workspace = true
+publish = false
+license.workspace = true
 
 [[bin]]
 name = "Browser"
@@ -37,6 +47,8 @@ prod = []
 rework = ["prod"]
 
 [dependencies]
+woven-core-ffi = { path = "crates/woven-core-ffi" }
+woven-adblock = { path = "crates/woven-adblock" }
 gpui = { path = ".deps/zed/crates/gpui" }
 gpui_platform = { path = ".deps/zed/crates/gpui_platform", default-features = false, features = ["font-kit", "runtime_shaders"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
@@ -52,7 +64,6 @@ getrandom = "0.3"
 sha2 = "0.10"
 plist = { version = "1", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-adblock = { version = "0.13.5", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling", "css-validation"] }
 fancy-regex = "0.14"
 encoding_rs = "0.8"
 url = "2"
@@ -98,7 +109,6 @@ wayland-protocols-misc = { version = "0.3", features = ["client"] }
 xkbcommon = "0.8"
 
 [build-dependencies]
-bindgen = "0.72"
 cc = "1"
 
 [dev-dependencies]

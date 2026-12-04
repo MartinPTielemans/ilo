@@ -40,29 +40,12 @@ fn main() {
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
 
     println!("cargo::rustc-check-cfg=cfg(engine_header_mismatch)");
-    let header_text = std::fs::read_to_string(&header).expect("couldn't read the core's header");
     native(&root, &header, &os);
     if os == "macos" {
         wall_launcher(&root);
     }
 
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let bindings = out_dir.join("browser_core.rs");
-    let seen = out_dir.join("browser_core.h.seen");
-    if !bindings.exists() || std::fs::read_to_string(&seen).ok().as_deref() != Some(&header_text) {
-        let generated = bindgen::Builder::default()
-            .header(header.to_string_lossy())
-            .allowlist_function("bc_.*")
-            .allowlist_type("bc_.*")
-            .allowlist_var("BC_.*")
-            .derive_default(true)
-            .rust_edition(bindgen::RustEdition::Edition2024)
-            .generate()
-            .expect("couldn't read the core's header");
-        write_if_changed(&bindings, &generated.to_string());
-        std::fs::write(&seen, &header_text).unwrap();
-    }
-
     let name = match std::env::var_os("CARGO_FEATURE_REWORK") {
         Some(_) => root.join("branding/rework/name"),
         None => root.join("branding/name"),
@@ -117,24 +100,6 @@ fn main() {
         sync_server.unwrap_or_default().trim()
     );
     println!("cargo:rerun-if-changed={}", root.join("branding").display());
-    let lock = root.join("Cargo.lock");
-    let lock_text = std::fs::read_to_string(&lock).expect("no Cargo.lock");
-    let adblock = lock_text
-        .split("[[package]]")
-        .find(|package| {
-            package
-                .lines()
-                .any(|line| line.trim() == "name = \"adblock\"")
-        })
-        .and_then(|package| {
-            package
-                .lines()
-                .find_map(|line| line.trim().strip_prefix("version = \""))
-        })
-        .and_then(|version| version.strip_suffix('"'))
-        .expect("no adblock in Cargo.lock");
-    println!("cargo:rustc-env=ADBLOCK_VERSION={adblock}");
-    println!("cargo:rerun-if-changed={}", lock.display());
     println!("cargo:rerun-if-changed={}", header.display());
 
     let tokens = root.join("design/tokens.toml");

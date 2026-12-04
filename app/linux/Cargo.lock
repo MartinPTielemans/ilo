@@ -686,10 +686,8 @@ dependencies = [
 name = "browser"
 version = "0.1.0"
 dependencies = [
- "adblock",
  "async-io",
  "base64 0.22.1",
- "bindgen",
  "cc",
  "chrono",
  "emojis",
@@ -724,6 +722,8 @@ dependencies = [
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
  "windows-sys 0.61.2",
+ "woven-adblock",
+ "woven-core-ffi",
  "x11rb",
  "xkbcommon",
  "zbus",
@@ -6909,6 +6909,24 @@ dependencies = [
  "serde_json",
  "unicode-xid",
  "wasmparser",
+]
+
+[[package]]
+name = "woven-adblock"
+version = "0.1.0"
+dependencies = [
+ "adblock",
+ "base64 0.22.1",
+ "fancy-regex",
+ "serde_json",
+ "woven-core-ffi",
+]
+
+[[package]]
+name = "woven-core-ffi"
+version = "0.1.0"
+dependencies = [
+ "bindgen",
 ]
 
 [[package]]

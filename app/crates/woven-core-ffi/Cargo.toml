@@ -1,0 +1,9 @@
+[package]
+name = "woven-core-ffi"
+version.workspace = true
+edition.workspace = true
+publish = false
+license.workspace = true
+
+[build-dependencies]
+bindgen = "0.72"

@@ -169,7 +169,7 @@ def dollar_before_choice():
     return found
 
 
-PRODUCT = ["app/src", "app/platform", "core"]
+PRODUCT = ["app/src", "app/crates", "app/platform", "core"]
 MAC_LAYER = ("app/platform/mac/", "core/platform/mac/")
 MAC_FILE = re.compile(r"\.(swift|m|mm|metal)$")
 OBJC_FROM_RUST = re.compile(r"msg_send!|\bobjc2?(?:_\w+)?::|\bcocoa::|\bclass!\(")
@@ -216,15 +216,16 @@ def is_test(path):
 
 def quiet_log_lines():
     found = []
-    lib = "app/src/lib.rs"
+    lib = "app/crates/woven-core-ffi/src/lib.rs"
     bodies = MACRO.findall(read(lib))
     if not bodies or any("$crate::checked()" not in body or re.search(r"format|write", body)
                          for body in bodies):
         found.append((lib, 1, "log! writes or formats without testing checked() first, so every "
                       "launch writes lines that can name what the user browses (#3725). Write "
                       "through log_always! inside `if $crate::checked()`."))
-    for path in tracked("app/src", "app/platform"):
-        if not path.endswith(".rs") or is_test(path) or path in NOT_THE_APP or path == lib:
+    for path in tracked("app/src", "app/crates", "app/platform"):
+        if (not path.endswith(".rs") or is_test(path) or path in NOT_THE_APP or path == lib
+                or path.endswith("/build.rs")):
             continue
         text = read(path)
         for m in re.finditer(r"\blog_always!\(\s*\"((?:[^\"\\]|\\.)*)\"", text):
@@ -694,7 +695,7 @@ LICENSE_HEADER = re.compile(r"\b(?:Copyright|Licensed under|Adapted from|License
 
 def no_prose_comments():
     found = []
-    for path in tracked("app/src"):
+    for path in tracked("app/src", "app/crates"):
         if not path.endswith(".rs"):
             continue
         lines = read(path).splitlines()
@@ -718,8 +719,9 @@ def no_prose_comments():
                 continue
             if in_safety and not stripped.startswith("///"):
                 continue
-            found.append((path, n, "prose comment in app/src/: name things so code explains "
-                          "itself and keep comments to // SAFETY: or license headers"))
+            found.append((path, n, "prose comment in app/src/ or app/crates/: name things so "
+                          "code explains itself and keep comments to // SAFETY: or license "
+                          "headers"))
     return found
 
 

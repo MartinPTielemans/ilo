@@ -46,7 +46,6 @@ mod agents_core;
 mod awake;
 mod awake_host;
 mod bar_picks_host;
-mod bc_api;
 mod browser_windows;
 #[cfg(target_os = "linux")]
 #[path = "../platform/linux/clock.rs"]
@@ -198,7 +197,7 @@ mod boosts_host;
 mod broom_host;
 use boosts_host::{tab_boost_zap_ended, tab_boost_zapped};
 
-use browser::bc;
+use browser::{bc, bc_api};
 
 mod platform;
 
