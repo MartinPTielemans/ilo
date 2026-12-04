@@ -364,7 +364,87 @@ def engine_patches(src, checkout, built, mac=True):
     return lines, None, unpacked
 
 
-def check(pack_dir, checkout, built=None, linux=False):
+def resolve_includes(core_dir):
+    all_files = sorted(files_under(core_dir, "."))
+    file_set = set(all_files)
+    by_basename = {}
+    for rel in all_files:
+        by_basename.setdefault(os.path.basename(rel), []).append(rel)
+    include_re = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
+    deps = {}
+    for rel in all_files:
+        try:
+            with open(os.path.join(core_dir, rel), errors="replace") as f:
+                text = f.read()
+        except OSError:
+            continue
+        parent = os.path.dirname(rel)
+        found = set()
+        for inc in include_re.findall(text):
+            inc = inc.replace("\\", "/")
+            candidates = []
+            if inc.startswith("browser_core/"):
+                candidates.append(os.path.normpath(inc[len("browser_core/"):]))
+            candidates.append(os.path.normpath(os.path.join(parent, inc)))
+            candidates.append(os.path.normpath(inc))
+            matched = [c for c in candidates if c in file_set]
+            if matched:
+                found.update(matched)
+            else:
+                base = os.path.basename(inc)
+                for c in by_basename.get(base, ()):
+                    if c == inc or c.endswith("/" + inc):
+                        found.add(c)
+        deps[rel] = found
+    return deps
+
+
+def select_jobs(jobs, core_dir, changed_paths, added=()):
+    changed = [p.strip().replace("\\", "/") for p in changed_paths if p.strip()]
+    for path in changed:
+        if path.startswith("engine/"):
+            return jobs, "all (engine changed)"
+        if path == "core/public/browser_core.h":
+            return jobs, "all (core/public/browser_core.h changed)"
+        if path.startswith("core/") and GENERATES.search(path):
+            return jobs, f"all ({path} changed)"
+
+    core_changed = {
+        p[len("core/"):]
+        for p in changed
+        if p.startswith("core/") and not p.endswith(".md")
+    }
+    if not core_changed:
+        smoke = [j for j in jobs if j[0] == "browser_core.cc"] or jobs[:1]
+        return smoke, "smoke (no core/engine files changed)"
+
+    changed_headers = {p for p in core_changed if HEADER.search(p)}
+    affected = set(core_changed) | set(added)
+    if changed_headers:
+        deps = resolve_includes(core_dir)
+        rdeps = {}
+        for src, incs in deps.items():
+            for inc in incs:
+                rdeps.setdefault(inc, set()).add(src)
+        queue = list(changed_headers)
+        seen = set(changed_headers)
+        while queue:
+            cur = queue.pop()
+            for user in rdeps.get(cur, ()):
+                if user not in seen:
+                    seen.add(user)
+                    affected.add(user)
+                    if HEADER.search(user):
+                        queue.append(user)
+
+    selected = [j for j in jobs if j[0] in affected]
+    if not selected:
+        smoke = [j for j in jobs if j[0] == "browser_core.cc"] or jobs[:1]
+        return smoke, "smoke (changed core files not built on this OS)"
+    return selected, "changed-file subset"
+
+
+def check(pack_dir, checkout, built=None, linux=False, changed_file=None):
     src = os.path.join(pack_dir, "src")
     engine_lines, error, unpacked = (
         engine_patches(src, checkout, built, mac=not linux) if built else ([], None, [])
@@ -420,6 +500,11 @@ def check(pack_dir, checkout, built=None, linux=False):
     ]
     core_flags = next(v for _, _, v, target in built if target == "browser_core")
     jobs += [(f, "objcxx" if f.endswith(".mm") else "cxx", core_flags, "") for f in checked]
+    total_jobs = len(jobs)
+    scope = None
+    if changed_file:
+        with open(changed_file) as f:
+            jobs, scope = select_jobs(jobs, core, f.read().splitlines(), added=checked)
 
     clang = os.path.abspath(os.path.join(src, CLANG, "bin/clang++"))
 
@@ -464,7 +549,8 @@ def check(pack_dir, checkout, built=None, linux=False):
                 print(f"::error file={path},line={m.group(2)},col={m.group(3)}::{m.group(4)}")
 
     os_name = "Linux" if linux else "the Mac"
-    lines = [*engine_lines, f"Checked {len(jobs)} core files for {os_name}; {len(failed)} failed."]
+    scope_note = f" of {total_jobs} ({scope})" if scope else ""
+    lines = [*engine_lines, f"Checked {len(jobs)}{scope_note} core files for {os_name}; {len(failed)} failed."]
     if failed:
         lines.append("Failed: " + ", ".join(failed) + ".")
     if checked:
@@ -500,12 +586,24 @@ def summary(text):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    linux = args[1:3] == ["--platform", "linux"]
-    if linux:
-        del args[1:3]
+    linux = False
+    changed_file = None
+    filtered = []
+    i = 0
+    while i < len(args):
+        if args[i : i + 2] == ["--platform", "linux"]:
+            linux = True
+            i += 2
+        elif args[i] == "--changed" and i + 1 < len(args):
+            changed_file = args[i + 1]
+            i += 2
+        else:
+            filtered.append(args[i])
+            i += 1
+    args = filtered
     if args[:1] == ["pack"] and len(args) in ((3,) if linux else (3, 4, 5)):
         pack(*args[1:], linux=linux)
     elif args[:1] == ["check"] and len(args) in (3, 4):
-        sys.exit(check(*args[1:], linux=linux))
+        sys.exit(check(*args[1:], linux=linux, changed_file=changed_file))
     else:
         sys.exit(__doc__)

@@ -228,6 +228,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - id: pack
@@ -274,8 +275,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/built"
           git archive "$SHA" engine/series engine/patches | tar -xf - -C "$RUNNER_TEMP/built"
           zstd -dc "$RUNNER_TEMP/pack/core-syntax.tar.zst" | tar -xf - -C "$RUNNER_TEMP/pack"
+          extra=()
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git rev-parse -q --verify HEAD^1 >/dev/null; then
+            git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+            extra=(--changed "$RUNNER_TEMP/changed.txt")
+          fi
           status=0
-          python3 engine/core_syntax.py check --platform linux "$RUNNER_TEMP/pack" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/built/engine" || status=$?
+          python3 engine/core_syntax.py check --platform linux "${extra[@]}" "$RUNNER_TEMP/pack" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/built/engine" || status=$?
           [ "$status" != 3 ] || { echo full=true >> "$GITHUB_OUTPUT"; exit 0; }
           exit "$status"
 
@@ -331,7 +337,8 @@ jobs:
 
       - if: steps.pack.outputs.run == '' || steps.check.outputs.full
         run: engine/check-linux.sh /mnt/work
-      - uses: ./.github/actions/tree-proof
+      - if: github.event_name != 'pull_request' || steps.pack.outputs.run == '' || steps.check.outputs.full
+        uses: ./.github/actions/tree-proof
         with:
           job: ci-core_linux
 
@@ -438,7 +445,12 @@ jobs:
           sdk=${sdk#MacOSX}
           sdk=${sdk%.sdk}
           [ ! -d "/Applications/Xcode_$sdk.app" ] || sudo xcode-select --switch "/Applications/Xcode_$sdk.app"
-          python3 engine/core_syntax.py check "$RUNNER_TEMP/pack" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/built/engine"
+          extra=()
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git rev-parse -q --verify HEAD^1 >/dev/null; then
+            git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+            extra=(--changed "$RUNNER_TEMP/changed.txt")
+          fi
+          python3 engine/core_syntax.py check "${extra[@]}" "$RUNNER_TEMP/pack" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/built/engine"
 
   app_linux-fmt:
     needs: changes
@@ -473,6 +485,8 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Install tools
         uses: ./.github/actions/apt-install
@@ -509,7 +523,49 @@ jobs:
           mkdir -p target/ci
           echo "$deps_hash" > target/ci/.deps-stamp
 
-      - run: cargo test --profile ci --lib --bin preview
+      - id: scope
+        name: Determine PR test scope
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git rev-parse -q --verify HEAD^1 >/dev/null; then
+            changed=$(git diff --name-only HEAD^1 HEAD)
+            crates=""
+            crate_only=true
+            while IFS= read -r f; do
+              [ -n "$f" ] || continue
+              case "$f" in
+                *.md) continue ;;
+                app/crates/*/*)
+                  rest=${f#app/crates/}
+                  crate=${rest%%/*}
+                  if [ -f "crates/$crate/Cargo.toml" ]; then
+                    case " $crates " in *" $crate "*) ;; *) crates="${crates:+$crates }$crate" ;; esac
+                  else
+                    crate_only=false
+                  fi
+                  ;;
+                app/*|core/*)
+                  crate_only=false
+                  ;;
+              esac
+            done <<< "$changed"
+            if [ "$crate_only" = true ] && [ -n "$crates" ]; then
+              echo "crates=$crates" >> "$GITHUB_OUTPUT"
+              echo "Crate-only PR: running unit tests for [$crates] plus full workspace cargo check."
+            fi
+          fi
+
+      - name: Run unit tests
+        env:
+          CRATES: ${{ steps.scope.outputs.crates }}
+          PROPTEST_CASES: ${{ github.event_name == 'pull_request' && '64' || '' }}
+        run: |
+          if [ -n "$CRATES" ]; then
+            args=()
+            for c in $CRATES; do args+=(-p "$c"); done
+            cargo test --profile ci "${args[@]}" --lib
+          else
+            cargo test --profile ci --lib --bin preview
+          fi
       - id: gpui-linux
         name: Does this change GPUI's Linux code?
         env:
@@ -544,7 +600,8 @@ jobs:
           }
       - run: cargo check --profile ci --locked --manifest-path linux/Cargo.toml --target-dir target
       - run: cargo check --profile ci --tests --bin preview --bin mcp-bridge --bin ilo-command
-      - uses: ./.github/actions/tree-proof
+      - if: github.event_name != 'pull_request'
+        uses: ./.github/actions/tree-proof
         with:
           job: app-linux-test
 
@@ -636,9 +693,19 @@ jobs:
           mkdir -p target/ci
           echo "$deps_hash" > target/ci/.deps-stamp
 
-      - run: cargo test --profile ci --lib
-      - run: cargo check --profile ci --bin Browser
-      - uses: ./.github/actions/tree-proof
+      - name: Check and test on macOS
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            cargo check --profile ci --tests --bin Browser
+            if [ -d crates/woven-agents ]; then
+              cargo test --profile ci -p woven-agents --lib
+            fi
+          else
+            cargo test --profile ci --lib
+            cargo check --profile ci --bin Browser
+          fi
+      - if: github.event_name != 'pull_request'
+        uses: ./.github/actions/tree-proof
         with:
           job: ci-app_mac
 
@@ -712,7 +779,9 @@ jobs:
           mkdir -p target/ci
           echo "$deps_hash" > target/ci/.deps-stamp
 
-      - run: cargo test --profile ci --lib
+      - name: Run unit tests on main / merge group
+        if: github.event_name != 'pull_request'
+        run: cargo test --profile ci --lib
       - id: gpui-windows
         name: Does this change GPUI's Windows code?
         env:
@@ -739,7 +808,7 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: stable
         run: cargo test --release -p gpui_windows --lib device_recovery --target-dir "$RUNNER_TEMP/gpui-windows"
-      - run: cargo check --profile ci --bin preview --bin mcp-bridge --bin ilo-command
+      - run: cargo check --profile ci --tests --bin preview --bin mcp-bridge --bin ilo-command
       - name: Is windows/Cargo.lock seeded from Cargo.lock?
         run: |
           cargo metadata --locked --format-version 1 --manifest-path windows/Cargo.toml >/dev/null || {
@@ -747,7 +816,8 @@ jobs:
             exit 1
           }
       - run: cargo check --profile ci --locked --manifest-path windows/Cargo.toml --target-dir target
-      - uses: ./.github/actions/tree-proof
+      - if: github.event_name != 'pull_request'
+        uses: ./.github/actions/tree-proof
         with:
           job: app-windows-test
 

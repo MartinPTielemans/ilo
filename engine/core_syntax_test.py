@@ -103,5 +103,40 @@ class MacPack(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.scratch, "core-syntax.tar.zst")))
 
 
+class SelectJobs(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.core = os.path.join(scratch.name, "core")
+        write(os.path.join(self.core, "browser_core.cc"), '#include "tab.h"\n')
+        write(os.path.join(self.core, "tab.h"), '#include "base.h"\n')
+        write(os.path.join(self.core, "base.h"), "#pragma once\n")
+        write(os.path.join(self.core, "tab.cc"), '#include "browser_core/tab.h"\n')
+        write(os.path.join(self.core, "other.cc"), "int other;\n")
+        self.jobs = [
+            ("browser_core.cc", "cxx", {}, "browser_core"),
+            ("tab.cc", "cxx", {}, "browser_core"),
+            ("other.cc", "cxx", {}, "browser_core"),
+        ]
+
+    def test_single_cc_checks_only_that_file(self):
+        selected, _ = core_syntax.select_jobs(self.jobs, self.core, ["core/other.cc"])
+        self.assertEqual([j[0] for j in selected], ["other.cc"])
+
+    def test_header_change_follows_transitive_includes(self):
+        selected, _ = core_syntax.select_jobs(self.jobs, self.core, ["core/base.h"])
+        self.assertEqual([j[0] for j in selected], ["browser_core.cc", "tab.cc"])
+
+    def test_engine_or_public_header_checks_all(self):
+        selected, _ = core_syntax.select_jobs(self.jobs, self.core, ["engine/series"])
+        self.assertEqual(len(selected), len(self.jobs))
+        selected, _ = core_syntax.select_jobs(self.jobs, self.core, ["core/public/browser_core.h"])
+        self.assertEqual(len(selected), len(self.jobs))
+
+    def test_non_core_change_runs_smoke_file(self):
+        selected, _ = core_syntax.select_jobs(self.jobs, self.core, [".github/workflows/pr.yml"])
+        self.assertEqual([j[0] for j in selected], ["browser_core.cc"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -216,7 +216,7 @@ jobs:
         run: |
           echo "- IloSync's tests run with $(swift --version 2>&1 | head -n 1)." >> "$GITHUB_STEP_SUMMARY"
           status=0
-          swift test 2>&1 | tee "$RUNNER_TEMP/sync-tests.log" || status=$?
+          swift test -Xswiftc -O 2>&1 | tee "$RUNNER_TEMP/sync-tests.log" || status=$?
           grep -E 'Executed [0-9]+ tests?' "$RUNNER_TEMP/sync-tests.log" | tail -n 1 |
             sed 's/^[[:space:]]*/- IloSync: /' >> "$GITHUB_STEP_SUMMARY" || true
           exit "$status"
@@ -224,9 +224,13 @@ jobs:
   ios-app:
     if: >-
       ${{ (inputs.ios || inputs.job == 'ios') }}
-    name: The app's tests and Release compile
+    name: The app's tests (${{ matrix.shard }}/4)
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
     defaults:
@@ -254,7 +258,7 @@ jobs:
       - name: Rules and project
         run: ci_scripts/ci_post_clone.sh
 
-      - if: ${{ steps.rules-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+      - if: ${{ matrix.shard == 1 && steps.rules-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@v4
         with:
           path: mobile/ios/Blocking/Rules
@@ -283,10 +287,36 @@ jobs:
             exit 1
           fi
           echo "udid=${chosen%% *}" >> "$GITHUB_OUTPUT"
-          echo "- The app's tests run on ${chosen#* }, with Xcode $(xcodebuild -version | sed -n 's/^Xcode //p')." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Shard ${{ matrix.shard }}/4 runs on ${chosen#* }, with Xcode $(xcodebuild -version | sed -n 's/^Xcode //p')." >> "$GITHUB_STEP_SUMMARY"
+
+      - id: shard
+        name: Pick test suites for shard ${{ matrix.shard }}/4
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          python3 - <<'PY' > "$RUNNER_TEMP/suites.txt"
+          import glob, os, re, sys
+          shard = int(os.environ["SHARD"]) - 1
+          heavy, light = [], []
+          for path in sorted(glob.glob("Tests/*.swift")):
+              text = open(path).read()
+              at_suites = len(re.findall(r"^\s*@Suite\b", text, re.M))
+              matches = re.findall(r"^\s*(@Suite[^\n]*?)\b(?:struct|class|actor|enum)\s+([A-Za-z_][A-Za-z0-9_]*)", text, re.M)
+              if len(matches) != at_suites:
+                  sys.exit(f"{path}: found {len(matches)} named suites for {at_suites} @Suite attributes")
+              for attr, name in matches:
+                  (heavy if ".serialized" in attr else light).append(name)
+          ordered = sorted(heavy) + sorted(light)
+          mine = [s for i, s in enumerate(ordered) if i % 4 == shard]
+          if not mine:
+              sys.exit(f"Shard {shard + 1} received 0 suites")
+          print("\n".join(mine))
+          PY
+          echo "Suites ($(wc -l < "$RUNNER_TEMP/suites.txt" | tr -d ' ')):"
+          cat "$RUNNER_TEMP/suites.txt"
 
       - id: tests
-        name: The app's tests
+        name: The app's tests (shard ${{ matrix.shard }}/4)
         continue-on-error: true
         env:
           SIMULATOR: ${{ steps.simulator.outputs.udid }}
@@ -302,51 +332,82 @@ jobs:
               jq -r --arg what "$2" '"- \($what): \(.totalTestCount) tests, \(.passedTests) passed, \(.failedTests) failed, \(.skippedTests) skipped."' \
                 >> "$GITHUB_STEP_SUMMARY" || true
           }
+          only=()
+          while IFS= read -r suite; do
+            [ -n "$suite" ] && only+=("-only-testing:iloTests/$suite")
+          done < "$RUNNER_TEMP/suites.txt"
           status=0
-          tests "$RUNNER_TEMP/ilo-tests.xcresult" test || status=$?
-          counts "$RUNNER_TEMP/ilo-tests.xcresult" "The app"
+          tests "$RUNNER_TEMP/ilo-tests.xcresult" "${only[@]}" test || status=$?
+          counts "$RUNNER_TEMP/ilo-tests.xcresult" "Shard ${{ matrix.shard }}/4"
           [ "$status" -eq 0 ] && exit 0
           suites=$(xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/ilo-tests.xcresult" --compact 2> /dev/null |
             jq -r '[.. | objects
               | select(.nodeType? == "Test Suite" and any(.children[]?; .nodeType == "Test Case" and .result == "Failed"))
               | .name] | unique | .[]' || true)
           [ -n "$suites" ] || exit "$status"
-          only=()
-          for suite in $suites; do only+=("-only-testing:iloTests/$suite"); done
+          retry=()
+          for suite in $suites; do retry+=("-only-testing:iloTests/$suite"); done
           echo "again=true" >> "$GITHUB_OUTPUT"
           status=0
-          tests "$RUNNER_TEMP/ilo-tests-again.xcresult" "${only[@]}" test-without-building || status=$?
+          tests "$RUNNER_TEMP/ilo-tests-again.xcresult" "${retry[@]}" test-without-building || status=$?
           counts "$RUNNER_TEMP/ilo-tests-again.xcresult" "Run again after a failed test, $(printf '%s' "$suites" | tr '\n' ' ')"
           exit "$status"
-
-      - id: release
-        name: Release compile for a device
-        continue-on-error: true
-        run: |
-          xcodebuild -project ilo.xcodeproj -scheme ilo -configuration Release \
-            -destination 'generic/platform=iOS' build CODE_SIGNING_ALLOWED=NO
 
       - name: Verdict
         env:
           TESTS: ${{ steps.tests.outcome }}
-          RELEASE: ${{ steps.release.outcome }}
         run: |
-          {
-            echo "- The app's tests: $TESTS"
-            echo "- Release compile for a device: $RELEASE"
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          [ "$TESTS" = success ] && [ "$RELEASE" = success ]
+          echo "- The app's tests (shard ${{ matrix.shard }}/4): $TESTS" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$TESTS" = success ]
 
       - if: ${{ !cancelled() && (steps.tests.outcome == 'failure' || steps.tests.outputs.again == 'true') }}
         uses: actions/upload-artifact@v4
         with:
-          name: ilo-ios-tests
+          name: ilo-ios-tests-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/ilo-tests*.xcresult
           retention-days: 7
 
+  ios-release:
+    if: >-
+      ${{ (inputs.ios || inputs.job == 'ios') }}
+    name: Release compile for a device
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    defaults:
+      run:
+        working-directory: mobile/ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Xcode
+        run: |
+          if [ ! -d "$DEVELOPER_DIR" ]; then
+            echo "::error::The runner's image has no Xcode at $DEVELOPER_DIR. It has: $(echo /Applications/Xcode_*.app)"
+            exit 1
+          fi
+          xcodebuild -version
+
+      - id: rules-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: mobile/ios/Blocking/Rules
+          key: ios-rules-${{ hashFiles('mobile/ios/Blocking/**', 'app/ublock.ini') }}
+
+      - name: Rules and project
+        run: ci_scripts/ci_post_clone.sh
+
+      - name: Release compile for a device
+        run: |
+          xcodebuild -project ilo.xcodeproj -scheme ilo -configuration Release \
+            -destination 'generic/platform=iOS' build CODE_SIGNING_ALLOWED=NO
+
   ios-proven:
     name: Both passed
-    needs: [ios-sync, ios-app]
+    needs: [ios-sync, ios-app, ios-release]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
