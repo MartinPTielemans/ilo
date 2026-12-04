@@ -27,6 +27,21 @@ pub struct Theme {
     pub signal: u32,
     pub signal_glow: u32,
     pub signal_halo: u32,
+    pub alert: u32,
+    pub alert_wash: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SurfaceStyle {
+    #[default]
+    Glass,
+    Solid,
+}
+
+impl SurfaceStyle {
+    pub fn translucent(self, glass_live: bool) -> bool {
+        self == SurfaceStyle::Glass && glass_live
+    }
 }
 
 pub const LIGHT: Theme = Theme {
@@ -55,6 +70,8 @@ pub const LIGHT: Theme = Theme {
     signal: 0xD58A3CFF,
     signal_glow: 0xD58A3C21,
     signal_halo: 0xD58A3C33,
+    alert: 0xD63B3BFF,
+    alert_wash: 0xD63B3B1A,
 };
 
 pub const DARK: Theme = Theme {
@@ -83,6 +100,8 @@ pub const DARK: Theme = Theme {
     signal: 0xE3A05AFF,
     signal_glow: 0xE3A05A26,
     signal_halo: 0xE3A05A38,
+    alert: 0xF06A6AFF,
+    alert_wash: 0xF06A6A24,
 };
 
 impl Theme {
@@ -123,10 +142,18 @@ impl Theme {
     pub fn warm_colors(&self) -> [u32; 3] {
         [self.signal, self.signal_glow, self.signal_halo]
     }
+
+    pub fn alert_colors(&self) -> [u32; 2] {
+        [self.alert, self.alert_wash]
+    }
 }
 
 pub mod radius {
     pub const CELL: f32 = 10.;
+    pub const PILL: f32 = 18.;
+    pub const FIELD: f32 = 20.;
+    pub const PEEK: f32 = 18.;
+    pub const KEYCAP: f32 = 5.;
     pub const RIBBON: f32 = 22.;
     pub const NEED: f32 = 26.;
     pub const FRAME: f32 = 14.;
@@ -139,6 +166,13 @@ pub mod radius {
 
 pub mod space {
     pub const RAIL_LEFT: f32 = 10.;
+    pub const TOP: f32 = 10.;
+    pub const PILL_PAD: f32 = 6.;
+    pub const PILL_GAP: f32 = 8.;
+    pub const FIELD_PAD: f32 = 16.;
+    pub const DETACHED: f32 = 8.;
+    pub const PEEK_INSET: f32 = 24.;
+    pub const PEEK_BAR: f32 = 8.;
     pub const SHEET_INSET: f32 = 8.;
     pub const BEZEL_LEFT: f32 = 2.;
     pub const CELL_PAD: f32 = 9.;
@@ -166,6 +200,17 @@ pub mod space {
 
 pub mod size {
     pub const RAIL: f32 = 44.;
+    pub const RAIL_HEAD: f32 = 28.;
+    pub const PILL: f32 = 36.;
+    pub const FIELD: f32 = 52.;
+    pub const FIELD_WIDTH: f32 = 640.;
+    pub const COMPOSER: f32 = 30.;
+    pub const KEYCAP: f32 = 20.;
+    pub const FOOT_ICON: f32 = 28.;
+    pub const SCRUBBER: f32 = 4.;
+    pub const TRAY_ROWS: usize = 6;
+    pub const BADGE: f32 = 18.;
+    pub const STATUS_DOT: f32 = 6.;
     pub const BEZEL: f32 = 6.;
     pub const SHEET: f32 = 284.;
     pub const CELL: f32 = 34.;
@@ -190,6 +235,8 @@ pub mod size {
 
 pub mod text {
     pub const LABEL: f32 = 13.;
+    pub const FIELD: f32 = 17.;
+    pub const BADGE: f32 = 9.5;
     pub const CUE: f32 = 12.;
     pub const SPACE: f32 = 15.;
     pub const MONOGRAM: f32 = 10.;
@@ -201,6 +248,8 @@ pub mod motion {
     use super::Duration;
 
     pub const DWELL: Duration = Duration::from_millis(120);
+    pub const CORRIDOR: Duration = Duration::from_millis(400);
+    pub const SPLIT_DWELL: Duration = Duration::from_millis(120);
     pub const FADE: Duration = Duration::from_millis(220);
     pub const MORPH: Duration = Duration::from_millis(420);
     pub const EASE: (f32, f32, f32, f32) = (0.32, 0.72, 0., 1.);
@@ -282,6 +331,31 @@ mod tests {
                 "the hairline's wash outshouts it"
             );
         }
+    }
+
+    #[test]
+    fn the_red_alert_is_kept_apart_from_the_amber_and_the_glass() {
+        for theme in [&LIGHT, &DARK] {
+            let (r, g, b, a) = channels(theme.alert);
+            assert!(
+                r > g + 0x60 && g.abs_diff(b) <= 4 && a == 0xFF,
+                "{:08X}",
+                theme.alert
+            );
+            assert_eq!(theme.alert_wash >> 8, theme.alert >> 8);
+            for alert in theme.alert_colors() {
+                assert!(!theme.warm_colors().contains(&alert));
+                assert!(!theme.neutral_colors().contains(&alert));
+            }
+        }
+    }
+
+    #[test]
+    fn solid_surfaces_never_ask_for_glass() {
+        assert!(SurfaceStyle::Glass.translucent(true));
+        assert!(!SurfaceStyle::Glass.translucent(false), "no host, no glass");
+        assert!(!SurfaceStyle::Solid.translucent(true));
+        assert_eq!(SurfaceStyle::default(), SurfaceStyle::Glass);
     }
 
     #[test]

@@ -8,7 +8,7 @@ use gpui::{
 use crate::button::{Weight, button};
 use crate::cell::{Cell, LIST_WIDTH, Look};
 use crate::handoff::{HandoffBar, Move};
-use crate::model::{self, Agent, AgentState, Ask, Tier};
+use crate::model::{self, AgentState, AgentSummary as Agent, Ask, Tier};
 use crate::tokens::{Theme, radius, size, space, text};
 use crate::view::WovenShell;
 
@@ -61,17 +61,6 @@ pub fn answer_of(label: &str, ask: &Ask) -> Answer {
     }
 }
 
-pub fn logged(line: &model::LogLine) -> String {
-    let said = match line.site.is_empty() {
-        true => line.action.to_string(),
-        false => format!("{} · {}", line.action, line.site),
-    };
-    match line.refused.is_empty() {
-        true => said,
-        false => format!("{said} — refused"),
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Drawer {
     open: Option<Arc<str>>,
@@ -119,7 +108,7 @@ impl WovenShell {
         let entries = row.agents.into_iter().map(|agent| {
             let id = agent.id.clone();
             let opened = open.as_deref() == Some(agent.id.as_ref());
-            let color = match agent.state.needs_you() {
+            let color = match agent.state.amber() {
                 true => theme.signal,
                 false => theme.ink3,
             };
@@ -236,13 +225,15 @@ impl WovenShell {
         agent: &Agent,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
-        let lines: Vec<String> = agent.log.iter().take(size::LOG_LINES).map(logged).collect();
+        let lines: Vec<String> = (agent.log.iter().take(size::LOG_LINES))
+            .map(model::ActivityEntry::line)
+            .collect();
         let empty = lines.is_empty();
-        let watch = (agent.tab.is_some() || agent.handover.is_some()).then(|| {
+        let watch = {
             let id = agent.id.clone();
-            button(id_of("co-browse", agent), theme, "Co-Browse", Weight::Quiet)
-                .on_click(cx.listener(move |shell, _, _, cx| shell.open_co_browse(&id, cx)))
-        });
+            button(id_of("thread", agent), theme, "Open Thread", Weight::Quiet)
+                .on_click(cx.listener(move |shell, _, _, cx| shell.open_workspace(&id, cx)))
+        };
         let stop = {
             let id = agent.id.clone();
             button(id_of("stop", agent), theme, "Stop", Weight::Plain)
@@ -266,7 +257,7 @@ impl WovenShell {
                     .flex()
                     .justify_end()
                     .gap(px(space::LIST_GAP))
-                    .children(watch)
+                    .child(watch)
                     .child(stop),
             )
     }
@@ -275,7 +266,6 @@ impl WovenShell {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::LogLine;
 
     fn agent(id: &str, state: AgentState) -> Agent {
         Agent::new(id, id, state)
@@ -344,20 +334,5 @@ mod tests {
         drawer.toggle(&id);
         drawer.toggle(&id);
         assert_eq!(drawer.open(), None);
-    }
-
-    #[test]
-    fn a_log_line_names_its_site_and_any_refusal() {
-        let line = |site: &str, refused: &str| LogLine {
-            action: "click".into(),
-            site: site.into(),
-            refused: refused.into(),
-        };
-        assert_eq!(logged(&line("", "")), "click");
-        assert_eq!(logged(&line("shop.example", "")), "click · shop.example");
-        assert_eq!(
-            logged(&line("shop.example", "Look only")),
-            "click · shop.example — refused"
-        );
     }
 }

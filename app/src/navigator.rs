@@ -58,7 +58,7 @@ impl Tabs {
             .map(|space| space.id)
     }
 
-    pub fn woven(&self, agents: Vec<woven_ui::Agent>) -> woven_ui::Snapshot {
+    pub fn woven(&self, agents: Vec<woven_ui::AgentSummary>) -> woven_ui::Snapshot {
         let shown = self.shown();
         woven_ui::Snapshot {
             space: shown.map_or("", |space| space.name.as_str()).into(),
@@ -73,6 +73,7 @@ impl Tabs {
                 .collect(),
             selected: self.selected,
             agents,
+            ..Default::default()
         }
     }
 }

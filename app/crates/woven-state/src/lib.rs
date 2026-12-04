@@ -1,3 +1,4 @@
+pub mod archive;
 pub mod daily_count;
 pub mod panes;
 pub mod sort_by_site;

@@ -2,8 +2,12 @@ use std::sync::Arc;
 
 pub use woven_agents::TabInfo;
 pub use woven_agents::tier::Tier;
+pub use woven_state::archive::Archived;
 
-pub const RAIL_ANCHORS: usize = 6;
+pub use crate::edge_sense::{Edge, Slimming};
+pub use crate::tokens::SurfaceStyle;
+
+pub const PINNED_GRID: usize = 4;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum AgentState {
@@ -17,6 +21,10 @@ pub enum AgentState {
 impl AgentState {
     pub fn needs_you(self) -> bool {
         matches!(self, AgentState::Waiting | AgentState::Handoff)
+    }
+
+    pub fn amber(self) -> bool {
+        self == AgentState::Handoff
     }
 }
 
@@ -33,33 +41,223 @@ pub struct Handover {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct LogLine {
+pub struct ActivityEntry {
+    pub agent: Arc<str>,
     pub action: Arc<str>,
     pub site: Arc<str>,
     pub refused: Arc<str>,
+    pub when: Arc<str>,
+}
+
+impl ActivityEntry {
+    pub fn refused(&self) -> bool {
+        !self.refused.is_empty()
+    }
+
+    pub fn line(&self) -> String {
+        let said = match self.site.is_empty() {
+            true => self.action.to_string(),
+            false => format!("{} · {}", self.action, self.site),
+        };
+        match self.refused() {
+            true => format!("{said} — refused"),
+            false => said,
+        }
+    }
+
+    pub fn matches(&self, query: &str) -> bool {
+        let haystack = format!(
+            "{} {} {} {}",
+            self.agent, self.action, self.site, self.refused
+        )
+        .to_lowercase();
+        let query = query.to_lowercase();
+        query.split_whitespace().all(|word| haystack.contains(word))
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Agent {
+pub struct AgentSummary {
     pub id: Arc<str>,
     pub name: Arc<str>,
     pub state: AgentState,
     pub doing: Arc<str>,
     pub tab: Option<u64>,
+    pub site: Arc<str>,
     pub ask: Option<Ask>,
     pub handover: Option<Handover>,
-    pub log: Vec<LogLine>,
+    pub log: Vec<ActivityEntry>,
 }
 
-impl Agent {
+impl AgentSummary {
     pub fn new(id: &str, name: &str, state: AgentState) -> Self {
-        Agent {
+        AgentSummary {
             id: id.into(),
             name: name.into(),
             state,
             ..Default::default()
         }
     }
+
+    pub fn shown_tab(&self) -> Option<u64> {
+        (self.handover.as_ref().map(|handover| handover.tab)).or(self.tab)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpaceSummary {
+    pub id: u64,
+    pub name: Arc<str>,
+    pub profile: Arc<str>,
+    pub tabs: Vec<TabInfo>,
+    pub selected: u64,
+}
+
+impl SpaceSummary {
+    pub fn named(id: u64, name: &str) -> Self {
+        SpaceSummary {
+            id,
+            name: name.into(),
+            ..Default::default()
+        }
+    }
+
+    pub fn shown(&self) -> Option<&TabInfo> {
+        self.tabs.iter().find(|tab| tab.id == self.selected)
+    }
+
+    pub fn monogram(&self) -> String {
+        space_monogram(&self.name)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SiteGrant {
+    pub site: Arc<str>,
+    pub agent: Arc<str>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SecurityVerdict {
+    #[default]
+    Internal,
+    Secure,
+    NotSecure,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Call {
+    pub microphone: bool,
+    pub camera: bool,
+    pub muted: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Matches {
+    pub at: usize,
+    pub of: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PageState {
+    pub host: Arc<str>,
+    pub security: SecurityVerdict,
+    pub zoom: u16,
+    pub call: Option<Call>,
+    pub matches: Option<Matches>,
+    pub agents_blocked: bool,
+    pub extensions: Vec<Arc<str>>,
+    pub edge: Option<Edge>,
+}
+
+impl Default for PageState {
+    fn default() -> Self {
+        PageState {
+            host: "".into(),
+            security: SecurityVerdict::Internal,
+            zoom: 100,
+            call: None,
+            matches: None,
+            agents_blocked: false,
+            extensions: Vec::new(),
+            edge: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileKind {
+    Pdf,
+    Image,
+    Archive,
+    Audio,
+    Video,
+    Document,
+    App,
+    Other,
+}
+
+impl FileKind {
+    pub fn of(name: &str) -> FileKind {
+        let extension = (name.rsplit_once('.'))
+            .map(|(_, extension)| extension.to_ascii_lowercase())
+            .unwrap_or_default();
+        match extension.as_str() {
+            "pdf" => FileKind::Pdf,
+            "png" | "jpg" | "jpeg" | "gif" | "webp" | "heic" | "svg" => FileKind::Image,
+            "zip" | "gz" | "tgz" | "tar" | "7z" | "rar" | "xz" => FileKind::Archive,
+            "mp3" | "wav" | "flac" | "m4a" | "ogg" => FileKind::Audio,
+            "mp4" | "mov" | "mkv" | "webm" => FileKind::Video,
+            "doc" | "docx" | "txt" | "md" | "csv" | "xlsx" | "pages" | "key" => FileKind::Document,
+            "dmg" | "pkg" | "exe" | "msi" | "deb" | "appimage" => FileKind::App,
+            _ => FileKind::Other,
+        }
+    }
+
+    pub fn badge(self) -> &'static str {
+        match self {
+            FileKind::Pdf => "PDF",
+            FileKind::Image => "IMG",
+            FileKind::Archive => "ZIP",
+            FileKind::Audio => "AUD",
+            FileKind::Video => "VID",
+            FileKind::Document => "DOC",
+            FileKind::App => "APP",
+            FileKind::Other => "FILE",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Download {
+    pub id: u64,
+    pub name: Arc<str>,
+    pub progress: Option<f32>,
+}
+
+impl Download {
+    pub fn kind(&self) -> FileKind {
+        FileKind::of(&self.name)
+    }
+
+    pub fn active(&self) -> bool {
+        self.progress.is_some()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Media {
+    pub tab: u64,
+    pub title: Arc<str>,
+    pub playing: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Folder {
+    pub id: u64,
+    pub name: Arc<str>,
+    pub tabs: Vec<u64>,
+    pub open: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -67,11 +265,21 @@ pub struct Snapshot {
     pub space: Arc<str>,
     pub tabs: Vec<TabInfo>,
     pub selected: u64,
-    pub agents: Vec<Agent>,
+    pub agents: Vec<AgentSummary>,
+    pub space_id: u64,
+    pub spaces: Vec<SpaceSummary>,
+    pub folders: Vec<Folder>,
+    pub page: PageState,
+    pub downloads: Vec<Download>,
+    pub media: Option<Media>,
+    pub archive: Vec<Archived>,
+    pub surface: SurfaceStyle,
+    pub slimming: Slimming,
+    pub window_width: f32,
 }
 
 impl Snapshot {
-    pub fn kept(&self) -> impl Iterator<Item = &TabInfo> {
+    pub fn pinned(&self) -> impl Iterator<Item = &TabInfo> {
         self.tabs.iter().filter(|tab| tab.pinned)
     }
 
@@ -79,18 +287,55 @@ impl Snapshot {
         self.tabs.iter().filter(|tab| !tab.pinned)
     }
 
+    pub fn today(&self) -> impl Iterator<Item = &TabInfo> {
+        let filed: Vec<u64> = (self.folders.iter())
+            .flat_map(|folder| folder.tabs.iter().copied())
+            .collect();
+        self.open().filter(move |tab| !filed.contains(&tab.id))
+    }
+
+    pub fn in_folder<'a>(&'a self, folder: &'a Folder) -> impl Iterator<Item = &'a TabInfo> {
+        (folder.tabs.iter()).filter_map(|id| self.tabs.iter().find(|tab| tab.id == *id))
+    }
+
     pub fn anchors(&self) -> impl Iterator<Item = &TabInfo> {
-        self.kept().take(RAIL_ANCHORS)
+        self.pinned().take(PINNED_GRID)
+    }
+
+    pub fn selected_tab(&self) -> Option<&TabInfo> {
+        self.tabs.iter().find(|tab| tab.id == self.selected)
     }
 
     pub fn page_shown(&self) -> bool {
-        self.tabs
-            .iter()
-            .any(|tab| tab.id == self.selected && !tab.url.is_empty())
+        self.selected_tab().is_some_and(|tab| !tab.url.is_empty())
     }
 
-    pub fn agent(&self, id: &str) -> Option<&Agent> {
+    pub fn agent(&self, id: &str) -> Option<&AgentSummary> {
         self.agents.iter().find(|agent| agent.id.as_ref() == id)
+    }
+
+    pub fn monogram(&self) -> String {
+        space_monogram(&self.space)
+    }
+
+    pub fn neighbours(&self) -> (Option<&SpaceSummary>, Option<&SpaceSummary>) {
+        let Some(at) = self
+            .spaces
+            .iter()
+            .position(|space| space.id == self.space_id)
+        else {
+            return (None, None);
+        };
+        let before = at.checked_sub(1).and_then(|at| self.spaces.get(at));
+        (before, self.spaces.get(at + 1))
+    }
+
+    pub fn active_download(&self) -> Option<&Download> {
+        self.downloads.iter().find(|download| download.active())
+    }
+
+    pub fn edge(&self) -> Edge {
+        self.slimming.resolve(self.page.edge)
     }
 }
 
@@ -99,6 +344,28 @@ pub fn monogram(title: &str) -> String {
         .chars()
         .find(|c| c.is_alphanumeric())
         .map_or_else(|| "·".into(), |c| c.to_uppercase().collect())
+}
+
+pub fn space_monogram(name: &str) -> String {
+    let mut words = name
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty());
+    let first = words.next();
+    let second = words.next();
+    let upper = |c: char| c.to_uppercase().collect::<String>();
+    match (first, second) {
+        (Some(first), Some(second)) => {
+            (first.chars().next().map(upper).unwrap_or_default())
+                + &(second.chars().next().map(upper).unwrap_or_default())
+        }
+        (Some(word), None) => {
+            let mut chars = word.chars();
+            let head = chars.next().map(upper).unwrap_or_default();
+            let tail = chars.next().map(|c| c.to_lowercase().collect::<String>());
+            head + &tail.unwrap_or_default()
+        }
+        _ => "·".into(),
+    }
 }
 
 #[cfg(test)]
@@ -115,31 +382,40 @@ mod tests {
     }
 
     #[test]
-    fn kept_tabs_and_open_tabs_split_by_pin_and_keep_their_order() {
+    fn pinned_tabs_and_today_tabs_split_by_pin_and_folder_and_keep_their_order() {
         let snapshot = Snapshot {
             tabs: vec![
                 tab(1, "Mail", "https://mail.example", true),
                 tab(2, "Docs", "https://docs.example", false),
                 tab(3, "Chat", "https://chat.example", true),
                 tab(4, "News", "https://news.example", false),
+                tab(5, "Spec", "https://spec.example", false),
             ],
+            folders: vec![Folder {
+                id: 9,
+                name: "Launch".into(),
+                tabs: vec![5],
+                open: true,
+            }],
             ..Default::default()
         };
         let ids = |tabs: Vec<&TabInfo>| tabs.iter().map(|tab| tab.id).collect::<Vec<_>>();
-        assert_eq!(ids(snapshot.kept().collect()), [1, 3]);
-        assert_eq!(ids(snapshot.open().collect()), [2, 4]);
+        assert_eq!(ids(snapshot.pinned().collect()), [1, 3]);
+        assert_eq!(ids(snapshot.open().collect()), [2, 4, 5]);
+        assert_eq!(ids(snapshot.today().collect()), [2, 4]);
+        assert_eq!(ids(snapshot.in_folder(&snapshot.folders[0]).collect()), [5]);
     }
 
     #[test]
-    fn the_rail_anchors_at_most_a_two_by_three_grid_of_kept_tabs() {
+    fn the_pinned_grid_is_two_by_two() {
         let snapshot = Snapshot {
             tabs: (1..=9)
-                .map(|id| tab(id, "Kept", "https://example.com", true))
+                .map(|id| tab(id, "Pinned", "https://example.com", true))
                 .collect(),
             ..Default::default()
         };
-        assert_eq!(snapshot.anchors().count(), 6);
-        assert_eq!(snapshot.kept().count(), 9);
+        assert_eq!(snapshot.anchors().count(), 4);
+        assert_eq!(snapshot.pinned().count(), 9);
     }
 
     #[test]
@@ -160,11 +436,11 @@ mod tests {
     }
 
     #[test]
-    fn an_agent_is_found_by_its_id_and_only_waits_and_handoffs_need_you() {
+    fn an_agent_is_found_by_its_id_and_only_a_handoff_is_amber() {
         let snapshot = Snapshot {
             agents: vec![
-                Agent::new("task-1", "Claude", AgentState::Working),
-                Agent::new("task-2", "Codex", AgentState::Handoff),
+                AgentSummary::new("task-1", "Claude", AgentState::Working),
+                AgentSummary::new("task-2", "Codex", AgentState::Handoff),
             ],
             ..Default::default()
         };
@@ -173,15 +449,17 @@ mod tests {
             Some("Codex")
         );
         assert_eq!(snapshot.agent("task-3"), None);
-        let needs: Vec<bool> = [
+        let states = [
             AgentState::Idle,
             AgentState::Working,
             AgentState::Waiting,
             AgentState::Handoff,
-        ]
-        .map(AgentState::needs_you)
-        .into();
-        assert_eq!(needs, [false, false, true, true]);
+        ];
+        assert_eq!(
+            states.map(AgentState::needs_you),
+            [false, false, true, true]
+        );
+        assert_eq!(states.map(AgentState::amber), [false, false, false, true]);
     }
 
     #[test]
@@ -190,5 +468,99 @@ mod tests {
         assert_eq!(monogram("ßtraße"), "SS");
         assert_eq!(monogram("9to5"), "9");
         assert_eq!(monogram("—"), "·");
+    }
+
+    #[test]
+    fn a_space_monogram_takes_two_letters_from_its_name() {
+        assert_eq!(space_monogram("Nordic Bank"), "NB");
+        assert_eq!(space_monogram("acme corp & co"), "AC");
+        assert_eq!(space_monogram("Work"), "Wo");
+        assert_eq!(space_monogram("x"), "X");
+        assert_eq!(space_monogram("  — "), "·");
+    }
+
+    #[test]
+    fn the_neighbours_are_the_spaces_on_either_side_without_wrapping() {
+        let mut snapshot = Snapshot {
+            spaces: vec![
+                SpaceSummary::named(1, "Acme"),
+                SpaceSummary::named(2, "Nordic Bank"),
+                SpaceSummary::named(3, "Meridian"),
+            ],
+            space_id: 2,
+            ..Default::default()
+        };
+        let names = |snapshot: &Snapshot| {
+            let (before, after) = snapshot.neighbours();
+            (
+                before.map(|space| space.name.to_string()),
+                after.map(|space| space.name.to_string()),
+            )
+        };
+        assert_eq!(
+            names(&snapshot),
+            (Some("Acme".into()), Some("Meridian".into()))
+        );
+        snapshot.space_id = 1;
+        assert_eq!(names(&snapshot), (None, Some("Nordic Bank".into())));
+        snapshot.space_id = 3;
+        assert_eq!(names(&snapshot), (Some("Nordic Bank".into()), None));
+        snapshot.space_id = 8;
+        assert_eq!(names(&snapshot), (None, None));
+    }
+
+    #[test]
+    fn a_download_wears_the_badge_of_its_file_type() {
+        let badge = |name: &str| FileKind::of(name).badge();
+        assert_eq!(badge("Statement.PDF"), "PDF");
+        assert_eq!(badge("photo.heic"), "IMG");
+        assert_eq!(badge("source.tar.gz"), "ZIP");
+        assert_eq!(badge("Woven.dmg"), "APP");
+        assert_eq!(badge("README"), "FILE");
+        let snapshot = Snapshot {
+            downloads: vec![
+                Download {
+                    id: 1,
+                    name: "a.pdf".into(),
+                    progress: None,
+                },
+                Download {
+                    id: 2,
+                    name: "b.zip".into(),
+                    progress: Some(0.4),
+                },
+            ],
+            ..Default::default()
+        };
+        assert_eq!(snapshot.active_download().map(|it| it.id), Some(2));
+    }
+
+    #[test]
+    fn an_activity_entry_reads_as_one_line_and_filters_by_words() {
+        let entry = ActivityEntry {
+            agent: "Claude".into(),
+            action: "click".into(),
+            site: "shop.example".into(),
+            refused: "".into(),
+            when: "now".into(),
+        };
+        assert_eq!(entry.line(), "click · shop.example");
+        assert!(entry.matches("CLAUDE shop"));
+        assert!(!entry.matches("codex"));
+        let refused = ActivityEntry {
+            refused: "Look only".into(),
+            ..entry
+        };
+        assert_eq!(refused.line(), "click · shop.example — refused");
+    }
+
+    #[test]
+    fn the_edge_follows_the_page_unless_the_user_overrides_it() {
+        let mut snapshot = Snapshot::default();
+        assert_eq!(snapshot.edge(), Edge::Busy, "an unsensed page yields");
+        snapshot.page.edge = Some(Edge::Clear);
+        assert_eq!(snapshot.edge(), Edge::Clear);
+        snapshot.slimming = Slimming::AlwaysBezel;
+        assert_eq!(snapshot.edge(), Edge::Busy);
     }
 }

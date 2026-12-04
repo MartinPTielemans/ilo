@@ -1,5 +1,6 @@
 use gpui::{Div, ElementId, FontWeight, SharedString, Stateful, div, prelude::*, px, rgba};
 
+use crate::icon::{Icon, icon};
 use crate::tokens::{Theme, size, space, text};
 
 #[cfg(test)]
@@ -59,6 +60,28 @@ pub fn button(
             .text_color(rgba(theme.button_ink))
             .font_weight(FontWeight::SEMIBOLD),
     }
+}
+
+pub fn icon_button(
+    id: impl Into<ElementId>,
+    theme: &'static Theme,
+    shape: Icon,
+    label: &'static str,
+) -> Stateful<Div> {
+    #[cfg(test)]
+    BUILT.with_borrow_mut(|built| built.push(label.to_string()));
+    #[cfg(not(test))]
+    let _ = label;
+    div()
+        .id(id.into())
+        .flex_none()
+        .size(px(size::BUTTON - 4.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px((size::BUTTON - 4.) / 2.))
+        .hover(|button| button.bg(rgba(theme.fill)))
+        .child(icon(shape, size::ICON, theme.ink2))
 }
 
 #[cfg(test)]

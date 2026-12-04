@@ -7,7 +7,10 @@ use gpui::{
     App, AppContext, Bounds, TitlebarOptions, WeakEntity, WindowBounds, WindowOptions, point, px,
     size,
 };
-use woven_ui::{Agent, AgentState, Answer, CoBrowse, Handover, LogLine, Move, WovenShell};
+use woven_ui::{
+    ActivityEntry as LogLine, AgentState, AgentSummary as Agent, Answer, Handover, Move,
+    SheetAction, WovenShell,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Scene {
@@ -34,6 +37,7 @@ impl Scene {
                 action: "Read the page".into(),
                 site: "flights.example".into(),
                 refused: "".into(),
+                ..Default::default()
             }],
             ..Agent::new("research", "Research", AgentState::Working)
         };
@@ -274,11 +278,12 @@ impl woven_ui::Host for Stage {
         log!("preview: ui2 focus {agent}");
     }
 
-    fn co_browse(&self, split: Option<&CoBrowse>, _: &mut App) {
-        log!(
-            "preview: ui2 co-browse {:?}",
-            split.map(|split| &split.agent)
-        );
+    fn workspace(&self, agent: Option<&str>, _: &mut App) {
+        log!("preview: ui2 workspace {agent:?}");
+    }
+
+    fn sheet(&self, action: SheetAction, _: &mut App) {
+        log!("preview: ui2 sheet {action:?}");
     }
 
     fn handoff(&self, agent: &str, tab: u64, step: Move, _: &mut App) {

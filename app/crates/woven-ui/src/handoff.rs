@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use crate::button::{Weight, button};
-use crate::model::{Agent, AgentState};
+use crate::model::{AgentState, AgentSummary as Agent};
 use crate::tokens::{Theme, radius, size, space, text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

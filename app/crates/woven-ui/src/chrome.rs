@@ -1,3 +1,4 @@
+use crate::edge_sense::Edge;
 use crate::tokens::{motion, size, space};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +21,7 @@ pub struct Chrome {
     page_shown: bool,
     near: bool,
     rail_hovered: bool,
+    edge: Edge,
 }
 
 pub const SHEET_RIGHT: f32 = space::SHEET_INSET + size::SHEET;
@@ -31,6 +33,7 @@ impl Chrome {
             page_shown,
             near: true,
             rail_hovered: false,
+            edge: Edge::Busy,
         }
     }
 
@@ -39,7 +42,7 @@ impl Chrome {
     }
 
     fn resting(&self) -> Mode {
-        match self.near || !self.page_shown {
+        match self.near || !self.page_shown || self.edge == Edge::Clear {
             true => Mode::Rail,
             false => Mode::Bezel,
         }
@@ -99,6 +102,14 @@ impl Chrome {
 
     pub fn page_shown(&mut self, shown: bool) -> Dwell {
         self.page_shown = shown;
+        match self.mode {
+            Mode::Sheet => Dwell::Keep,
+            _ => self.rest(),
+        }
+    }
+
+    pub fn sensed(&mut self, edge: Edge) -> Dwell {
+        self.edge = edge;
         match self.mode {
             Mode::Sheet => Dwell::Keep,
             _ => self.rest(),
@@ -224,6 +235,32 @@ mod tests {
         chrome.dwell_elapsed();
         chrome.pointer_at(SHEET_RIGHT + 200.);
         assert_eq!(chrome.mode(), Mode::Bezel);
+    }
+
+    #[test]
+    fn a_page_with_a_clear_left_edge_keeps_the_rail_and_a_web_app_slims_it() {
+        let mut chrome = reading();
+        assert_eq!(chrome.mode(), Mode::Bezel, "an unsensed page yields");
+        chrome.sensed(Edge::Clear);
+        assert_eq!(chrome.mode(), Mode::Rail);
+        chrome.pointer_at(900.);
+        assert_eq!(
+            chrome.mode(),
+            Mode::Rail,
+            "nothing to cover, nothing to slim for"
+        );
+        chrome.sensed(Edge::Busy);
+        assert_eq!(chrome.mode(), Mode::Bezel);
+        chrome.rail_hovered(true);
+        chrome.rail_hovered(true);
+        chrome.dwell_elapsed();
+        chrome.sensed(Edge::Clear);
+        chrome.sensed(Edge::Busy);
+        assert_eq!(
+            chrome.mode(),
+            Mode::Sheet,
+            "sensing never yanks an open sheet"
+        );
     }
 
     #[test]

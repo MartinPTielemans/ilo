@@ -9,7 +9,23 @@ pub struct Rect {
     pub height: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pt {
+    pub x: f32,
+    pub y: f32,
+}
+
+impl Pt {
+    pub fn new(x: f32, y: f32) -> Self {
+        Pt { x, y }
+    }
+}
+
 impl Rect {
+    pub fn contains(&self, point: Pt) -> bool {
+        (self.x..=self.right()).contains(&point.x) && (self.y..=self.bottom()).contains(&point.y)
+    }
+
     pub fn right(&self) -> f32 {
         self.x + self.width
     }
@@ -46,13 +62,23 @@ fn stack(count: usize, item: f32, gap: f32) -> f32 {
 
 fn rail_height(anchors: usize, tabs: usize) -> f32 {
     let rows = anchors.div_ceil(ANCHOR_COLUMNS);
-    let anchors = stack(rows, size::RAIL_ICON, space::GRID_GAP);
-    let tabs = stack(tabs, size::RAIL_TAB_HEIGHT, space::LIST_GAP);
-    let between = match anchors > 0. && tabs > 0. {
-        true => space::RAIL_SECTION,
-        false => 0.,
+    let parts = [
+        size::RAIL_HEAD,
+        stack(rows, size::RAIL_ICON, space::GRID_GAP),
+        stack(tabs, size::RAIL_TAB_HEIGHT, space::LIST_GAP),
+    ];
+    let shown = parts.iter().filter(|part| **part > 0.).count();
+    let between = shown.saturating_sub(1) as f32 * space::RAIL_SECTION;
+    (2. * space::RAIL_PAD + parts.iter().sum::<f32>() + between).max(size::RAIL)
+}
+
+pub fn rail_first_tab(anchors: usize) -> f32 {
+    let rows = anchors.div_ceil(ANCHOR_COLUMNS);
+    let anchors = match rows {
+        0 => 0.,
+        rows => stack(rows, size::RAIL_ICON, space::GRID_GAP) + space::RAIL_SECTION,
     };
-    (2. * space::RAIL_PAD + anchors + between + tabs).max(size::RAIL)
+    space::RAIL_PAD + size::RAIL_HEAD + space::RAIL_SECTION + anchors
 }
 
 pub fn bezel_tick(selected: bool) -> f32 {
@@ -166,21 +192,26 @@ mod tests {
     }
 
     #[test]
-    fn the_rail_grows_by_its_anchor_rows_and_tab_items() {
+    fn the_rail_grows_by_its_monogram_anchor_rows_and_tab_items() {
+        let head = 2. * space::RAIL_PAD + size::RAIL_HEAD;
         let empty = surface(Mode::Rail, 900., 0, 0, None).rect.height;
-        assert_eq!(empty, size::RAIL, "an empty rail is a round pill");
+        assert_eq!(empty, head, "an empty rail holds just its Space monogram");
         let one_tab = surface(Mode::Rail, 900., 0, 1, Some(0)).rect.height;
-        assert_eq!(one_tab, 2. * space::RAIL_PAD + size::RAIL_TAB_HEIGHT);
-        let anchors = surface(Mode::Rail, 900., 6, 0, None).rect.height;
-        let rows = 3. * size::RAIL_ICON + 2. * space::GRID_GAP;
-        assert_eq!(anchors, 2. * space::RAIL_PAD + rows);
-        let both = surface(Mode::Rail, 900., 6, 1, Some(0)).rect.height;
+        assert_eq!(one_tab, head + space::RAIL_SECTION + size::RAIL_TAB_HEIGHT);
+        let anchors = surface(Mode::Rail, 900., 4, 0, None).rect.height;
+        let rows = 2. * size::RAIL_ICON + space::GRID_GAP;
+        assert_eq!(anchors, head + space::RAIL_SECTION + rows);
+        let both = surface(Mode::Rail, 900., 4, 1, Some(0)).rect.height;
         assert_eq!(
             both,
-            2. * space::RAIL_PAD + rows + space::RAIL_SECTION + size::RAIL_TAB_HEIGHT
+            head + 2. * space::RAIL_SECTION + rows + size::RAIL_TAB_HEIGHT
         );
-        let five = surface(Mode::Rail, 900., 5, 0, None).rect.height;
-        assert_eq!(five, anchors, "five anchors still take three rows");
+        let three = surface(Mode::Rail, 900., 3, 0, None).rect.height;
+        assert_eq!(three, anchors, "three anchors still take two rows");
+        assert_eq!(
+            rail_first_tab(4),
+            space::RAIL_PAD + size::RAIL_HEAD + 2. * space::RAIL_SECTION + rows
+        );
     }
 
     #[test]

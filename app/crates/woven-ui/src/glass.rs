@@ -1,7 +1,13 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
-use gpui::{Bounds, IntoElement, Pixels, Size, Styled, Window, WindowId, canvas};
+use gpui::{
+    Background, Bounds, BoxShadow, Div, IntoElement, ParentElement, Pixels, Size, Styled, Window,
+    WindowId, canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px, rgba,
+};
+
+use crate::cell::line;
+use crate::tokens::{SurfaceStyle, Theme};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Plate {
@@ -49,4 +55,54 @@ pub fn plate(radius: f32, dark: bool) -> impl IntoElement {
     .top_0()
     .left_0()
     .size_full()
+}
+
+pub fn translucent(style: SurfaceStyle) -> bool {
+    style.translucent(live())
+}
+
+pub fn fill(theme: &Theme, style: SurfaceStyle) -> Background {
+    match translucent(style) {
+        true => linear_gradient(
+            155.,
+            linear_color_stop(rgba(theme.glass_top), 0.),
+            linear_color_stop(rgba(theme.glass_bottom), 1.),
+        ),
+        false => rgba(theme.glass_solid).into(),
+    }
+}
+
+pub fn shadows(theme: &Theme) -> Vec<BoxShadow> {
+    vec![
+        BoxShadow {
+            color: rgba(theme.glass_rim).into(),
+            offset: point(px(0.), px(1.)),
+            blur_radius: px(0.),
+            spread_radius: px(0.),
+            inset: true,
+        },
+        line(theme.glass_line),
+        BoxShadow {
+            color: rgba(theme.glass_shadow).into(),
+            offset: point(px(0.), px(20.)),
+            blur_radius: px(50.),
+            spread_radius: px(0.),
+            inset: false,
+        },
+    ]
+}
+
+pub fn dark(theme: &Theme) -> bool {
+    std::ptr::eq(theme, Theme::of(true))
+}
+
+pub fn pane(theme: &'static Theme, style: SurfaceStyle, radius: f32) -> Div {
+    div()
+        .relative()
+        .rounded(px(radius))
+        .bg(fill(theme, style))
+        .shadow(shadows(theme))
+        .when(translucent(style), |pane| {
+            pane.child(plate(radius, dark(theme)))
+        })
 }

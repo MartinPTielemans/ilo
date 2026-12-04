@@ -8,8 +8,9 @@ use gpui::{
 
 use crate::cell::{Cell, line, monogram};
 use crate::glass;
+use crate::icon::Icon;
 use crate::layout::Rect;
-use crate::model::{self, AgentState, TabInfo};
+use crate::model::{self, AgentState, AgentSummary, SpaceSummary as Space, TabInfo};
 use crate::tokens::{Theme, radius, size, space, text};
 
 pub const FRAME_WIDTH: f32 = 1440.;
@@ -30,36 +31,14 @@ pub const AGENT_WIDTH: f32 = 220.;
 pub const AGENTS_TOP: f32 = 40.;
 pub const STRIP_TABS: usize = 8;
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Space {
-    pub id: u64,
-    pub name: Arc<str>,
-    pub profile: Arc<str>,
-    pub tabs: Vec<TabInfo>,
-    pub selected: u64,
-}
-
-impl Space {
-    pub fn shown(&self) -> Option<&TabInfo> {
-        self.tabs.iter().find(|tab| tab.id == self.selected)
-    }
-
-    pub fn strip(&self) -> (Vec<&TabInfo>, Vec<&TabInfo>) {
-        let kept: Vec<&TabInfo> = self.tabs.iter().filter(|tab| tab.pinned).collect();
-        let room = STRIP_TABS.saturating_sub(kept.len());
-        let open = (self.tabs.iter())
-            .filter(|tab| !tab.pinned)
-            .take(room)
-            .collect();
-        (kept.into_iter().take(STRIP_TABS).collect(), open)
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct AgentWindow {
-    pub name: Arc<str>,
-    pub state: AgentState,
-    pub tab: TabInfo,
+pub fn strip_of(space: &Space) -> (Vec<&TabInfo>, Vec<&TabInfo>) {
+    let pinned: Vec<&TabInfo> = space.tabs.iter().filter(|tab| tab.pinned).collect();
+    let room = STRIP_TABS.saturating_sub(pinned.len());
+    let open = (space.tabs.iter())
+        .filter(|tab| !tab.pinned)
+        .take(room)
+        .collect();
+    (pinned.into_iter().take(STRIP_TABS).collect(), open)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,7 +62,7 @@ pub enum Command {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stage {
     spaces: Vec<Space>,
-    agents: Vec<AgentWindow>,
+    agents: Vec<AgentSummary>,
     came_from: u64,
     focus: Focus,
     renaming: Option<(u64, String)>,
@@ -91,7 +70,7 @@ pub struct Stage {
 }
 
 impl Stage {
-    pub fn new(spaces: Vec<Space>, current: u64, agents: Vec<AgentWindow>) -> Self {
+    pub fn new(spaces: Vec<Space>, current: u64, agents: Vec<AgentSummary>) -> Self {
         let at = spaces.iter().position(|space| space.id == current);
         Self {
             focus: at.map_or(Focus::New, Focus::Space),
@@ -123,7 +102,7 @@ impl Stage {
         self.deleted.is_some()
     }
 
-    pub fn active_agents(&self) -> Vec<&AgentWindow> {
+    pub fn active_agents(&self) -> Vec<&AgentSummary> {
         (self.agents.iter())
             .filter(|agent| agent.state != AgentState::Idle)
             .collect()
@@ -139,7 +118,7 @@ impl Stage {
         }
     }
 
-    pub fn set_spaces(&mut self, spaces: Vec<Space>, agents: Vec<AgentWindow>) {
+    pub fn set_spaces(&mut self, spaces: Vec<Space>, agents: Vec<AgentSummary>) {
         let focused = match self.focus {
             Focus::Space(at) => self.spaces.get(at).map(|space| space.id),
             _ => None,
@@ -384,7 +363,7 @@ impl StageView {
     pub fn set_spaces(
         &mut self,
         spaces: Vec<Space>,
-        agents: Vec<AgentWindow>,
+        agents: Vec<AgentSummary>,
         cx: &mut Context<Self>,
     ) {
         self.stage.set_spaces(spaces, agents);
@@ -636,22 +615,32 @@ impl StageView {
         let focus = self.stage.focus;
         let cells: Vec<Cell> = (active.iter().enumerate())
             .map(|(at, agent)| {
-                let (cue, color) = match agent.state.needs_you() {
-                    true => ("needs you", theme.signal),
-                    false => ("working", theme.ink3),
+                let (cue, color) = match agent.state {
+                    AgentState::Handoff => ("your step", theme.signal),
+                    AgentState::Waiting => ("needs you", theme.ink2),
+                    _ => ("working", theme.ink3),
                 };
                 let name = agent.name.clone();
-                let label = format!("{} · {}", agent.name, agent.tab.title);
-                Cell::new(("woven-stage-agent", at), theme, AGENT_WIDTH, "✦", label)
-                    .cue(cue, color)
-                    .look(match focus == Focus::Agent(at) {
-                        true => crate::cell::Look::Lifted,
-                        false => crate::cell::Look::Well,
-                    })
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        view.stage.point_at(Focus::Agent(at));
-                        view.run(Some(Command::OpenAgent(name.clone())), cx);
-                    }))
+                let label = match agent.site.is_empty() {
+                    true => agent.name.to_string(),
+                    false => format!("{} · {}", agent.name, agent.site),
+                };
+                Cell::new(
+                    ("woven-stage-agent", at),
+                    theme,
+                    AGENT_WIDTH,
+                    Icon::Agent,
+                    label,
+                )
+                .cue(cue, color)
+                .look(match focus == Focus::Agent(at) {
+                    true => crate::cell::Look::Lifted,
+                    false => crate::cell::Look::Well,
+                })
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.stage.point_at(Focus::Agent(at));
+                    view.run(Some(Command::OpenAgent(name.clone())), cx);
+                }))
             })
             .collect();
         Some(
@@ -700,7 +689,7 @@ fn miniature(theme: &'static Theme, space: &Space, front: bool) -> impl IntoElem
 }
 
 fn strip(theme: &'static Theme, space: &Space) -> impl IntoElement {
-    let (kept, open) = space.strip();
+    let (kept, open) = strip_of(space);
     let tile = |tab: &TabInfo| {
         div()
             .flex_none()
@@ -813,11 +802,11 @@ mod tests {
         ]
     }
 
-    fn agent(name: &str, state: AgentState) -> AgentWindow {
-        AgentWindow {
-            name: name.into(),
-            state,
-            tab: tab(90, "Fares", "https://rail.example", false),
+    fn agent(name: &str, state: AgentState) -> AgentSummary {
+        AgentSummary {
+            site: "rail.example".into(),
+            tab: Some(90),
+            ..AgentSummary::new(name, name, state)
         }
     }
 
@@ -963,7 +952,7 @@ mod tests {
         busy.tabs = (0..12)
             .map(|id| tab(id, "Tab", "https://a.example", id < 3))
             .collect();
-        let (kept, open) = busy.strip();
+        let (kept, open) = strip_of(&busy);
         assert_eq!(kept.len(), 3);
         assert_eq!(open.len(), STRIP_TABS - 3);
         assert!(open.iter().all(|tab| !tab.pinned));
@@ -1011,7 +1000,7 @@ mod tests {
 
     fn open(
         cx: &mut TestAppContext,
-        agents: Vec<AgentWindow>,
+        agents: Vec<AgentSummary>,
     ) -> (
         gpui::Entity<StageView>,
         Rc<Recorder>,

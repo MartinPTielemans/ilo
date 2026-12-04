@@ -1,9 +1,41 @@
 use gpui::{
-    App, BoxShadow, ClickEvent, ElementId, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled, Window, div, point, prelude::*, px, rgba,
+    App, BoxShadow, ClickEvent, ElementId, IntoElement, MouseButton, MouseDownEvent, ParentElement,
+    RenderOnce, SharedString, Styled, Window, div, point, prelude::*, px, rgba,
 };
 
+use crate::icon::{Icon, icon};
 use crate::tokens::{Theme, radius, size, space, text};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Glyph {
+    Letter(SharedString),
+    Vector(Icon),
+}
+
+impl From<Icon> for Glyph {
+    fn from(icon: Icon) -> Self {
+        Glyph::Vector(icon)
+    }
+}
+
+impl From<String> for Glyph {
+    fn from(letter: String) -> Self {
+        Glyph::Letter(letter.into())
+    }
+}
+
+impl From<&'static str> for Glyph {
+    fn from(letter: &'static str) -> Self {
+        Glyph::Letter(letter.into())
+    }
+}
+
+pub fn glyph(theme: &Theme, side: f32, glyph: Glyph) -> gpui::AnyElement {
+    match glyph {
+        Glyph::Letter(letter) => monogram(theme, side, letter).into_any_element(),
+        Glyph::Vector(shape) => icon(shape, side, theme.ink2).into_any_element(),
+    }
+}
 
 pub const LABEL_LEFT: f32 = space::CELL_PAD + size::ICON + space::CELL_GAP;
 pub const LIST_WIDTH: f32 = size::SHEET - 2. * space::SHEET_PAD;
@@ -18,17 +50,19 @@ pub enum Look {
 }
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+type OnPress = Box<dyn Fn(&MouseDownEvent, &mut Window, &mut App) + 'static>;
 
 #[derive(IntoElement)]
 pub struct Cell {
     id: ElementId,
     theme: &'static Theme,
     width: f32,
-    icon: SharedString,
+    icon: Glyph,
     label: SharedString,
     cue: Option<(SharedString, u32)>,
     look: Look,
     on_click: Option<OnClick>,
+    on_press: Option<OnPress>,
 }
 
 impl Cell {
@@ -36,7 +70,7 @@ impl Cell {
         id: impl Into<ElementId>,
         theme: &'static Theme,
         width: f32,
-        icon: impl Into<SharedString>,
+        icon: impl Into<Glyph>,
         label: impl Into<SharedString>,
     ) -> Self {
         Self {
@@ -48,6 +82,7 @@ impl Cell {
             cue: None,
             look: Look::Plain,
             on_click: None,
+            on_press: None,
         }
     }
 
@@ -58,6 +93,14 @@ impl Cell {
 
     pub fn look(mut self, look: Look) -> Self {
         self.look = look;
+        self
+    }
+
+    pub fn on_press(
+        mut self,
+        on_press: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_press = Some(Box::new(on_press));
         self
     }
 
@@ -113,7 +156,7 @@ impl RenderOnce for Cell {
             .rounded(px(radius::CELL))
             .text_size(px(text::LABEL))
             .text_color(rgba(label_color))
-            .child(monogram(theme, size::ICON, self.icon))
+            .child(glyph(theme, size::ICON, self.icon))
             .child(div().flex_1().min_w_0().truncate().child(self.label))
             .when_some(self.cue, |cell, (cue, color)| {
                 cell.child(
@@ -139,6 +182,10 @@ impl RenderOnce for Cell {
                 .bg(rgba(theme.well))
                 .shadow(vec![line(theme.well_line)]),
             Look::Plain | Look::Quiet => cell,
+        };
+        let cell = match self.on_press {
+            Some(on_press) => cell.on_mouse_down(MouseButton::Left, on_press),
+            None => cell,
         };
         match self.on_click {
             Some(on_click) => cell

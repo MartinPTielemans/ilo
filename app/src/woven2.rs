@@ -12,7 +12,8 @@ use gpui::{
     WindowBounds, WindowKind, WindowOptions, point, prelude::*, px, size,
 };
 use woven_ui::{
-    Agent, AgentState, Answer, Ask, CoBrowse, Handover, LogLine, Move, Snapshot, WovenShell,
+    ActivityEntry as LogLine, AgentState, AgentSummary as Agent, Answer, Ask, Handover, Move,
+    SheetAction, Snapshot, WovenShell,
 };
 
 use crate::{CX, ns_view, platform};
@@ -41,24 +42,23 @@ impl woven_ui::Host for Glue {
         show_task(agent, cx);
     }
 
-    fn co_browse(&self, split: Option<&CoBrowse>, cx: &mut App) {
-        match split {
-            Some(split) => {
-                log!(
-                    "browser: ui2 co-browse {} tab {} share {}",
-                    split.agent,
-                    split.tab,
-                    split.share
-                );
-                show_task(&split.agent, cx);
+    fn workspace(&self, agent: Option<&str>, cx: &mut App) {
+        match agent {
+            Some(agent) => {
+                log!("browser: ui2 thread {agent}");
+                show_task(agent, cx);
             }
             None => {
-                log!("browser: ui2 co-browse closed");
+                log!("browser: ui2 thread closed");
                 if let Some(shell) = self.shell.upgrade() {
                     shell.update(cx, |shell, cx| shell.close_task(cx));
                 }
             }
         }
+    }
+
+    fn sheet(&self, action: SheetAction, _: &mut App) {
+        log!("browser: ui2 sheet {action:?}");
     }
 
     fn handoff(&self, agent: &str, tab: u64, step: Move, cx: &mut App) {
@@ -110,6 +110,7 @@ fn log_of(agents: &Agents, agent: &str) -> Vec<LogLine> {
             action: entry.action.as_ref().into(),
             site: entry.site.as_ref().into(),
             refused: entry.refused.as_ref().into(),
+            ..Default::default()
         })
         .collect()
 }
@@ -158,6 +159,7 @@ fn card_agent(card: &Card, agents: &Agents) -> Agent {
         ask,
         handover,
         log: log_of(agents, logged_as(agents, &card.agent)),
+        ..Default::default()
     }
 }
 
@@ -193,6 +195,7 @@ fn live_agents(cx: &App) -> Vec<Agent> {
                     line: why.as_ref().into(),
                 }),
                 log: log_of(agents, &status.agent),
+                ..Default::default()
             }
         });
     live.extend(outside);

@@ -1,0 +1,769 @@
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui::{
+    App, Context, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, Render, SharedString,
+    Window, div, prelude::*, px, rgba,
+};
+use woven_text_input::TextInput;
+
+use crate::cell::{line, monogram};
+use crate::glass;
+use crate::icon::{Icon, icon};
+use crate::layout::Rect;
+use crate::model::{self, SurfaceStyle, TabInfo, Tier};
+use crate::tokens::{Theme, radius, size, space, text};
+use crate::view::theme_of;
+
+pub const CHIPS: usize = 6;
+pub const MENU_WIDTH: f32 = 240.;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FieldMode {
+    #[default]
+    Search,
+    Ask,
+}
+
+impl FieldMode {
+    pub const ALL: [FieldMode; 2] = [FieldMode::Search, FieldMode::Ask];
+
+    pub fn toggled(self) -> FieldMode {
+        match self {
+            FieldMode::Search => FieldMode::Ask,
+            FieldMode::Ask => FieldMode::Search,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            FieldMode::Search => "Search",
+            FieldMode::Ask => "Ask",
+        }
+    }
+
+    pub fn icon(self) -> Icon {
+        match self {
+            FieldMode::Search => Icon::Search,
+            FieldMode::Ask => Icon::Ask,
+        }
+    }
+
+    pub fn placeholder(self) -> &'static str {
+        match self {
+            FieldMode::Search => "Search or enter an address",
+            FieldMode::Ask => "Ask an agent to do something",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placement {
+    OverPage,
+    EmptySpace,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModelChoice {
+    pub provider: Arc<str>,
+    pub id: Arc<str>,
+    pub label: Arc<str>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Effort {
+    Low,
+    #[default]
+    Medium,
+    High,
+}
+
+impl Effort {
+    pub const ALL: [Effort; 3] = [Effort::Low, Effort::Medium, Effort::High];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Effort::Low => "Low effort",
+            Effort::Medium => "Medium effort",
+            Effort::High => "High effort",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pill {
+    Model,
+    Effort,
+    Tier,
+}
+
+pub const PILLS: [Pill; 3] = [Pill::Model, Pill::Effort, Pill::Tier];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Composer {
+    pub model: usize,
+    pub effort: Effort,
+    pub tier: Tier,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Submit {
+    Search(String),
+    Ask {
+        prompt: String,
+        model: ModelChoice,
+        effort: Effort,
+        tier: Tier,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ComposerState {
+    pub models: Vec<ModelChoice>,
+    pub composer: Composer,
+    pub menu: Option<Pill>,
+}
+
+impl ComposerState {
+    pub fn new(models: Vec<ModelChoice>, composer: Composer) -> Self {
+        let model = composer.model.min(models.len().saturating_sub(1));
+        Self {
+            models,
+            composer: Composer { model, ..composer },
+            menu: None,
+        }
+    }
+
+    pub fn model(&self) -> Option<&ModelChoice> {
+        self.models.get(self.composer.model)
+    }
+
+    pub fn label(&self, pill: Pill) -> String {
+        match pill {
+            Pill::Model => (self.model()).map_or_else(
+                || "Connect a provider".into(),
+                |model| model.label.to_string(),
+            ),
+            Pill::Effort => self.composer.effort.label().into(),
+            Pill::Tier => self.composer.tier.label().into(),
+        }
+    }
+
+    pub fn options(&self, pill: Pill) -> Vec<(String, String)> {
+        match pill {
+            Pill::Model => (self.models.iter())
+                .map(|model| (model.label.to_string(), model.provider.to_string()))
+                .collect(),
+            Pill::Effort => (Effort::ALL.iter())
+                .map(|effort| (effort.label().into(), String::new()))
+                .collect(),
+            Pill::Tier => (Tier::ALL.iter())
+                .map(|tier| (tier.label().into(), String::new()))
+                .collect(),
+        }
+    }
+
+    pub fn chosen(&self, pill: Pill) -> usize {
+        let effort = self.composer.effort;
+        let tier = self.composer.tier;
+        match pill {
+            Pill::Model => self.composer.model,
+            Pill::Effort => Effort::ALL.iter().position(|e| *e == effort).unwrap_or(0),
+            Pill::Tier => Tier::ALL.iter().position(|t| *t == tier).unwrap_or(0),
+        }
+    }
+
+    pub fn toggle(&mut self, pill: Pill) {
+        self.menu = match self.menu == Some(pill) {
+            true => None,
+            false => Some(pill),
+        };
+    }
+
+    pub fn choose(&mut self, pill: Pill, at: usize) -> bool {
+        let chosen = match pill {
+            Pill::Model => (at < self.models.len()).then(|| self.composer.model = at),
+            Pill::Effort => (Effort::ALL.get(at)).map(|effort| self.composer.effort = *effort),
+            Pill::Tier => Tier::ALL.get(at).map(|tier| self.composer.tier = *tier),
+        };
+        self.menu = None;
+        chosen.is_some()
+    }
+}
+
+pub fn submit(mode: FieldMode, typed: &str, composer: &ComposerState) -> Option<Submit> {
+    let typed = typed.trim();
+    if typed.is_empty() {
+        return None;
+    }
+    match mode {
+        FieldMode::Search => Some(Submit::Search(typed.into())),
+        FieldMode::Ask => Some(Submit::Ask {
+            prompt: typed.into(),
+            model: composer.model()?.clone(),
+            effort: composer.composer.effort,
+            tier: composer.composer.tier,
+        }),
+    }
+}
+
+pub fn frame(
+    placement: Placement,
+    viewport_width: f32,
+    viewport_height: f32,
+    page_left: f32,
+) -> Rect {
+    let page = (viewport_width - page_left).max(0.);
+    let width = (page - 2. * space::FIELD_PAD).clamp(0., size::FIELD_WIDTH);
+    let y = match placement {
+        Placement::OverPage => space::TOP,
+        Placement::EmptySpace => {
+            ((viewport_height - size::FIELD) / 2. - size::FIELD).max(space::TOP)
+        }
+    };
+    Rect {
+        x: page_left + (page - width) / 2.,
+        y,
+        width,
+        height: size::FIELD,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum FieldAction {
+    Submit(Submit),
+    Dismiss,
+    OpenPinned(u64),
+}
+
+pub trait FieldHost {
+    fn field(&self, action: FieldAction, cx: &mut App);
+}
+
+pub struct OneField {
+    host: Rc<dyn FieldHost>,
+    input: Entity<TextInput>,
+    mode: FieldMode,
+    placement: Placement,
+    composer: ComposerState,
+    pinned: Vec<TabInfo>,
+    surface: SurfaceStyle,
+    focus_handle: FocusHandle,
+}
+
+impl OneField {
+    pub fn new(
+        host: Rc<dyn FieldHost>,
+        placement: Placement,
+        composer: ComposerState,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let input = cx.new(|cx| TextInput::new(FieldMode::Search.placeholder(), cx));
+        Self {
+            host,
+            input,
+            mode: FieldMode::Search,
+            placement,
+            composer,
+            pinned: Vec::new(),
+            surface: SurfaceStyle::default(),
+            focus_handle: cx.focus_handle(),
+        }
+    }
+
+    pub fn mode(&self) -> FieldMode {
+        self.mode
+    }
+
+    pub fn placement(&self) -> Placement {
+        self.placement
+    }
+
+    pub fn composer(&self) -> &ComposerState {
+        &self.composer
+    }
+
+    pub fn input(&self) -> &Entity<TextInput> {
+        &self.input
+    }
+
+    pub fn set_pinned(
+        &mut self,
+        pinned: Vec<TabInfo>,
+        surface: SurfaceStyle,
+        cx: &mut Context<Self>,
+    ) {
+        self.pinned = pinned;
+        self.surface = surface;
+        cx.notify();
+    }
+
+    pub fn set_models(&mut self, models: Vec<ModelChoice>, cx: &mut Context<Self>) {
+        self.composer = ComposerState::new(models, self.composer.composer);
+        cx.notify();
+    }
+
+    pub fn show(
+        &mut self,
+        placement: Placement,
+        mode: FieldMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.placement = placement;
+        self.set_mode(mode, cx);
+        self.input
+            .update(cx, |input, cx| input.reset("".into(), window, cx));
+        let focus = self.input.focus_handle(cx);
+        window.focus(&focus, cx);
+    }
+
+    pub fn set_mode(&mut self, mode: FieldMode, cx: &mut Context<Self>) {
+        self.mode = mode;
+        self.composer.menu = None;
+        self.input.update(cx, |input, cx| {
+            input.set_placeholder(mode.placeholder().into(), cx)
+        });
+        cx.notify();
+    }
+
+    pub fn choose(&mut self, pill: Pill, at: usize, cx: &mut Context<Self>) {
+        self.composer.choose(pill, at);
+        cx.notify();
+    }
+
+    pub fn toggle_menu(&mut self, pill: Pill, cx: &mut Context<Self>) {
+        self.composer.toggle(pill);
+        cx.notify();
+    }
+
+    pub fn enter(&mut self, cx: &mut Context<Self>) {
+        let typed = self.input.read(cx).text().to_string();
+        if let Some(submitted) = submit(self.mode, &typed, &self.composer) {
+            self.host.field(FieldAction::Submit(submitted), cx);
+        }
+    }
+
+    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let keys = &event.keystroke;
+        if self.input.read(cx).composing() {
+            return;
+        }
+        match keys.key.as_str() {
+            "tab" if !keys.modifiers.platform && !keys.modifiers.control => {
+                self.set_mode(self.mode.toggled(), cx)
+            }
+            "enter" => self.enter(cx),
+            "escape" if self.composer.menu.is_some() => {
+                self.composer.menu = None;
+                cx.notify();
+            }
+            "escape" => self.host.field(FieldAction::Dismiss, cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
+    fn keycap(theme: &'static Theme) -> impl IntoElement {
+        div()
+            .flex_none()
+            .h(px(size::KEYCAP))
+            .min_w(px(size::KEYCAP))
+            .px(px(5.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(radius::KEYCAP))
+            .shadow(vec![line(theme.hair)])
+            .text_size(px(text::CUE))
+            .text_color(rgba(theme.ink3))
+            .child("⇥")
+    }
+
+    fn toggle(&self, theme: &'static Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        div()
+            .flex_none()
+            .flex()
+            .p(px(2.))
+            .gap(px(2.))
+            .rounded(px(radius::PILL))
+            .bg(rgba(theme.fill))
+            .children(FieldMode::ALL.into_iter().map(|mode| {
+                let picked = mode == self.mode;
+                div()
+                    .id(("woven-field-mode", mode as usize))
+                    .h(px(size::COMPOSER - 4.))
+                    .px(px(space::CELL_PAD + 2.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(radius::PILL))
+                    .text_size(px(text::CUE))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgba(match picked {
+                        true => theme.ink,
+                        false => theme.ink3,
+                    }))
+                    .when(picked, |segment| {
+                        segment
+                            .bg(rgba(theme.lift))
+                            .shadow(vec![line(theme.lift_line)])
+                    })
+                    .child(mode.label())
+                    .on_click(cx.listener(move |field, _, _, cx| field.set_mode(mode, cx)))
+            }))
+    }
+
+    fn composer_pills(
+        &self,
+        theme: &'static Theme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let surface = self.surface;
+        div()
+            .mt(px(space::DETACHED))
+            .flex()
+            .justify_center()
+            .gap(px(space::DETACHED))
+            .children(PILLS.into_iter().enumerate().map(|(at, pill)| {
+                let label = self.composer.label(pill);
+                #[cfg(test)]
+                crate::button::BUILT.with_borrow_mut(|built| built.push(label.clone()));
+                div()
+                    .id(("woven-composer", at))
+                    .h(px(size::COMPOSER))
+                    .px(px(space::CELL_PAD + 3.))
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .rounded(px(radius::PILL))
+                    .bg(glass::fill(theme, surface))
+                    .shadow(glass::shadows(theme))
+                    .text_size(px(text::CUE))
+                    .text_color(rgba(theme.ink2))
+                    .child(label)
+                    .child(icon(Icon::ChevronDown, 11., theme.ink3))
+                    .on_click(cx.listener(move |field, _, _, cx| field.toggle_menu(pill, cx)))
+            }))
+    }
+
+    fn menu(
+        &self,
+        theme: &'static Theme,
+        pill: Pill,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let chosen = self.composer.chosen(pill);
+        div()
+            .mt(px(space::DETACHED))
+            .mx_auto()
+            .w(px(MENU_WIDTH))
+            .p(px(space::PILL_PAD))
+            .flex()
+            .flex_col()
+            .gap(px(space::LIST_GAP))
+            .rounded(px(radius::CARD))
+            .bg(glass::fill(theme, self.surface))
+            .shadow(glass::shadows(theme))
+            .children(self.composer.options(pill).into_iter().enumerate().map(
+                |(at, (label, detail))| {
+                    div()
+                        .id(("woven-composer-option", at))
+                        .h(px(size::CELL - 4.))
+                        .px(px(space::CELL_PAD))
+                        .flex()
+                        .items_center()
+                        .gap(px(space::CELL_GAP))
+                        .rounded(px(radius::CELL))
+                        .when(at == chosen, |row| row.bg(rgba(theme.fill)))
+                        .hover(|row| row.bg(rgba(theme.fill)))
+                        .text_size(px(text::LABEL))
+                        .text_color(rgba(theme.ink))
+                        .child(div().flex_1().child(label))
+                        .child(
+                            div()
+                                .text_size(px(text::CUE))
+                                .text_color(rgba(theme.ink3))
+                                .child(detail),
+                        )
+                        .on_click(cx.listener(move |field, _, _, cx| field.choose(pill, at, cx)))
+                },
+            ))
+    }
+
+    fn chips(&self, theme: &'static Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        div()
+            .mt(px(space::SHEET_SECTION))
+            .flex()
+            .flex_wrap()
+            .justify_center()
+            .gap(px(space::DETACHED))
+            .children(self.pinned.iter().take(CHIPS).map(|tab| {
+                let id = tab.id;
+                div()
+                    .id(("woven-field-chip", tab.id))
+                    .h(px(size::CELL))
+                    .max_w(px(180.))
+                    .px(px(space::CELL_PAD))
+                    .flex()
+                    .items_center()
+                    .gap(px(space::CELL_GAP))
+                    .rounded(px(radius::CELL))
+                    .bg(rgba(theme.well))
+                    .shadow(vec![line(theme.well_line)])
+                    .hover(|chip| chip.bg(rgba(theme.fill)))
+                    .text_size(px(text::LABEL))
+                    .text_color(rgba(theme.ink))
+                    .child(monogram(theme, size::ICON, model::monogram(&tab.title)))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(SharedString::from(tab.title.to_string())),
+                    )
+                    .on_click(cx.listener(move |field, _, _, cx| {
+                        field.host.field(FieldAction::OpenPinned(id), cx)
+                    }))
+            }))
+    }
+}
+
+impl Focusable for OneField {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.input.focus_handle(cx)
+    }
+}
+
+impl Render for OneField {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = theme_of(window);
+        let bar = glass::pane(theme, self.surface, radius::FIELD)
+            .h(px(size::FIELD))
+            .w_full()
+            .pl(px(space::FIELD_PAD))
+            .pr(px(space::PILL_PAD + 2.))
+            .flex()
+            .items_center()
+            .gap(px(space::PILL_GAP + 2.))
+            .child(icon(self.mode.icon(), size::ICON + 2., theme.ink2))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(text::FIELD))
+                    .text_color(rgba(theme.ink))
+                    .child(self.input.clone()),
+            )
+            .child(Self::keycap(theme))
+            .child(self.toggle(theme, cx));
+        let asking = self.mode == FieldMode::Ask;
+        let menu = (self.composer.menu.filter(|_| asking)).map(|pill| self.menu(theme, pill, cx));
+        let chips = (self.placement == Placement::EmptySpace && !self.pinned.is_empty())
+            .then(|| self.chips(theme, cx));
+        div()
+            .id("woven-field")
+            .track_focus(&self.focus_handle)
+            .size_full()
+            .flex()
+            .flex_col()
+            .capture_key_down(cx.listener(Self::key_down))
+            .child(bar)
+            .when(asking, |field| field.child(self.composer_pills(theme, cx)))
+            .children(menu)
+            .children(chips)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use gpui::{TestAppContext, VisualTestContext};
+
+    use super::*;
+
+    fn models() -> Vec<ModelChoice> {
+        vec![
+            ModelChoice {
+                provider: "Anthropic".into(),
+                id: "claude-opus-5-5".into(),
+                label: "Opus 5.5".into(),
+            },
+            ModelChoice {
+                provider: "OpenAI".into(),
+                id: "gpt-6".into(),
+                label: "GPT-6".into(),
+            },
+        ]
+    }
+
+    #[test]
+    fn tab_flips_between_search_and_ask_and_back() {
+        assert_eq!(FieldMode::default(), FieldMode::Search);
+        assert_eq!(FieldMode::Search.toggled(), FieldMode::Ask);
+        assert_eq!(FieldMode::Ask.toggled().toggled(), FieldMode::Ask);
+    }
+
+    #[test]
+    fn the_composer_picks_a_model_across_providers_never_a_provider() {
+        let mut state = ComposerState::new(models(), Composer::default());
+        let labels: Vec<String> = PILLS.iter().map(|pill| state.label(*pill)).collect();
+        assert_eq!(labels[0], "Opus 5.5");
+        assert_eq!(labels[1], "Medium effort");
+        assert_eq!(labels[2], Tier::default().label());
+        for label in &labels {
+            assert!(!label.contains('|'), "{label} reads as a provider toggle");
+        }
+        let providers: Vec<String> = (state.options(Pill::Model).into_iter())
+            .map(|(_, provider)| provider)
+            .collect();
+        assert_eq!(
+            providers,
+            ["Anthropic", "OpenAI"],
+            "one list across providers"
+        );
+        state.toggle(Pill::Model);
+        assert_eq!(state.menu, Some(Pill::Model));
+        assert!(state.choose(Pill::Model, 1));
+        assert_eq!(state.menu, None);
+        assert_eq!(state.label(Pill::Model), "GPT-6");
+        assert!(!state.choose(Pill::Model, 9));
+        assert!(state.choose(Pill::Effort, 2));
+        assert_eq!(state.composer.effort, Effort::High);
+        assert!(state.choose(Pill::Tier, 0));
+        assert_eq!(state.composer.tier, Tier::Look);
+    }
+
+    #[test]
+    fn submitting_needs_words_and_asking_needs_a_model() {
+        let state = ComposerState::new(models(), Composer::default());
+        assert_eq!(submit(FieldMode::Search, "  ", &state), None);
+        assert_eq!(
+            submit(FieldMode::Search, " woven ", &state),
+            Some(Submit::Search("woven".into()))
+        );
+        let Some(Submit::Ask { prompt, model, .. }) = submit(FieldMode::Ask, "book it", &state)
+        else {
+            panic!("asking with a model connected submits");
+        };
+        assert_eq!(
+            (prompt.as_str(), model.label.as_ref()),
+            ("book it", "Opus 5.5")
+        );
+        let none = ComposerState::new(Vec::new(), Composer::default());
+        assert_eq!(none.label(Pill::Model), "Connect a provider");
+        assert_eq!(submit(FieldMode::Ask, "book it", &none), None);
+    }
+
+    #[test]
+    fn one_field_is_the_same_size_over_a_page_and_on_an_empty_space() {
+        let over = frame(Placement::OverPage, 1400., 900., 56.);
+        let empty = frame(Placement::EmptySpace, 1400., 900., 56.);
+        assert_eq!((over.width, over.height), (empty.width, empty.height));
+        assert_eq!(over.x, empty.x);
+        assert_eq!(over.y, space::TOP);
+        assert!(empty.y > over.y && empty.bottom() < 900. / 2.);
+        assert!(((over.x - 56.) - (1400. - over.right())).abs() < 0.01);
+        let narrow = frame(Placement::OverPage, 500., 900., 56.);
+        assert!(narrow.right() <= 500. - space::FIELD_PAD + 0.01);
+    }
+
+    #[derive(Default)]
+    struct Recorder {
+        actions: RefCell<Vec<FieldAction>>,
+    }
+
+    impl FieldHost for Recorder {
+        fn field(&self, action: FieldAction, _: &mut App) {
+            self.actions.borrow_mut().push(action);
+        }
+    }
+
+    fn open(
+        placement: Placement,
+        cx: &mut TestAppContext,
+    ) -> (Entity<OneField>, Rc<Recorder>, &mut VisualTestContext) {
+        cx.update(woven_text_input::bind_keys);
+        let host = Rc::new(Recorder::default());
+        let field_host: Rc<dyn FieldHost> = host.clone();
+        let (field, cx) = cx.add_window_view(|_, cx| {
+            OneField::new(
+                field_host,
+                placement,
+                ComposerState::new(models(), Composer::default()),
+                cx,
+            )
+        });
+        field.update_in(cx, |field, window, cx| {
+            field.show(placement, FieldMode::Search, window, cx)
+        });
+        cx.run_until_parked();
+        (field, host, cx)
+    }
+
+    fn drawn(label: &str, view: &Entity<OneField>, cx: &mut VisualTestContext) -> bool {
+        crate::button::BUILT.take();
+        view.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        crate::button::BUILT
+            .take()
+            .iter()
+            .any(|built| built == label)
+    }
+
+    #[gpui::test]
+    fn typing_then_enter_searches_and_escape_dismisses(cx: &mut TestAppContext) {
+        let (field, host, cx) = open(Placement::OverPage, cx);
+        cx.simulate_input("rust gpui");
+        cx.simulate_keystrokes("enter");
+        cx.simulate_keystrokes("escape");
+        assert_eq!(
+            *host.actions.borrow(),
+            [
+                FieldAction::Submit(Submit::Search("rust gpui".into())),
+                FieldAction::Dismiss
+            ]
+        );
+        assert!(!drawn("Opus 5.5", &field, cx), "search shows no composer");
+    }
+
+    #[gpui::test]
+    fn tab_turns_the_field_to_ask_with_detached_composer_pills(cx: &mut TestAppContext) {
+        let (field, host, cx) = open(Placement::EmptySpace, cx);
+        cx.simulate_input("find me a train");
+        cx.simulate_keystrokes("tab");
+        assert_eq!(field.read_with(cx, |field, _| field.mode()), FieldMode::Ask);
+        assert!(drawn("Opus 5.5", &field, cx) && drawn("Medium effort", &field, cx));
+        assert_eq!(
+            field.read_with(cx, |field, cx| field.input().read(cx).text().to_string()),
+            "find me a train",
+            "switching mode keeps what you typed"
+        );
+        field.update(cx, |field, cx| field.choose(Pill::Effort, 2, cx));
+        cx.simulate_keystrokes("enter");
+        let actions = host.actions.borrow();
+        let Some(FieldAction::Submit(Submit::Ask { prompt, effort, .. })) = actions.first() else {
+            panic!("no ask went out: {actions:?}");
+        };
+        assert_eq!(
+            (prompt.as_str(), *effort),
+            ("find me a train", Effort::High)
+        );
+    }
+
+    #[gpui::test]
+    fn japanese_ime_composition_is_never_cut_short_by_enter(cx: &mut TestAppContext) {
+        let (field, host, cx) = open(Placement::OverPage, cx);
+        field.update_in(cx, |field, window, cx| {
+            field.input().update(cx, |input, cx| {
+                use gpui::EntityInputHandler;
+                input.replace_and_mark_text_in_range(None, "にほんご", None, window, cx);
+            })
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        assert!(
+            host.actions.borrow().is_empty(),
+            "enter committed the IME, not the field"
+        );
+    }
+}

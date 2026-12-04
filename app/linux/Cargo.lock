@@ -6975,6 +6975,8 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "woven-agents",
+ "woven-state",
+ "woven-text-input",
 ]
 
 [[package]]
