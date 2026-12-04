@@ -816,13 +816,15 @@ mod tests {
             thread_orders(send(opus(), Effort::Medium, Tier::Work), &live),
             [reply.clone()]
         );
+        let moved = thread_orders(send(sonnet(), Effort::High, Tier::Full), &live);
         assert_eq!(
-            thread_orders(send(sonnet(), Effort::High, Tier::Full), &live),
+            format!("{:?}", moved[0]),
+            r#"Task(PickModel("claude", "claude-sonnet-5-5"))"#,
+            "the model you picked reaches the task"
+        );
+        assert_eq!(
+            moved[1..],
             [
-                Order::Task(TaskAction::PickModel(
-                    "claude".into(),
-                    "claude-sonnet-5-5".into()
-                )),
                 Order::Task(TaskAction::PickEffort(Some("high".into()))),
                 Order::Task(TaskAction::PickTier(Tier::Full)),
                 reply.clone(),
