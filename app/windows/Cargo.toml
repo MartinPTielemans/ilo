@@ -30,10 +30,20 @@ windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
 inherits = "release"
 opt-level = 0
 debug = false
-incremental = false
+incremental = true
 codegen-units = 256
 
 [profile.ci.package."*"]
 opt-level = 2
 codegen-units = 16
 incremental = false
+
+[profile.ci.package.browser]
+opt-level = 0
+codegen-units = 256
+incremental = true
+
+[profile.ci.package.woven-ui]
+opt-level = 0
+codegen-units = 256
+incremental = true

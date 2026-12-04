@@ -46,7 +46,7 @@ incremental = false
 inherits = "release"
 opt-level = 0
 debug = false
-incremental = false
+incremental = true
 codegen-units = 256
 
 [profile.ci.package."*"]

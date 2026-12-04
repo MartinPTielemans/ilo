@@ -493,9 +493,13 @@ jobs:
         with:
           packages: libclang-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev lld
       - id: rustc
-        run: |
-          rustup update stable --no-self-update
-          echo "key=$(rustc -V | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+        run: echo "key=$(rustc -V | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - id: deps-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: app/.deps
+          key: app-deps-${{ runner.os }}-${{ hashFiles('app/setup.sh', 'app/patches/**') }}
 
       - id: cache
         uses: actions/cache/restore@v4
@@ -507,21 +511,39 @@ jobs:
           key: app-ci-linux-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/linux/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}
           restore-keys: app-ci-linux-${{ steps.rustc.outputs.key }}-
 
+      - id: incr-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: app/target/ci/incremental
+          key: app-ci-incr-linux-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/linux/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}-${{ github.sha }}
+          restore-keys: |
+            app-ci-incr-linux-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/linux/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}-
+            app-ci-incr-linux-${{ steps.rustc.outputs.key }}-
+
       - name: Prepare dependencies
         run: |
           rm -rf target/ci/build/browser target/ci/build/browser-* target/ci/build/woven-* \
             target/ci/deps/*browser* target/ci/deps/*woven_* \
             target/ci/.fingerprint/browser* target/ci/.fingerprint/woven-*
-          ./setup.sh
+          if [ "${{ steps.deps-cache.outputs.cache-hit }}" != true ]; then
+            ./setup.sh
+            rm -rf .deps/zed/.git .deps/accesskit_*/.git .deps/*.crate .deps/*.tar.xz
+            TZ=UTC find .deps/zed .deps/accesskit_* -exec touch -t 202401010000.00 {} +
+          fi
           deps_hash=$(cat setup.sh patches/*.patch | sha256sum | cut -d' ' -f1)
           if [ "$(cat target/ci/.deps-stamp 2>/dev/null || true)" != "$deps_hash" ]; then
             rm -rf target/ci/build/gpui* target/ci/build/accesskit* \
               target/ci/deps/*gpui* target/ci/deps/*accesskit* \
               target/ci/.fingerprint/gpui* target/ci/.fingerprint/accesskit*
           fi
-          TZ=UTC find .deps/zed .deps/accesskit_* -name .git -prune -o -exec touch -t 202401010000.00 {} +
           mkdir -p target/ci
           echo "$deps_hash" > target/ci/.deps-stamp
+
+      - if: ${{ steps.deps-cache.outcome == 'success' && steps.deps-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: app/.deps
+          key: ${{ steps.deps-cache.outputs.cache-primary-key }}
 
       - id: scope
         name: Determine PR test scope
@@ -597,6 +619,27 @@ jobs:
         with:
           job: app-linux-test
 
+      - name: Prune stale incremental sessions
+        if: ${{ steps.incr-cache.outcome == 'success' && steps.incr-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        run: |
+          if [ -d target/ci/incremental ]; then
+            find target/ci/incremental -name '*.lock' -delete
+            for crate_dir in target/ci/incremental/*; do
+              [ -d "$crate_dir" ] || continue
+              first=1
+              for s in $(ls -dt "$crate_dir"/s-* 2>/dev/null || true); do
+                if [ "$first" = 1 ]; then first=0; continue; fi
+                rm -rf "$s"
+              done
+            done
+          fi
+
+      - if: ${{ steps.incr-cache.outcome == 'success' && steps.incr-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: app/target/ci/incremental
+          key: ${{ steps.incr-cache.outputs.cache-primary-key }}
+
       - name: Prune workspace outputs before saving cache
         if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
         run: |
@@ -660,9 +703,13 @@ jobs:
         with:
           packages: libclang-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev lld
       - id: rustc
-        run: |
-          rustup update stable --no-self-update
-          echo "key=$(rustc -V | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+        run: echo "key=$(rustc -V | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - id: deps-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: app/.deps
+          key: app-deps-${{ runner.os }}-${{ hashFiles('app/setup.sh', 'app/patches/**') }}
 
       - id: cache
         uses: actions/cache/restore@v4
@@ -674,19 +721,31 @@ jobs:
           key: app-ci-linux-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/linux/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}
           restore-keys: app-ci-linux-${{ steps.rustc.outputs.key }}-
 
+      - id: incr-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: app/target/ci/incremental
+          key: app-ci-incr-linux-check-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/linux/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}-${{ github.sha }}
+          restore-keys: |
+            app-ci-incr-linux-check-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/linux/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}-
+            app-ci-incr-linux-check-${{ steps.rustc.outputs.key }}-
+
       - name: Prepare dependencies
         run: |
           rm -rf target/ci/build/browser target/ci/build/browser-* target/ci/build/woven-* \
             target/ci/deps/*browser* target/ci/deps/*woven_* \
             target/ci/.fingerprint/browser* target/ci/.fingerprint/woven-*
-          ./setup.sh
+          if [ "${{ steps.deps-cache.outputs.cache-hit }}" != true ]; then
+            ./setup.sh
+            rm -rf .deps/zed/.git .deps/accesskit_*/.git .deps/*.crate .deps/*.tar.xz
+            TZ=UTC find .deps/zed .deps/accesskit_* -exec touch -t 202401010000.00 {} +
+          fi
           deps_hash=$(cat setup.sh patches/*.patch | sha256sum | cut -d' ' -f1)
           if [ "$(cat target/ci/.deps-stamp 2>/dev/null || true)" != "$deps_hash" ]; then
             rm -rf target/ci/build/gpui* target/ci/build/accesskit* \
               target/ci/deps/*gpui* target/ci/deps/*accesskit* \
               target/ci/.fingerprint/gpui* target/ci/.fingerprint/accesskit*
           fi
-          TZ=UTC find .deps/zed .deps/accesskit_* -name .git -prune -o -exec touch -t 202401010000.00 {} +
           mkdir -p target/ci
           echo "$deps_hash" > target/ci/.deps-stamp
 
@@ -699,6 +758,27 @@ jobs:
       - run: cargo check --profile ci --locked --manifest-path linux/Cargo.toml --target-dir target
       - run: cargo test --profile ci --bin preview
       - run: cargo check --profile ci --bin mcp-bridge --bin ilo-command
+
+      - name: Prune stale incremental sessions
+        if: ${{ steps.incr-cache.outcome == 'success' && steps.incr-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        run: |
+          if [ -d target/ci/incremental ]; then
+            find target/ci/incremental -name '*.lock' -delete
+            for crate_dir in target/ci/incremental/*; do
+              [ -d "$crate_dir" ] || continue
+              first=1
+              for s in $(ls -dt "$crate_dir"/s-* 2>/dev/null || true); do
+                if [ "$first" = 1 ]; then first=0; continue; fi
+                rm -rf "$s"
+              done
+            done
+          fi
+
+      - if: ${{ steps.incr-cache.outcome == 'success' && steps.incr-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: app/target/ci/incremental
+          key: ${{ steps.incr-cache.outputs.cache-primary-key }}
 
   app_mac:
     if: >-
@@ -719,9 +799,13 @@ jobs:
           persist-credentials: false
 
       - id: rustc
-        run: |
-          rustup update stable --no-self-update
-          echo "key=$(rustc -V | shasum -a 256 | cut -c1-12)" >> "$GITHUB_OUTPUT"
+        run: echo "key=$(rustc -V | shasum -a 256 | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - id: deps-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: app/.deps
+          key: app-deps-${{ runner.os }}-${{ hashFiles('app/setup.sh', 'app/patches/**') }}
 
       - id: cache
         uses: actions/cache/restore@v4
@@ -733,21 +817,39 @@ jobs:
           key: app-ci-mac-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}
           restore-keys: app-ci-mac-${{ steps.rustc.outputs.key }}-
 
+      - id: incr-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: app/target/ci/incremental
+          key: app-ci-incr-mac-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}-${{ github.sha }}
+          restore-keys: |
+            app-ci-incr-mac-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}-
+            app-ci-incr-mac-${{ steps.rustc.outputs.key }}-
+
       - name: Prepare dependencies
         run: |
           rm -rf target/ci/build/browser target/ci/build/browser-* target/ci/build/woven-* \
             target/ci/deps/*browser* target/ci/deps/*woven_* \
             target/ci/.fingerprint/browser* target/ci/.fingerprint/woven-*
-          ./setup.sh ui
+          if [ "${{ steps.deps-cache.outputs.cache-hit }}" != true ]; then
+            ./setup.sh ui
+            rm -rf .deps/zed/.git .deps/accesskit_*/.git .deps/*.crate .deps/*.tar.xz
+            TZ=UTC find .deps/zed .deps/accesskit_* -exec touch -t 202401010000.00 {} +
+          fi
           deps_hash=$(cat setup.sh patches/*.patch | shasum -a 256 | cut -d' ' -f1)
           if [ "$(cat target/ci/.deps-stamp 2>/dev/null || true)" != "$deps_hash" ]; then
             rm -rf target/ci/build/gpui* target/ci/build/accesskit* \
               target/ci/deps/*gpui* target/ci/deps/*accesskit* \
               target/ci/.fingerprint/gpui* target/ci/.fingerprint/accesskit*
           fi
-          TZ=UTC find .deps/zed .deps/accesskit_* -name .git -prune -o -exec touch -t 202401010000.00 {} +
           mkdir -p target/ci
           echo "$deps_hash" > target/ci/.deps-stamp
+
+      - if: ${{ steps.deps-cache.outcome == 'success' && steps.deps-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: app/.deps
+          key: ${{ steps.deps-cache.outputs.cache-primary-key }}
 
       - name: Check and test on macOS
         run: |
@@ -758,13 +860,34 @@ jobs:
               cargo test --profile ci -p woven-agents --lib -- wall::
             fi
           else
-            cargo test --profile ci --lib
+            CARGO_INCREMENTAL=0 cargo test --profile ci --lib
             cargo check --profile ci --bin Browser
           fi
       - if: github.event_name != 'pull_request'
         uses: ./.github/actions/tree-proof
         with:
           job: ci-app_mac
+
+      - name: Prune stale incremental sessions
+        if: ${{ steps.incr-cache.outcome == 'success' && steps.incr-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        run: |
+          if [ -d target/ci/incremental ]; then
+            find target/ci/incremental -name '*.lock' -delete
+            for crate_dir in target/ci/incremental/*; do
+              [ -d "$crate_dir" ] || continue
+              first=1
+              for s in $(ls -dt "$crate_dir"/s-* 2>/dev/null || true); do
+                if [ "$first" = 1 ]; then first=0; continue; fi
+                rm -rf "$s"
+              done
+            done
+          fi
+
+      - if: ${{ steps.incr-cache.outcome == 'success' && steps.incr-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: app/target/ci/incremental
+          key: ${{ steps.incr-cache.outputs.cache-primary-key }}
 
       - name: Prune workspace outputs before saving cache
         if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
@@ -799,17 +922,26 @@ jobs:
         shell: bash
         working-directory: app
     steps:
+      - name: Exclude workspace and cargo from Defender
+        shell: pwsh
+        continue-on-error: true
+        run: Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, "$env:USERPROFILE\.cargo", $env:RUNNER_TEMP
       - run: git config --global core.autocrlf false
         working-directory: .
       - uses: actions/checkout@v4
 
       - id: rustc
         run: |
-          rustup update stable --no-self-update
           echo "key=$(rustc -V | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
           if command -v lld-link >/dev/null 2>&1; then
             echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link" >> "$GITHUB_ENV"
           fi
+
+      - id: deps-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: app/.deps
+          key: app-deps-${{ runner.os }}-${{ hashFiles('app/setup.sh', 'app/patches/**') }}
 
       - id: cache
         uses: actions/cache/restore@v4
@@ -821,25 +953,43 @@ jobs:
           key: app-ci-windows-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/windows/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}
           restore-keys: app-ci-windows-${{ steps.rustc.outputs.key }}-
 
+      - id: incr-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: app/target/ci/incremental
+          key: app-ci-incr-windows-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/windows/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}-${{ github.sha }}
+          restore-keys: |
+            app-ci-incr-windows-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/windows/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}-
+            app-ci-incr-windows-${{ steps.rustc.outputs.key }}-
+
       - name: Prepare dependencies
         run: |
           rm -rf target/ci/build/browser target/ci/build/browser-* target/ci/build/woven-* \
             target/ci/deps/*browser* target/ci/deps/*woven_* \
             target/ci/.fingerprint/browser* target/ci/.fingerprint/woven-*
-          ./setup.sh
+          if [ "${{ steps.deps-cache.outputs.cache-hit }}" != true ]; then
+            ./setup.sh
+            rm -rf .deps/zed/.git .deps/accesskit_*/.git .deps/*.crate .deps/*.tar.xz
+            TZ=UTC find .deps/zed .deps/accesskit_* -exec touch -t 202401010000.00 {} +
+          fi
           deps_hash=$(cat setup.sh patches/*.patch | sha256sum | cut -d' ' -f1)
           if [ "$(cat target/ci/.deps-stamp 2>/dev/null || true)" != "$deps_hash" ]; then
             rm -rf target/ci/build/gpui* target/ci/build/accesskit* \
               target/ci/deps/*gpui* target/ci/deps/*accesskit* \
               target/ci/.fingerprint/gpui* target/ci/.fingerprint/accesskit*
           fi
-          TZ=UTC find .deps/zed .deps/accesskit_* -name .git -prune -o -exec touch -t 202401010000.00 {} +
           mkdir -p target/ci
           echo "$deps_hash" > target/ci/.deps-stamp
 
+      - if: ${{ steps.deps-cache.outcome == 'success' && steps.deps-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: app/.deps
+          key: ${{ steps.deps-cache.outputs.cache-primary-key }}
+
       - name: Run unit tests on main / merge group
         if: github.event_name != 'pull_request'
-        run: cargo test --profile ci --lib
+        run: CARGO_INCREMENTAL=0 cargo test --profile ci --lib
       - id: gpui-windows
         name: Does this change GPUI's Windows code?
         env:
@@ -867,7 +1017,7 @@ jobs:
           RUSTUP_TOOLCHAIN: stable
         run: cargo test --release -p gpui_windows --lib device_recovery --target-dir "$RUNNER_TEMP/gpui-windows"
       - if: github.event_name != 'pull_request'
-        run: cargo check --profile ci --tests --bin preview --bin mcp-bridge --bin ilo-command
+        run: CARGO_INCREMENTAL=0 cargo check --profile ci --tests --bin preview --bin mcp-bridge --bin ilo-command
       - name: Is windows/Cargo.lock seeded from Cargo.lock?
         run: |
           cargo metadata --locked --format-version 1 --manifest-path windows/Cargo.toml >/dev/null || {
@@ -879,6 +1029,27 @@ jobs:
         uses: ./.github/actions/tree-proof
         with:
           job: app-windows-test
+
+      - name: Prune stale incremental sessions
+        if: ${{ steps.incr-cache.outcome == 'success' && steps.incr-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        run: |
+          if [ -d target/ci/incremental ]; then
+            find target/ci/incremental -name '*.lock' -delete
+            for crate_dir in target/ci/incremental/*; do
+              [ -d "$crate_dir" ] || continue
+              first=1
+              for s in $(ls -dt "$crate_dir"/s-* 2>/dev/null || true); do
+                if [ "$first" = 1 ]; then first=0; continue; fi
+                rm -rf "$s"
+              done
+            done
+          fi
+
+      - if: ${{ steps.incr-cache.outcome == 'success' && steps.incr-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: app/target/ci/incremental
+          key: ${{ steps.incr-cache.outputs.cache-primary-key }}
 
       - name: Prune workspace outputs before saving cache
         if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
