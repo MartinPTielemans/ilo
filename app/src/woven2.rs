@@ -78,9 +78,7 @@ pub fn open(shell: Entity<Shell>, ui_view: *mut c_void, cx: &mut App) -> Option<
     #[cfg(target_os = "macos")]
     woven_ui::glass::set_host(tell_glass);
     if !shell.read(cx).script_sidebar_hidden() {
-        shell.update(cx, |shell, cx| {
-            shell.run(Command::ToggleSidebar, "woven 2", cx)
-        });
+        shell.update(cx, |shell, cx| shell.run(Command::ToggleSidebar, "ui2", cx));
     }
     let glue: Rc<dyn woven_ui::Host> = Rc::new(Glue {
         shell: shell.downgrade(),
@@ -119,7 +117,7 @@ pub fn open(shell: Entity<Shell>, ui_view: *mut c_void, cx: &mut App) -> Option<
     let window = match window {
         Ok(window) => window,
         Err(error) => {
-            log!("browser: woven 2 shell couldn't open: {error}");
+            log!("browser: ui2 shell couldn't open: {error}");
             return None;
         }
     };
@@ -134,7 +132,7 @@ pub fn open(shell: Entity<Shell>, ui_view: *mut c_void, cx: &mut App) -> Option<
         platform::host_add_reveal(ui_view, view, pointer_moved);
         platform::host_show_reveal(ui_view, width.into());
     }
-    log!("browser: woven 2 shell opened");
+    log!("browser: ui2 shell opened");
     Some(window.into())
 }
 
