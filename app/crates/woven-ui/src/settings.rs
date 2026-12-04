@@ -2,8 +2,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, BoxShadow, ClickEvent, Context, FocusHandle, Focusable, FontWeight, KeyDownEvent, Render,
-    SharedString, Window, div, point, prelude::*, px, rgba,
+    App, BoxShadow, ClickEvent, Context, FocusHandle, Focusable, FontWeight, KeyDownEvent,
+    PathBuilder, Render, SharedString, Window, canvas, div, point, prelude::*, px, rgba,
 };
 use woven_agents::tier::Tier;
 
@@ -33,6 +33,12 @@ pub const GROUP_RADIUS: f32 = 14.;
 pub const SWITCH_WIDTH: f32 = 30.;
 pub const SWITCH_HEIGHT: f32 = 18.;
 pub const CATEGORY: f32 = 28.;
+pub const MARK: f32 = 56.;
+pub const MARK_STROKE: f32 = 0.075;
+pub const MARK_GAP: f32 = 0.11;
+pub const WEBSITE: &str = "wovenbrowser.com";
+pub const SOURCE: &str = "github.com/tielemans-dev/woven";
+pub const LICENSE: &str = "GPL-3.0-or-later";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Category {
@@ -63,7 +69,7 @@ pub enum SettingsRoom {
     Providers,
     Threads,
     ActivityLog,
-    GlassPeekSplits,
+    BrowsingDev,
     LinkRouting,
     About,
 }
@@ -78,7 +84,7 @@ impl SettingsRoom {
         SettingsRoom::Providers,
         SettingsRoom::Threads,
         SettingsRoom::ActivityLog,
-        SettingsRoom::GlassPeekSplits,
+        SettingsRoom::BrowsingDev,
         SettingsRoom::LinkRouting,
         SettingsRoom::About,
     ];
@@ -93,9 +99,9 @@ impl SettingsRoom {
             SettingsRoom::Providers => "Providers",
             SettingsRoom::Threads => "Threads",
             SettingsRoom::ActivityLog => "Activity Log",
-            SettingsRoom::GlassPeekSplits => "Glass, Peek & Splits",
+            SettingsRoom::BrowsingDev => "Browsing & Dev Mode",
             SettingsRoom::LinkRouting => "Link Routing",
-            SettingsRoom::About => "About Woven",
+            SettingsRoom::About => "About",
         }
     }
 
@@ -109,7 +115,7 @@ impl SettingsRoom {
             SettingsRoom::Providers => Icon::Agent,
             SettingsRoom::Threads => Icon::Ask,
             SettingsRoom::ActivityLog => Icon::Log,
-            SettingsRoom::GlassPeekSplits => Icon::Split,
+            SettingsRoom::BrowsingDev => Icon::Tune,
             SettingsRoom::LinkRouting => Icon::Link,
             SettingsRoom::About => Icon::Info,
         }
@@ -125,26 +131,28 @@ impl SettingsRoom {
             SettingsRoom::Providers | SettingsRoom::Threads | SettingsRoom::ActivityLog => {
                 Some(Category::Agents)
             }
-            SettingsRoom::GlassPeekSplits | SettingsRoom::LinkRouting => Some(Category::Features),
+            SettingsRoom::BrowsingDev | SettingsRoom::LinkRouting => Some(Category::Features),
             SettingsRoom::About => None,
         }
     }
 
     pub fn groups(self) -> &'static [&'static str] {
         match self {
-            SettingsRoom::General => &["Appearance", "Browsing", "Downloads", "Tabs"],
+            SettingsRoom::General => &["Browsing", "Downloads", "Tabs"],
             SettingsRoom::SpacesProfiles => &["Spaces", "Profiles", "Bring in, take out"],
             SettingsRoom::PrivacyPasswords => {
                 &["Profile", "Shield", "Browsing", "Passwords", "Reports"]
             }
-            SettingsRoom::Shortcuts => &["Tabs", "Keyboard"],
+            SettingsRoom::Shortcuts => &["Keyboard", "Tabs"],
             SettingsRoom::SyncAccount => &["Sync"],
-            SettingsRoom::Providers => &["Providers", "Local MCP server", "Access"],
+            SettingsRoom::Providers => {
+                &["Providers", "Private windows", "Local MCP server", "Access"]
+            }
             SettingsRoom::Threads => &["Threads", "Blocked sites", "Remembered site permissions"],
             SettingsRoom::ActivityLog => &["Activity"],
-            SettingsRoom::GlassPeekSplits => &["Glass", "Peek", "Splits", "Developer"],
-            SettingsRoom::LinkRouting => &["Links"],
-            SettingsRoom::About => &["Updates"],
+            SettingsRoom::BrowsingDev => &["Look", "Browsing", "Developer"],
+            SettingsRoom::LinkRouting => &["Rules", "Links"],
+            SettingsRoom::About => &["Updates", "Links"],
         }
     }
 }
@@ -227,17 +235,23 @@ choice!(PageZoom {
     P200 => "200%",
 });
 choice!(ReleaseTrack { Official => "Official", Nightly => "Nightly" });
+choice!(Sidebar { AutoHide => "Auto-hide", Pinned => "Pinned" });
+choice!(AddressPill { Smart => "Smart", Minimal => "Minimal" });
 choice!(Notify { Always => "Always", NeedsMe => "When it needs me", Never => "Never" });
 choice!(ActivityFilter { All => "All events", Actions => "Actions", Refused => "Refused" });
 
 labels!(SurfaceStyle { SurfaceStyle::Glass => "Glass", SurfaceStyle::Solid => "Solid" });
-labels!(Slimming {
-    Slimming::Automatic => "Automatic",
-    Slimming::AlwaysRail => "Always rail",
-    Slimming::AlwaysBezel => "Always bezel",
-});
 labels!(Tier { Tier::Look => "Look", Tier::Work => "Work", Tier::Full => "Full" });
 labels!(Effort { Effort::Low => "Low", Effort::Medium => "Medium", Effort::High => "High" });
+
+impl Sidebar {
+    pub fn slimming(self) -> Slimming {
+        match self {
+            Sidebar::AutoHide => Slimming::Automatic,
+            Sidebar::Pinned => Slimming::AlwaysRail,
+        }
+    }
+}
 
 impl ActivityFilter {
     pub fn keeps(self, entry: &ActivityEntry) -> bool {
@@ -277,8 +291,6 @@ macro_rules! prefs {
 }
 
 prefs! {
-    Theme => (General, "Appearance", "Theme", "dark light mode appearance"),
-    Surface => (General, "Appearance", "Surface style", "glass solid translucent material"),
     DefaultBrowser => (General, "Browsing", "Default browser", "make default"),
     SearchEngine => (General, "Browsing", "Search engine", "search with"),
     Startup => (General, "Browsing", "When Woven opens", "startup restore windows launch"),
@@ -309,12 +321,12 @@ prefs! {
     ManagePasskeys => (PrivacyPasswords, "Passwords", "Passkeys", "webauthn"),
     SaveAddresses => (PrivacyPasswords, "Passwords", "Save and fill addresses", "autofill"),
     SavePayments => (PrivacyPasswords, "Passwords", "Save and fill payment methods", "autofill cards"),
-    CrashReports => (PrivacyPasswords, "Reports", "Send crash reports", "sentry telemetry diagnostics"),
-    DailyCounts => (PrivacyPasswords, "Reports", "Send a daily usage count", "telemetry analytics"),
+    CrashReports => (PrivacyPasswords, "Reports", "Send crash reports", "sentry eu telemetry diagnostics"),
+    DailyCounts => (PrivacyPasswords, "Reports", "Send an anonymous daily ping", "usage count telemetry analytics"),
     PrivacyPolicy => (PrivacyPasswords, "Reports", "Privacy policy", "services"),
     PinnedInNumberKeys => (Shortcuts, "Tabs", "Include Pinned tabs in ⌘1–⌘8", "favorites number keys"),
     LastTabOnNine => (Shortcuts, "Tabs", "⌘9 goes to the last tab", "ninth"),
-    KeyboardShortcuts => (Shortcuts, "Keyboard", "All keyboard shortcuts", "keys hotkeys"),
+    ResetShortcuts => (Shortcuts, "Keyboard", "Reset all shortcuts", "keys hotkeys keyboard defaults"),
     Sync => (SyncAccount, "Sync", "Sync Spaces, tabs and passwords", "end to end encrypted"),
     Account => (SyncAccount, "Sync", "Account", "sign in"),
     SyncServer => (SyncAccount, "Sync", "Server", "self-host"),
@@ -325,26 +337,31 @@ prefs! {
     Mcp => (Providers, "Local MCP server", "Let apps connect over MCP", "server other apps"),
     CopyConfig => (Providers, "Local MCP server", "MCP config", "copy json"),
     InstallCli => (Providers, "Local MCP server", "Woven CLI", "command line install"),
+    PrivateThreads => (Providers, "Private windows", "Allow agent threads in Private windows", "incognito"),
     McpAccess => (Providers, "Access", "Default access", "look work full tier permission"),
     Threads => (Threads, "Threads", "Let your threads use Woven", "assistant tasks"),
-    ThreadAccess => (Threads, "Threads", "Access level", "look work full tier"),
+    ThreadAccess => (Threads, "Threads", "Access mode", "look work full tier level"),
     DefaultModel => (Threads, "Threads", "Default model", "provider model"),
     ReasoningEffort => (Threads, "Threads", "Reasoning effort", "thinking"),
     SeeTabs => (Threads, "Threads", "Let threads see your open tabs", "titles"),
     NotifyMe => (Threads, "Threads", "Notify me", "notifications alert"),
-    PrivateThreads => (Threads, "Threads", "Allow starting threads in Private windows", "incognito"),
     AddBlocked => (Threads, "Blocked sites", "Block a site…", "fence bank off limits"),
-    Slimming => (GlassPeekSplits, "Glass", "Auto-slimming", "rail bezel sidebar hide"),
-    LinkPeek => (GlassPeekSplits, "Peek", "Shift-click opens links in Peek", "preview"),
-    DragToSplit => (GlassPeekSplits, "Splits", "Drag a tab past the sidebar to split", "side by side"),
-    DeveloperMode => (GlassPeekSplits, "Developer", "Developer Mode on localhost", "dev tools local"),
+    Theme => (BrowsingDev, "Look", "Appearance", "theme dark light mode"),
+    Surface => (BrowsingDev, "Look", "Surface", "glass solid translucent material"),
+    Sidebar => (BrowsingDev, "Look", "Sidebar", "auto hide pinned rail slim"),
+    AddressPill => (BrowsingDev, "Look", "Address pill", "url smart minimal top"),
+    LinkPeek => (BrowsingDev, "Browsing", "Shift-click opens links in Peek", "preview"),
+    DragToSplit => (BrowsingDev, "Browsing", "Drag a tab past the sidebar to split", "side by side"),
+    DeveloperMode => (BrowsingDev, "Developer", "Developer Mode on localhost", "dev tools local"),
+    AddLinkRule => (LinkRouting, "Rules", "Add rule…", "route site space profile"),
     LinksFromApps => (LinkRouting, "Links", "Links from other apps open in", "default space"),
     SignInPeek => (LinkRouting, "Links", "Open sign-in pop-ups in Peek", "oauth login"),
-    Version => (About, "Updates", "Version", "about"),
     AutoUpdate => (About, "Updates", "Automatic updates", "check background"),
-    ReleaseTrack => (About, "Updates", "Release track", "nightly official channel"),
+    ReleaseTrack => (About, "Updates", "Channel", "nightly official release track"),
     CheckNow => (About, "Updates", "Check for updates", "version"),
-    Licences => (About, "Updates", "Open-source licences", "gpl license credits"),
+    Website => (About, "Links", "Website", "home page"),
+    Source => (About, "Links", "Source", "code github gpl license"),
+    Licences => (About, "Links", "Open-source licences", "gpl license credits"),
 }
 
 impl Pref {
@@ -408,7 +425,8 @@ pub struct Preferences {
     pub see_tabs: bool,
     pub notify: Notify,
     pub private_threads: bool,
-    pub slimming: Slimming,
+    pub sidebar: Sidebar,
+    pub address_pill: AddressPill,
     pub link_peek: bool,
     pub drag_to_split: bool,
     pub developer_mode: bool,
@@ -451,7 +469,8 @@ impl Default for Preferences {
             see_tabs: true,
             notify: Notify::NeedsMe,
             private_threads: false,
-            slimming: Slimming::Automatic,
+            sidebar: Sidebar::AutoHide,
+            address_pill: AddressPill::Smart,
             link_peek: true,
             drag_to_split: true,
             developer_mode: false,
@@ -497,12 +516,52 @@ pub struct Provider {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct Shortcut {
+    pub action: Arc<str>,
+    pub keys: Arc<str>,
+}
+
+pub fn default_shortcuts() -> Vec<Shortcut> {
+    [
+        ("New tab", "⌘T"),
+        ("Find on page", "⌘F"),
+        ("Close tab", "⌘W"),
+        ("Reopen closed tab", "⇧⌘T"),
+        ("Show or hide the sidebar", "⌘S"),
+        ("Copy link", "⇧⌘C"),
+        ("Open in Peek", "⇧⌘O"),
+        ("Next Space", "⌥⌘→"),
+        ("Previous Space", "⌥⌘←"),
+        ("Settings", "⌘,"),
+    ]
+    .into_iter()
+    .map(|(action, keys)| Shortcut {
+        action: action.into(),
+        keys: keys.into(),
+    })
+    .collect()
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkRule {
+    pub site: Arc<str>,
+    pub space: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AboutInfo {
+    pub version: Arc<str>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum Change {
     Pref(Pref),
     Profile(Arc<str>, Pref),
     Assign { space: u64, profile: Arc<str> },
     Revoke(SiteGrant),
     Unblock { profile: Arc<str>, site: Arc<str> },
+    Shortcuts,
+    LinkRules,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -511,6 +570,7 @@ pub enum Request {
     Provider(Arc<str>),
     RenameSpace(u64),
     DeleteSpace(u64),
+    Rebind(usize),
     Close,
 }
 
@@ -531,11 +591,18 @@ pub struct SettingsState {
     expanded: Option<usize>,
     pub is_default: bool,
     pub account: Option<Arc<str>>,
-    pub version: Arc<str>,
+    pub shortcuts: Vec<Shortcut>,
+    pub link_rules: Vec<LinkRule>,
+    pub about: AboutInfo,
 }
 
 impl SettingsState {
-    pub fn new(spaces: Vec<Space>, profiles: Vec<Profile>, current_space: u64) -> Self {
+    pub fn new(
+        spaces: Vec<Space>,
+        profiles: Vec<Profile>,
+        current_space: u64,
+        about: AboutInfo,
+    ) -> Self {
         let profiles = match profiles.is_empty() {
             true => vec![Profile {
                 name: "Default".into(),
@@ -562,7 +629,9 @@ impl SettingsState {
             expanded: None,
             is_default: false,
             account: None,
-            version: env!("CARGO_PKG_VERSION").into(),
+            shortcuts: default_shortcuts(),
+            link_rules: Vec::new(),
+            about,
         }
     }
 
@@ -648,6 +717,7 @@ impl SettingsState {
             | Pref::SeeTabs
             | Pref::NotifyMe
             | Pref::PrivateThreads => self.prefs.threads,
+            Pref::AddLinkRule => !self.spaces.is_empty(),
             Pref::McpAccess | Pref::CopyConfig => self.prefs.mcp,
             _ => true,
         }
@@ -744,7 +814,8 @@ impl SettingsState {
             Pref::ThreadAccess => of(p.thread_access),
             Pref::ReasoningEffort => of(p.effort),
             Pref::NotifyMe => of(p.notify),
-            Pref::Slimming => of(p.slimming),
+            Pref::Sidebar => of(p.sidebar),
+            Pref::AddressPill => of(p.address_pill),
             Pref::ReleaseTrack => of(p.release_track),
             Pref::DefaultModel if !self.models.is_empty() => Some((
                 self.models
@@ -779,7 +850,10 @@ impl SettingsState {
                 Some(account) => Control::Value(account.clone()),
                 None => Control::Button("Sign In…"),
             },
-            Pref::Version => Control::Value(format!("Woven {}", self.version).into()),
+            Pref::Website => Control::Value(WEBSITE.into()),
+            Pref::Source => Control::Value(format!("{SOURCE} · {LICENSE}").into()),
+            Pref::ResetShortcuts => Control::Button("Reset"),
+            Pref::AddLinkRule => Control::Button("Add Rule…"),
             Pref::CheckNow => Control::Button("Check Now"),
             Pref::ClearData => Control::Button("Clear…"),
             Pref::DeleteAccount => Control::Button("Delete…"),
@@ -791,6 +865,14 @@ impl SettingsState {
             Pref::CopyConfig => Control::Button("Copy Config"),
             Pref::InstallCli => Control::Button("Install"),
             _ => Control::Button("Open"),
+        }
+    }
+
+    pub fn version_line(&self) -> String {
+        let version = self.about.version.trim();
+        match version.is_empty() {
+            true => "Woven".into(),
+            false => format!("Woven {version}"),
         }
     }
 
@@ -835,7 +917,8 @@ impl SettingsState {
             Pref::ThreadAccess => set(&mut p.thread_access, at)?,
             Pref::ReasoningEffort => set(&mut p.effort, at)?,
             Pref::NotifyMe => set(&mut p.notify, at)?,
-            Pref::Slimming => set(&mut p.slimming, at)?,
+            Pref::Sidebar => set(&mut p.sidebar, at)?,
+            Pref::AddressPill => set(&mut p.address_pill, at)?,
             Pref::ReleaseTrack => set(&mut p.release_track, at)?,
             Pref::DefaultModel => {
                 (at < models).then_some(())?;
@@ -912,6 +995,73 @@ impl SettingsState {
             profile,
             site: blocked.remove(at),
         })
+    }
+
+    pub fn rebind(&mut self, at: usize, keys: &str) -> Option<Change> {
+        let keys = keys.trim();
+        let taken = (self.shortcuts.iter().enumerate())
+            .any(|(other, shortcut)| other != at && &*shortcut.keys == keys);
+        if keys.is_empty() || taken {
+            return None;
+        }
+        let shortcut = self.shortcuts.get_mut(at)?;
+        (&*shortcut.keys != keys).then_some(())?;
+        shortcut.keys = keys.into();
+        Some(Change::Shortcuts)
+    }
+
+    pub fn reset_shortcuts(&mut self) -> Option<Change> {
+        let defaults = default_shortcuts();
+        (self.shortcuts != defaults).then(|| {
+            self.shortcuts = defaults;
+            Change::Shortcuts
+        })
+    }
+
+    pub fn space_name(&self, id: u64) -> Option<&str> {
+        (self.spaces.iter())
+            .find(|space| space.id == id)
+            .map(|space| &*space.name)
+    }
+
+    pub fn add_rule(&mut self, site: &str, space: u64) -> Option<Change> {
+        let site = site.trim().to_lowercase();
+        let known = self.spaces.iter().any(|entry| entry.id == space);
+        let taken = self.link_rules.iter().any(|rule| *rule.site == *site);
+        (known && !site.is_empty() && !taken).then_some(())?;
+        self.link_rules.push(LinkRule {
+            site: site.into(),
+            space,
+        });
+        Some(Change::LinkRules)
+    }
+
+    pub fn next_rule_space(&mut self, at: usize) -> Option<Change> {
+        let rule = self.link_rules.get(at)?;
+        let ids: Vec<u64> = self.spaces.iter().map(|space| space.id).collect();
+        let now = ids.iter().position(|id| *id == rule.space).unwrap_or(0);
+        let next = *ids.get((now + 1) % ids.len().max(1))?;
+        (next != rule.space).then_some(())?;
+        self.link_rules[at].space = next;
+        Some(Change::LinkRules)
+    }
+
+    pub fn remove_rule(&mut self, at: usize) -> Option<Change> {
+        (at < self.link_rules.len()).then(|| {
+            self.link_rules.remove(at);
+            Change::LinkRules
+        })
+    }
+
+    pub fn route(&self, host: &str) -> Option<&Space> {
+        let host = host.to_lowercase();
+        let rule = self.link_rules.iter().find(|rule| {
+            host == *rule.site
+                || host
+                    .strip_suffix(&*rule.site)
+                    .is_some_and(|rest| rest.ends_with('.'))
+        })?;
+        self.spaces.iter().find(|space| space.id == rule.space)
     }
 
     pub fn activity_shown(&self) -> Vec<(usize, &ActivityEntry)> {
@@ -1008,6 +1158,10 @@ impl SettingsView {
     }
 
     fn press(&mut self, pref: Pref, cx: &mut Context<Self>) {
+        if pref == Pref::ResetShortcuts {
+            let change = self.state.reset_shortcuts();
+            return self.apply(change, cx);
+        }
         let change = match self.state.get(pref) {
             Control::Switch(_) => self.state.toggle(pref),
             Control::Choice(..) => self.state.cycle(pref),
@@ -1141,16 +1295,6 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
         let end = control(theme, &self.state.get(pref));
-        let end = match pref == Pref::Version && self.state.nightly() {
-            true => div()
-                .flex()
-                .items_center()
-                .gap(px(space::GRID_GAP))
-                .child(end)
-                .child(badge(theme, "NIGHTLY"))
-                .into_any_element(),
-            false => end,
-        };
         let icon = model::monogram(pref.label());
         row(
             theme,
@@ -1201,13 +1345,11 @@ impl SettingsView {
                             }),
                         ))
                         .into_any_element();
-                    row(
+                    text_row(
                         theme,
                         ("woven-space", at),
                         width,
-                        space.monogram(),
                         space.name.to_string(),
-                        Look::Plain,
                         Some(end),
                     )
                     .into_any_element()
@@ -1244,6 +1386,63 @@ impl SettingsView {
                                 .child(more)
                                 .into_any_element(),
                         ),
+                    )
+                    .into_any_element()
+                })
+                .collect(),
+            (SettingsRoom::Shortcuts, "Keyboard") => (state.shortcuts.iter().enumerate())
+                .map(|(at, shortcut)| {
+                    let keys = chip(
+                        theme,
+                        ("woven-shortcut-keys", at),
+                        shortcut.keys.to_string(),
+                    )
+                    .on_click(self.listener(cx, move |view, cx| {
+                        view.host.request(Request::Rebind(at), cx)
+                    }))
+                    .into_any_element();
+                    text_row(
+                        theme,
+                        ("woven-shortcut", at),
+                        width,
+                        shortcut.action.to_string(),
+                        Some(keys),
+                    )
+                    .into_any_element()
+                })
+                .collect(),
+            (SettingsRoom::LinkRouting, "Rules") => (state.link_rules.iter().enumerate())
+                .map(|(at, rule)| {
+                    let space = state.space_name(rule.space).unwrap_or("Missing Space");
+                    let profile = (state.spaces.iter())
+                        .find(|entry| entry.id == rule.space)
+                        .map_or(String::new(), |entry| entry.profile.to_string());
+                    let end = div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::GRID_GAP))
+                        .child(
+                            chip(theme, ("woven-rule-space", at), space.to_owned()).on_click(
+                                self.listener(cx, move |view, cx| {
+                                    let change = view.state.next_rule_space(at);
+                                    view.apply(change, cx);
+                                }),
+                            ),
+                        )
+                        .child(cue(theme, &profile))
+                        .child(chip(theme, ("woven-rule-remove", at), "Remove").on_click(
+                            self.listener(cx, move |view, cx| {
+                                let change = view.state.remove_rule(at);
+                                view.apply(change, cx);
+                            }),
+                        ))
+                        .into_any_element();
+                    text_row(
+                        theme,
+                        ("woven-rule", at),
+                        width,
+                        rule.site.to_string(),
+                        Some(end),
                     )
                     .into_any_element()
                 })
@@ -1408,6 +1607,42 @@ impl SettingsView {
             .into_any_element()
     }
 
+    fn about_mark(&self, theme: &'static Theme) -> gpui::AnyElement {
+        let version = self.state.version_line();
+        #[cfg(test)]
+        crate::button::BUILT.with_borrow_mut(|built| built.push(version.clone()));
+        div()
+            .pt(px(space::SHEET_SECTION))
+            .flex()
+            .items_center()
+            .gap(px(space::CARD_PAD))
+            .child(trefoil(MARK, theme.ink))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::LIST_GAP))
+                    .child(
+                        div()
+                            .text_size(px(text::LABEL))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba(theme.ink))
+                            .child(SharedString::from(version)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(space::GRID_GAP))
+                            .child(cue(theme, LICENSE))
+                            .when(self.state.nightly(), |line| {
+                                line.child(badge(theme, "NIGHTLY"))
+                            }),
+                    ),
+            )
+            .into_any_element()
+    }
+
     fn pane(
         &self,
         theme: &'static Theme,
@@ -1444,7 +1679,13 @@ impl SettingsView {
                         );
                         (!rows.is_empty()).then(|| self.group(theme, (*group).into(), rows))
                     })
-                    .collect();
+                    .collect::<Vec<_>>();
+                let groups = match room {
+                    SettingsRoom::About => std::iter::once(self.about_mark(theme))
+                        .chain(groups)
+                        .collect(),
+                    _ => groups,
+                };
                 (room.name().into(), groups)
             }
         };
@@ -1518,6 +1759,115 @@ fn row(
         Look::Well => row.bg(rgba(theme.well)).shadow(vec![line(theme.well_line)]),
         Look::Plain => row,
     }
+}
+
+fn text_row(
+    theme: &'static Theme,
+    id: impl Into<gpui::ElementId>,
+    width: f32,
+    label: impl Into<SharedString>,
+    end: Option<gpui::AnyElement>,
+) -> gpui::Stateful<gpui::Div> {
+    let label = label.into();
+    #[cfg(test)]
+    crate::button::BUILT.with_borrow_mut(|built| built.push(label.to_string()));
+    div()
+        .id(id)
+        .flex_none()
+        .w(px(width))
+        .h(px(size::CELL))
+        .px(px(space::CELL_PAD))
+        .flex()
+        .items_center()
+        .gap(px(space::CELL_GAP))
+        .rounded(px(radius::CELL))
+        .text_size(px(text::LABEL))
+        .text_color(rgba(theme.ink))
+        .child(div().flex_1().min_w_0().truncate().child(label))
+        .children(end)
+}
+
+fn trefoil_at(t: f32) -> [f32; 3] {
+    [
+        t.sin() + 2. * (2. * t).sin(),
+        t.cos() - 2. * (2. * t).cos(),
+        -(3. * t).sin(),
+    ]
+}
+
+pub fn trefoil_strands(samples: usize) -> Vec<Vec<[f32; 2]>> {
+    let tau = std::f32::consts::TAU;
+    let points: Vec<[f32; 3]> = (0..samples)
+        .map(|i| trefoil_at(tau * i as f32 / samples as f32))
+        .collect();
+    let crosses = |a: [f32; 3], b: [f32; 3], c: [f32; 3], d: [f32; 3]| {
+        let side = |p: [f32; 3], q: [f32; 3], r: [f32; 3]| {
+            (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+        };
+        side(a, b, c) * side(a, b, d) < 0. && side(c, d, a) * side(c, d, b) < 0.
+    };
+    let gap = ((MARK_GAP * samples as f32) as usize).max(1);
+    let mut hidden = vec![false; samples];
+    for i in 0..samples {
+        for j in i + 2..samples {
+            if (i + samples - j) % samples < 2 {
+                continue;
+            }
+            let (a, b) = (points[i], points[(i + 1) % samples]);
+            let (c, d) = (points[j], points[(j + 1) % samples]);
+            if crosses(a, b, c, d) {
+                let under = match a[2] + b[2] < c[2] + d[2] {
+                    true => i,
+                    false => j,
+                };
+                for k in 0..=2 * gap {
+                    hidden[(under + samples + k - gap) % samples] = true;
+                }
+            }
+        }
+    }
+    let start = hidden.iter().position(|h| *h).unwrap_or(0);
+    let mut strands = Vec::new();
+    let mut strand: Vec<[f32; 2]> = Vec::new();
+    for k in 0..=samples {
+        let i = (start + k) % samples;
+        match hidden[i] {
+            true if !strand.is_empty() => strands.push(std::mem::take(&mut strand)),
+            true => {}
+            false => strand.push([points[i][0], points[i][1]]),
+        }
+    }
+    if !strand.is_empty() {
+        strands.push(strand);
+    }
+    strands
+}
+
+fn trefoil(side: f32, color: u32) -> impl IntoElement {
+    static STRANDS: std::sync::OnceLock<Vec<Vec<[f32; 2]>>> = std::sync::OnceLock::new();
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let side = f32::from(bounds.size.width);
+            let k = side / 7.;
+            let at = |[x, y]: [f32; 2]| {
+                point(
+                    bounds.origin.x + px(side / 2. + x * k),
+                    bounds.origin.y + px(side / 2. - (y + 0.5) * k),
+                )
+            };
+            for strand in STRANDS.get_or_init(|| trefoil_strands(240)) {
+                let mut builder = PathBuilder::stroke(px(MARK_STROKE * side));
+                let points: Vec<_> = strand.iter().map(|p| at(*p)).collect();
+                builder.add_polygon(&points, false);
+                if let Ok(path) = builder.build() {
+                    window.paint_path(path, rgba(color));
+                }
+            }
+        },
+    )
+    .flex_none()
+    .size(px(side))
 }
 
 fn cue(theme: &'static Theme, words: &str) -> gpui::Div {
@@ -1703,6 +2053,9 @@ mod tests {
             ],
             vec![profile("Personal"), profile("Work")],
             2,
+            AboutInfo {
+                version: "7.3.1".into(),
+            },
         )
     }
 
@@ -1740,10 +2093,10 @@ mod tests {
         );
         assert_eq!(
             names(Category::Features),
-            ["Glass, Peek & Splits", "Link Routing"]
+            ["Browsing & Dev Mode", "Link Routing"]
         );
         assert_eq!(SettingsRoom::About.category(), None);
-        assert_eq!(SettingsRoom::About.name(), "About Woven");
+        assert_eq!(SettingsRoom::About.name(), "About");
         for pref in Pref::ALL {
             assert!(
                 pref.room().groups().contains(&pref.group()),
@@ -1776,21 +2129,55 @@ mod tests {
     }
 
     #[test]
-    fn general_offers_theme_and_surface_style() {
+    fn browsing_and_dev_mode_holds_the_four_look_choices() {
         let mut state = state();
         assert_eq!(
-            state.prefs_in(SettingsRoom::General, "Appearance"),
-            [Pref::Theme, Pref::Surface]
+            state.prefs_in(SettingsRoom::BrowsingDev, "Look"),
+            [Pref::Theme, Pref::Surface, Pref::Sidebar, Pref::AddressPill]
+        );
+        let choices = |state: &SettingsState, pref| match state.get(pref) {
+            Control::Choice(options, _) => (pref.label(), options),
+            other => panic!("{pref:?} is {other:?}"),
+        };
+        let words = |list: &[&str]| list.iter().map(|it| Arc::from(*it)).collect::<Vec<_>>();
+        assert_eq!(
+            choices(&state, Pref::Theme),
+            ("Appearance", words(&["Auto", "Light", "Dark"]))
         );
         assert_eq!(
-            state.get(Pref::Theme),
-            Control::Choice(vec!["Auto".into(), "Light".into(), "Dark".into()], 0)
+            choices(&state, Pref::Surface),
+            ("Surface", words(&["Glass", "Solid"]))
+        );
+        assert_eq!(
+            choices(&state, Pref::Sidebar),
+            ("Sidebar", words(&["Auto-hide", "Pinned"]))
+        );
+        assert_eq!(
+            choices(&state, Pref::AddressPill),
+            ("Address pill", words(&["Smart", "Minimal"]))
         );
         assert_eq!(
             state.choose(Pref::Surface, 1),
             Some(Change::Pref(Pref::Surface))
         );
         assert_eq!(state.prefs.surface, SurfaceStyle::Solid);
+        assert_eq!(state.prefs.sidebar.slimming(), Slimming::Automatic);
+        state.choose(Pref::Sidebar, 1);
+        assert_eq!(state.prefs.sidebar.slimming(), Slimming::AlwaysRail);
+        assert!(state.prefs_in(SettingsRoom::General, "Look").is_empty());
+    }
+
+    #[test]
+    fn labels_speak_plainly_without_spec_numbers() {
+        for pref in Pref::ALL {
+            let label = pref.label();
+            for word in ["px", "notch", "token", "2.0"] {
+                assert!(!label.contains(word), "{label}");
+            }
+        }
+        for room in SettingsRoom::ALL {
+            assert!(!room.name().contains("2.0"));
+        }
     }
 
     #[test]
@@ -1886,25 +2273,77 @@ mod tests {
     }
 
     #[test]
-    fn about_shows_a_clean_version_and_a_nightly_track() {
+    fn about_shows_the_injected_version_a_channel_and_split_links() {
         let mut state = state();
         assert_eq!(
             state.prefs_in(SettingsRoom::About, "Updates"),
-            [
-                Pref::Version,
-                Pref::AutoUpdate,
-                Pref::ReleaseTrack,
-                Pref::CheckNow,
-                Pref::Licences
-            ]
+            [Pref::AutoUpdate, Pref::ReleaseTrack, Pref::CheckNow]
         );
-        let Control::Value(version) = state.get(Pref::Version) else {
-            panic!("the version is a value");
-        };
-        assert!(version.starts_with("Woven ") && !version.contains("GPL"));
+        assert_eq!(
+            state.prefs_in(SettingsRoom::About, "Links"),
+            [Pref::Website, Pref::Source, Pref::Licences]
+        );
+        assert_eq!(state.version_line(), "Woven 7.3.1");
+        state.about.version = "".into();
+        assert_eq!(state.version_line(), "Woven", "no made-up version");
+        assert_eq!(
+            state.get(Pref::ReleaseTrack),
+            Control::Choice(vec!["Official".into(), "Nightly".into()], 0)
+        );
+        assert_eq!(
+            state.get(Pref::Website),
+            Control::Value("wovenbrowser.com".into())
+        );
+        assert_eq!(
+            state.get(Pref::Source),
+            Control::Value("github.com/tielemans-dev/woven · GPL-3.0-or-later".into())
+        );
         assert!(!state.nightly());
         state.choose(Pref::ReleaseTrack, 1);
         assert!(state.nightly());
+    }
+
+    #[test]
+    fn the_mark_is_a_trefoil_with_three_crossings() {
+        assert_eq!(trefoil_strands(240).len(), 3);
+    }
+
+    #[test]
+    fn shortcuts_rebind_without_clashes_and_reset() {
+        let mut state = state();
+        assert_eq!(
+            state.prefs_in(SettingsRoom::Shortcuts, "Keyboard"),
+            [Pref::ResetShortcuts]
+        );
+        assert_eq!(state.reset_shortcuts(), None);
+        assert_eq!(&*state.shortcuts[0].keys, "⌘T");
+        assert_eq!(state.rebind(0, "⌘W"), None, "⌘W already closes the tab");
+        assert_eq!(state.rebind(0, " "), None);
+        assert_eq!(state.rebind(0, "⌘N"), Some(Change::Shortcuts));
+        assert_eq!(state.rebind(0, "⌘N"), None);
+        assert_eq!(state.rebind(99, "⌘J"), None);
+        assert_eq!(state.reset_shortcuts(), Some(Change::Shortcuts));
+        assert_eq!(state.shortcuts, default_shortcuts());
+    }
+
+    #[test]
+    fn link_rules_route_sites_to_a_space_and_its_profile() {
+        let mut state = state();
+        assert!(state.shown(Pref::AddLinkRule));
+        assert_eq!(state.add_rule(" GitHub.com ", 2), Some(Change::LinkRules));
+        assert_eq!(state.add_rule("github.com", 1), None, "one rule per site");
+        assert_eq!(
+            state.add_rule("figma.com", 99),
+            None,
+            "rules need a real Space"
+        );
+        assert_eq!(state.route("gist.github.com").map(|it| it.id), Some(2));
+        assert_eq!(state.route("notgithub.com"), None);
+        assert_eq!(&*state.route("github.com").expect("routed").profile, "Work");
+        assert_eq!(state.next_rule_space(0), Some(Change::LinkRules));
+        assert_eq!(state.route("github.com").map(|it| it.id), Some(3));
+        assert_eq!(state.remove_rule(0), Some(Change::LinkRules));
+        assert_eq!(state.remove_rule(0), None);
     }
 
     #[test]
@@ -2061,7 +2500,7 @@ mod tests {
     #[gpui::test]
     fn the_sidebar_pins_about_and_providers_have_one_menu_each(cx: &mut TestAppContext) {
         let (view, host, cx) = open(cx);
-        assert!(drawn("About Woven", &view, cx));
+        assert!(drawn("About", &view, cx));
         assert!(drawn("Activity Log", &view, cx));
         view.update(cx, |view, cx| {
             view.update_state(cx, |state| {
@@ -2086,5 +2525,35 @@ mod tests {
             });
             cx.run_until_parked();
         }
+    }
+
+    #[gpui::test]
+    fn about_spaces_shortcuts_and_rules_draw_their_rows(cx: &mut TestAppContext) {
+        let (view, host, cx) = open(cx);
+        let open_room = |room, view: &gpui::Entity<SettingsView>, cx: &mut VisualTestContext| {
+            view.update(cx, |view, cx| {
+                view.update_state(cx, |state| state.open(room))
+            })
+        };
+        open_room(SettingsRoom::About, &view, cx);
+        assert!(drawn("Woven 7.3.1", &view, cx));
+        open_room(SettingsRoom::SpacesProfiles, &view, cx);
+        assert!(drawn("Research", &view, cx));
+        open_room(SettingsRoom::Shortcuts, &view, cx);
+        assert!(drawn("Find on page", &view, cx));
+        view.update(cx, |view, cx| {
+            view.update_state(cx, |state| {
+                state.add_rule("github.com", 2);
+                state.open(SettingsRoom::LinkRouting);
+            })
+        });
+        assert!(drawn("github.com", &view, cx) && drawn("Add rule…", &view, cx));
+        view.update(cx, |view, cx| {
+            view.update_state(cx, |state| {
+                state.rebind(0, "⌘N");
+            });
+            view.press(Pref::ResetShortcuts, cx);
+        });
+        assert_eq!(*host.changes.borrow(), [Change::Shortcuts]);
     }
 }
