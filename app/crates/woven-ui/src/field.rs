@@ -2,8 +2,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, Render, SharedString,
-    Window, div, prelude::*, px, rgba,
+    App, Context, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, PathBuilder, Render,
+    SharedString, Window, canvas, div, point, prelude::*, px, rgba,
 };
 use woven_text_input::TextInput;
 
@@ -17,6 +17,10 @@ use crate::view::theme_of;
 
 pub const CHIPS: usize = 6;
 pub const MENU_WIDTH: f32 = 240.;
+pub const SUGGESTIONS: usize = 6;
+pub const TREFOIL: f32 = 40.;
+pub const TREFOIL_GAP: f32 = 28.;
+pub const SEND: f32 = 30.;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FieldMode {
@@ -59,8 +63,30 @@ impl FieldMode {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placement {
-    OverPage,
+    NewTab,
     EmptySpace,
+    Address,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FieldAnchor {
+    Center,
+    Top,
+}
+
+impl Placement {
+    pub fn anchor(self) -> FieldAnchor {
+        match self {
+            Placement::NewTab | Placement::EmptySpace => FieldAnchor::Center,
+            Placement::Address => FieldAnchor::Top,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Suggestion {
+    pub title: Arc<str>,
+    pub url: Arc<str>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -207,19 +233,22 @@ pub fn submit(mode: FieldMode, typed: &str, composer: &ComposerState) -> Option<
     }
 }
 
+pub fn can_send(mode: FieldMode, typed: &str, composer: &ComposerState) -> bool {
+    submit(mode, typed, composer).is_some()
+}
+
 pub fn frame(
-    placement: Placement,
+    anchor: FieldAnchor,
     viewport_width: f32,
     viewport_height: f32,
     page_left: f32,
+    pill_top: f32,
 ) -> Rect {
     let page = (viewport_width - page_left).max(0.);
     let width = (page - 2. * space::FIELD_PAD).clamp(0., size::FIELD_WIDTH);
-    let y = match placement {
-        Placement::OverPage => space::TOP,
-        Placement::EmptySpace => {
-            ((viewport_height - size::FIELD) / 2. - size::FIELD).max(space::TOP)
-        }
+    let y = match anchor {
+        FieldAnchor::Top => pill_top,
+        FieldAnchor::Center => ((viewport_height - size::FIELD) / 2.).max(space::TOP),
     };
     Rect {
         x: page_left + (page - width) / 2.,
@@ -247,8 +276,39 @@ pub struct OneField {
     placement: Placement,
     composer: ComposerState,
     pinned: Vec<TabInfo>,
+    suggestions: Vec<Suggestion>,
     surface: SurfaceStyle,
     focus_handle: FocusHandle,
+}
+
+fn trefoil(color: u32) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let side = f32::from(bounds.size.width);
+            let k = side / 6.4;
+            let centre = (side / 2., side / 2. + 0.3 * k);
+            let at = |t: f32| {
+                let x = t.sin() + 2. * (2. * t).sin();
+                let y = t.cos() - 2. * (2. * t).cos();
+                point(
+                    bounds.origin.x + px(centre.0 + x * k),
+                    bounds.origin.y + px(centre.1 - y * k),
+                )
+            };
+            let steps = 96;
+            let points: Vec<_> = (0..steps)
+                .map(|step| at(step as f32 * std::f32::consts::TAU / steps as f32))
+                .collect();
+            let mut builder = PathBuilder::stroke(px(side / 22.));
+            builder.add_polygon(&points, true);
+            if let Ok(path) = builder.build() {
+                window.paint_path(path, rgba(color));
+            }
+        },
+    )
+    .flex_none()
+    .size(px(TREFOIL))
 }
 
 impl OneField {
@@ -259,6 +319,7 @@ impl OneField {
         cx: &mut Context<Self>,
     ) -> Self {
         let input = cx.new(|cx| TextInput::new(FieldMode::Search.placeholder(), cx));
+        cx.observe(&input, |_, _, cx| cx.notify()).detach();
         Self {
             host,
             input,
@@ -266,6 +327,7 @@ impl OneField {
             placement,
             composer,
             pinned: Vec::new(),
+            suggestions: Vec::new(),
             surface: SurfaceStyle::default(),
             focus_handle: cx.focus_handle(),
         }
@@ -277,6 +339,19 @@ impl OneField {
 
     pub fn placement(&self) -> Placement {
         self.placement
+    }
+
+    pub fn anchor(&self) -> FieldAnchor {
+        self.placement.anchor()
+    }
+
+    pub fn set_suggestions(&mut self, suggestions: Vec<Suggestion>, cx: &mut Context<Self>) {
+        self.suggestions = suggestions;
+        cx.notify();
+    }
+
+    pub fn can_send(&self, cx: &App) -> bool {
+        can_send(self.mode, self.input.read(cx).text(), &self.composer)
     }
 
     pub fn composer(&self) -> &ComposerState {
@@ -490,6 +565,87 @@ impl OneField {
             ))
     }
 
+    fn send(&self, theme: &'static Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let ready = self.can_send(cx);
+        #[cfg(test)]
+        crate::button::BUILT.with_borrow_mut(|built| {
+            built.push(format!("Send {}", if ready { "ready" } else { "dim" }))
+        });
+        div()
+            .id("woven-field-send")
+            .flex_none()
+            .size(px(SEND))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(SEND / 2.))
+            .text_size(px(text::LABEL))
+            .font_weight(FontWeight::SEMIBOLD)
+            .map(|send| match ready {
+                true => send
+                    .bg(rgba(theme.button))
+                    .text_color(rgba(theme.button_ink))
+                    .on_click(cx.listener(|field, _, _, cx| field.enter(cx))),
+                false => send.bg(rgba(theme.fill)).text_color(rgba(theme.ink4)),
+            })
+            .child("↩")
+    }
+
+    fn suggestions(
+        &self,
+        theme: &'static Theme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        div()
+            .mt(px(space::DETACHED))
+            .p(px(space::PILL_PAD))
+            .flex()
+            .flex_col()
+            .gap(px(space::LIST_GAP))
+            .rounded(px(radius::CARD))
+            .bg(glass::fill(theme, self.surface))
+            .shadow(glass::shadows(theme))
+            .children(self.suggestions.iter().take(SUGGESTIONS).enumerate().map(
+                |(at, suggestion)| {
+                    let url = suggestion.url.to_string();
+                    #[cfg(test)]
+                    crate::button::BUILT
+                        .with_borrow_mut(|built| built.push(suggestion.title.to_string()));
+                    div()
+                        .id(("woven-field-suggestion", at))
+                        .h(px(size::CELL))
+                        .px(px(space::CELL_PAD))
+                        .flex()
+                        .items_center()
+                        .gap(px(space::CELL_GAP))
+                        .rounded(px(radius::CELL))
+                        .hover(|row| row.bg(rgba(theme.fill)))
+                        .text_size(px(text::LABEL))
+                        .text_color(rgba(theme.ink))
+                        .child(icon(Icon::Globe, size::ICON, theme.ink3))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .child(SharedString::from(suggestion.title.to_string())),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(text::CUE))
+                                .text_color(rgba(theme.ink3))
+                                .child(SharedString::from(suggestion.url.to_string())),
+                        )
+                        .on_click(cx.listener(move |field, _, _, cx| {
+                            let go = FieldAction::Submit(Submit::Search(url.clone()));
+                            field.host.field(go, cx)
+                        }))
+                },
+            ))
+    }
+
     fn chips(&self, theme: &'static Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         div()
             .mt(px(space::SHEET_SECTION))
@@ -554,19 +710,37 @@ impl Render for OneField {
                     .child(self.input.clone()),
             )
             .child(Self::keycap(theme))
-            .child(self.toggle(theme, cx));
+            .child(self.toggle(theme, cx))
+            .child(self.send(theme, cx));
         let asking = self.mode == FieldMode::Ask;
         let menu = (self.composer.menu.filter(|_| asking)).map(|pill| self.menu(theme, pill, cx));
-        let chips = (self.placement == Placement::EmptySpace && !self.pinned.is_empty())
-            .then(|| self.chips(theme, cx));
+        let empty_space = self.placement == Placement::EmptySpace;
+        let chips = (empty_space && !self.pinned.is_empty()).then(|| self.chips(theme, cx));
+        let suggestions = (self.anchor() == FieldAnchor::Top && !self.suggestions.is_empty())
+            .then(|| self.suggestions(theme, cx));
+        let knot = empty_space.then(|| {
+            #[cfg(test)]
+            crate::button::BUILT.with_borrow_mut(|built| built.push("trefoil".into()));
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .top(px(-(TREFOIL + TREFOIL_GAP)))
+                .flex()
+                .justify_center()
+                .child(trefoil(theme.ink4))
+        });
         div()
             .id("woven-field")
             .track_focus(&self.focus_handle)
+            .relative()
             .size_full()
             .flex()
             .flex_col()
             .capture_key_down(cx.listener(Self::key_down))
+            .children(knot)
             .child(bar)
+            .children(suggestions)
             .when(asking, |field| field.child(self.composer_pills(theme, cx)))
             .children(menu)
             .children(chips)
@@ -655,16 +829,40 @@ mod tests {
     }
 
     #[test]
-    fn one_field_is_the_same_size_over_a_page_and_on_an_empty_space() {
-        let over = frame(Placement::OverPage, 1400., 900., 56.);
-        let empty = frame(Placement::EmptySpace, 1400., 900., 56.);
-        assert_eq!((over.width, over.height), (empty.width, empty.height));
-        assert_eq!(over.x, empty.x);
-        assert_eq!(over.y, space::TOP);
-        assert!(empty.y > over.y && empty.bottom() < 900. / 2.);
-        assert!(((over.x - 56.) - (1400. - over.right())).abs() < 0.01);
-        let narrow = frame(Placement::OverPage, 500., 900., 56.);
+    fn new_tab_and_empty_space_share_dead_centre_and_the_address_grows_out_of_the_pill() {
+        assert_eq!(Placement::NewTab.anchor(), FieldAnchor::Center);
+        assert_eq!(Placement::EmptySpace.anchor(), FieldAnchor::Center);
+        assert_eq!(Placement::Address.anchor(), FieldAnchor::Top);
+        let pill_top = crate::capsule::pill_top(48.);
+        let centre = frame(FieldAnchor::Center, 1400., 900., 56., pill_top);
+        let top = frame(FieldAnchor::Top, 1400., 900., 56., pill_top);
+        assert_eq!(
+            centre.y + centre.height / 2.,
+            450.,
+            "dead centre of the window"
+        );
+        assert_eq!(top.y, pill_top, "it opens where the pill was");
+        assert_eq!((top.width, top.height), (centre.width, centre.height));
+        assert_eq!(top.x, centre.x);
+        assert!(((top.x - 56.) - (1400. - top.right())).abs() < 0.01);
+        let new_tab = frame(Placement::NewTab.anchor(), 1400., 900., 56., pill_top);
+        let empty = frame(Placement::EmptySpace.anchor(), 1400., 900., 56., pill_top);
+        assert_eq!(
+            new_tab, empty,
+            "never jumps between New Tab and Empty Space"
+        );
+        let narrow = frame(FieldAnchor::Top, 500., 900., 56., pill_top);
         assert!(narrow.right() <= 500. - space::FIELD_PAD + 0.01);
+    }
+
+    #[test]
+    fn send_stays_dim_until_there_is_something_to_send() {
+        let state = ComposerState::new(models(), Composer::default());
+        assert!(!can_send(FieldMode::Search, "", &state));
+        assert!(!can_send(FieldMode::Search, "   ", &state));
+        assert!(can_send(FieldMode::Search, "woven", &state));
+        let none = ComposerState::new(Vec::new(), Composer::default());
+        assert!(!can_send(FieldMode::Ask, "book it", &none));
     }
 
     #[derive(Default)]
@@ -712,7 +910,7 @@ mod tests {
 
     #[gpui::test]
     fn typing_then_enter_searches_and_escape_dismisses(cx: &mut TestAppContext) {
-        let (field, host, cx) = open(Placement::OverPage, cx);
+        let (field, host, cx) = open(Placement::Address, cx);
         cx.simulate_input("rust gpui");
         cx.simulate_keystrokes("enter");
         cx.simulate_keystrokes("escape");
@@ -752,7 +950,7 @@ mod tests {
 
     #[gpui::test]
     fn japanese_ime_composition_is_never_cut_short_by_enter(cx: &mut TestAppContext) {
-        let (field, host, cx) = open(Placement::OverPage, cx);
+        let (field, host, cx) = open(Placement::Address, cx);
         field.update_in(cx, |field, window, cx| {
             field.input().update(cx, |input, cx| {
                 use gpui::EntityInputHandler;
@@ -765,5 +963,40 @@ mod tests {
             host.actions.borrow().is_empty(),
             "enter committed the IME, not the field"
         );
+    }
+
+    #[gpui::test]
+    fn empty_space_hangs_the_knot_and_send_lights_up_when_typed(cx: &mut TestAppContext) {
+        let (field, _, cx) = open(Placement::EmptySpace, cx);
+        assert!(drawn("trefoil", &field, cx));
+        assert!(drawn("Send dim", &field, cx));
+        cx.simulate_input("woven");
+        assert!(drawn("Send ready", &field, cx));
+        field.update_in(cx, |field, window, cx| {
+            field.show(Placement::NewTab, FieldMode::Search, window, cx)
+        });
+        assert!(
+            !drawn("trefoil", &field, cx),
+            "New Tab keeps the field alone"
+        );
+        assert!(
+            drawn("Send dim", &field, cx),
+            "showing again clears the input"
+        );
+    }
+
+    #[gpui::test]
+    fn suggestions_hang_under_the_address_field_only(cx: &mut TestAppContext) {
+        let (field, _, cx) = open(Placement::Address, cx);
+        let suggestions = vec![Suggestion {
+            title: "woven".into(),
+            url: "https://github.com/tielemans-dev/woven".into(),
+        }];
+        field.update(cx, |field, cx| field.set_suggestions(suggestions, cx));
+        assert!(drawn("woven", &field, cx));
+        field.update_in(cx, |field, window, cx| {
+            field.show(Placement::NewTab, FieldMode::Search, window, cx)
+        });
+        assert!(!drawn("woven", &field, cx));
     }
 }

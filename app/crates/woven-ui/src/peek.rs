@@ -2,11 +2,11 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, Context, FocusHandle, Focusable, FontWeight, KeyDownEvent, Render, SharedString, Window,
-    div, prelude::*, px, rgba,
+    App, BoxShadow, Context, FocusHandle, Focusable, FontWeight, KeyDownEvent, Render,
+    SharedString, Window, div, prelude::*, px, rgba,
 };
 
-use crate::button::icon_button;
+use crate::button::{Weight, button, icon_button};
 use crate::glass;
 use crate::icon::{Icon, icon};
 use crate::layout::Rect;
@@ -29,27 +29,16 @@ pub struct Peek {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PeekAction {
-    Expand,
     Split,
-    Copy,
+    OpenTab,
     Close,
 }
 
 impl PeekAction {
-    pub fn icon(self) -> Icon {
-        match self {
-            PeekAction::Expand => Icon::Expand,
-            PeekAction::Split => Icon::Split,
-            PeekAction::Copy => Icon::Copy,
-            PeekAction::Close => Icon::Close,
-        }
-    }
-
     pub fn label(self) -> &'static str {
         match self {
-            PeekAction::Expand => "Expand",
-            PeekAction::Split => "Split",
-            PeekAction::Copy => "Copy Link",
+            PeekAction::Split => "Open in Split",
+            PeekAction::OpenTab => "Open Tab",
             PeekAction::Close => "Close Peek",
         }
     }
@@ -57,63 +46,47 @@ impl PeekAction {
 
 pub fn actions(kind: PeekKind) -> &'static [PeekAction] {
     match kind {
-        PeekKind::Link => &[
-            PeekAction::Expand,
-            PeekAction::Split,
-            PeekAction::Copy,
-            PeekAction::Close,
-        ],
+        PeekKind::Link => &[PeekAction::Split, PeekAction::OpenTab, PeekAction::Close],
         PeekKind::OAuth => &[PeekAction::Close],
     }
 }
 
-pub fn host_label(peek: &Peek) -> String {
-    match peek.kind {
-        PeekKind::Link => peek.host.to_string(),
-        PeekKind::OAuth => format!("{} · OAuth", peek.host),
+pub fn chip_icon(kind: PeekKind) -> Icon {
+    match kind {
+        PeekKind::Link => Icon::Globe,
+        PeekKind::OAuth => Icon::Lock,
     }
+}
+
+pub fn floating_shadows(theme: &Theme) -> Vec<BoxShadow> {
+    (glass::shadows(theme).into_iter())
+        .filter(|shadow| shadow.inset || shadow.blur_radius == px(0.))
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PeekFrame {
     pub card: Rect,
-    pub host_pill: Rect,
-    pub actions_pill: Rect,
+    pub controls: Rect,
 }
 
-pub fn pill_width(kind: PeekKind) -> f32 {
-    let buttons = actions(kind).len() as f32;
-    buttons * (size::BUTTON - 4.) + (buttons - 1.) * space::LIST_GAP + 2. * space::PILL_PAD
-}
-
-pub fn frame(
-    kind: PeekKind,
-    viewport_width: f32,
-    viewport_height: f32,
-    host_width: f32,
-) -> PeekFrame {
-    let bar = space::PEEK_INSET;
-    let top = bar + size::PILL + space::PEEK_BAR;
+pub fn frame(viewport_width: f32, viewport_height: f32) -> PeekFrame {
+    let inset = space::PEEK_INSET;
+    let top = inset + size::PILL + space::PEEK_BAR;
     let card = Rect {
-        x: bar,
+        x: inset,
         y: top,
-        width: (viewport_width - 2. * bar).max(0.),
-        height: (viewport_height - top - bar).max(0.),
+        width: (viewport_width - 2. * inset).max(0.),
+        height: (viewport_height - top - inset).max(0.),
     };
-    let pill = |x: f32, width: f32| Rect {
-        x,
-        y: bar,
-        width,
-        height: size::PILL,
-    };
-    let actions = pill_width(kind);
     PeekFrame {
         card,
-        host_pill: pill(
-            card.x,
-            host_width.min(card.width - actions - space::PILL_GAP),
-        ),
-        actions_pill: pill(card.right() - actions, actions),
+        controls: Rect {
+            x: card.x,
+            y: inset,
+            width: card.width,
+            height: size::PILL,
+        },
     }
 }
 
@@ -161,54 +134,59 @@ impl PeekView {
         }
     }
 
-    fn host_pill(&self, theme: &'static Theme) -> impl IntoElement {
-        let shape = match self.peek.kind {
-            PeekKind::Link => Icon::Globe,
-            PeekKind::OAuth => Icon::Shield,
-        };
-        glass::pane(theme, self.surface, radius::PILL)
+    fn floating(&self, theme: &'static Theme) -> gpui::Div {
+        div()
+            .relative()
+            .flex_none()
             .h(px(size::PILL))
-            .max_w_full()
-            .min_w_0()
-            .px(px(space::CELL_PAD + 2.))
             .flex()
             .items_center()
+            .rounded(px(radius::PILL))
+            .bg(glass::fill(theme, self.surface))
+            .shadow(floating_shadows(theme))
+            .when(glass::translucent(self.surface), |chip| {
+                chip.child(glass::plate(radius::PILL, glass::dark(theme)))
+            })
+    }
+
+    fn domain_chip(&self, theme: &'static Theme) -> impl IntoElement + use<> {
+        self.floating(theme)
+            .flex_shrink(1.)
+            .min_w_0()
+            .px(px(space::CELL_PAD + 2.))
             .gap(px(space::CELL_GAP))
             .text_size(px(text::LABEL))
             .font_weight(FontWeight::MEDIUM)
             .text_color(rgba(theme.ink))
-            .child(icon(shape, size::ICON, theme.ink2))
+            .child(icon(chip_icon(self.peek.kind), size::ICON, theme.ink2))
             .child(
                 div()
                     .min_w_0()
                     .truncate()
-                    .child(SharedString::from(host_label(&self.peek))),
+                    .child(SharedString::from(self.peek.host.to_string())),
             )
     }
 
-    fn actions_pill(
-        &self,
-        theme: &'static Theme,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        div()
-            .flex_none()
-            .h(px(size::PILL))
+    fn controls(&self, theme: &'static Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        self.floating(theme)
             .px(px(space::PILL_PAD))
-            .flex()
-            .items_center()
             .gap(px(space::LIST_GAP))
-            .rounded(px(radius::PILL))
-            .bg(glass::fill(theme, self.surface))
-            .shadow(glass::shadows(theme))
             .children(actions(self.peek.kind).iter().map(|&action| {
-                icon_button(
-                    ("woven-peek", action as usize),
-                    theme,
-                    action.icon(),
-                    action.label(),
-                )
-                .on_click(cx.listener(move |view, _, _, cx| view.act(action, cx)))
+                let control = match action {
+                    PeekAction::Close => icon_button(
+                        ("woven-peek", action as usize),
+                        theme,
+                        Icon::Close,
+                        action.label(),
+                    ),
+                    _ => button(
+                        ("woven-peek", action as usize),
+                        theme,
+                        action.label(),
+                        Weight::Plain,
+                    ),
+                };
+                control.on_click(cx.listener(move |view, _, _, cx| view.act(action, cx)))
             }))
     }
 }
@@ -223,12 +201,7 @@ impl Render for PeekView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme_of(window);
         let viewport = window.viewport_size();
-        let shown = frame(
-            self.peek.kind,
-            viewport.width.into(),
-            viewport.height.into(),
-            f32::MAX,
-        );
+        let shown = frame(viewport.width.into(), viewport.height.into());
         let placed = |rect: Rect| {
             div()
                 .absolute()
@@ -236,12 +209,6 @@ impl Render for PeekView {
                 .top(px(rect.y))
                 .w(px(rect.width))
                 .h(px(rect.height))
-        };
-        let bar = Rect {
-            x: shown.card.x,
-            y: shown.host_pill.y,
-            width: shown.card.width,
-            height: size::PILL,
         };
         div()
             .id("woven-peek")
@@ -255,13 +222,13 @@ impl Render for PeekView {
                     .shadow(glass::shadows(theme)),
             )
             .child(
-                placed(bar)
+                placed(shown.controls)
                     .flex()
                     .items_center()
                     .justify_between()
                     .gap(px(space::PILL_GAP))
-                    .child(self.host_pill(theme))
-                    .child(self.actions_pill(theme, cx)),
+                    .child(self.domain_chip(theme))
+                    .child(self.controls(theme, cx)),
             )
     }
 }
@@ -283,41 +250,38 @@ mod tests {
     }
 
     #[test]
-    fn every_control_rides_one_top_edge_above_a_full_bleed_card() {
-        for kind in [PeekKind::Link, PeekKind::OAuth] {
-            let shown = frame(kind, 1200., 800., 220.);
-            assert_eq!(shown.host_pill.y, shown.actions_pill.y, "{kind:?}");
-            assert!(shown.host_pill.bottom() < shown.card.y);
-            assert_eq!(shown.card.y - shown.host_pill.bottom(), space::PEEK_BAR);
-            assert_eq!(shown.host_pill.x, shown.card.x, "host pill hugs the left");
-            assert_eq!(shown.actions_pill.right(), shown.card.right());
-            assert_eq!(
-                shown.card.x,
-                1200. - shown.card.right(),
-                "full bleed, evenly inset"
-            );
-            assert!(shown.host_pill.right() < shown.actions_pill.x);
+    fn the_controls_float_above_a_full_bleed_card_with_no_bar_inside_it() {
+        let shown = frame(1200., 800.);
+        assert!(shown.controls.bottom() < shown.card.y);
+        assert_eq!(shown.card.y - shown.controls.bottom(), space::PEEK_BAR);
+        assert_eq!(shown.controls.x, shown.card.x);
+        assert_eq!(shown.controls.right(), shown.card.right());
+        assert_eq!(shown.card.x, 1200. - shown.card.right(), "evenly inset");
+        assert_eq!(shown.card.bottom(), 800. - space::PEEK_INSET);
+    }
+
+    #[test]
+    fn floating_controls_cast_no_shadow_onto_the_card() {
+        for dark in [false, true] {
+            let theme = Theme::of(dark);
+            let shadows = floating_shadows(theme);
+            assert!(!shadows.is_empty(), "the glass keeps its rim and hairline");
+            for shadow in shadows.iter().filter(|shadow| !shadow.inset) {
+                let reach = shadow.blur_radius + shadow.spread_radius + shadow.offset.y;
+                assert!(reach < px(space::PEEK_BAR), "{shadow:?} smudges the card");
+            }
         }
     }
 
     #[test]
-    fn a_link_peek_expands_splits_copies_and_closes_and_oauth_only_closes() {
+    fn a_link_peek_opens_in_split_or_a_tab_and_oauth_only_closes() {
         assert_eq!(
             actions(PeekKind::Link),
-            [
-                PeekAction::Expand,
-                PeekAction::Split,
-                PeekAction::Copy,
-                PeekAction::Close
-            ]
+            [PeekAction::Split, PeekAction::OpenTab, PeekAction::Close]
         );
         assert_eq!(actions(PeekKind::OAuth), [PeekAction::Close]);
-        assert_eq!(
-            host_label(&peek(PeekKind::OAuth)),
-            "accounts.example · OAuth"
-        );
-        assert_eq!(host_label(&peek(PeekKind::Link)), "accounts.example");
-        assert!(pill_width(PeekKind::OAuth) < pill_width(PeekKind::Link));
+        assert_eq!(chip_icon(PeekKind::OAuth), Icon::Lock);
+        assert_eq!(chip_icon(PeekKind::Link), Icon::Globe);
     }
 
     #[derive(Default)]
@@ -349,5 +313,25 @@ mod tests {
         view.update(cx, |_, cx| cx.notify());
         cx.run_until_parked();
         assert_eq!(crate::button::BUILT.take(), ["Close Peek"]);
+    }
+
+    #[gpui::test]
+    fn a_link_peek_floats_open_in_split_open_tab_and_close(cx: &mut TestAppContext) {
+        let host = Rc::new(Recorder::default());
+        let peek_host: Rc<dyn PeekHost> = host.clone();
+        let (view, cx): (_, &mut VisualTestContext) =
+            cx.add_window_view(|_, cx| PeekView::new(peek_host, peek(PeekKind::Link), cx));
+        crate::button::BUILT.take();
+        view.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        assert_eq!(
+            crate::button::BUILT.take(),
+            ["Open in Split", "Open Tab", "Close Peek"]
+        );
+        view.update(cx, |view, cx| view.act(PeekAction::Split, cx));
+        assert_eq!(
+            *host.actions.borrow(),
+            [(PeekAction::Split, PeekKind::Link)]
+        );
     }
 }
