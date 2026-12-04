@@ -26,8 +26,6 @@ use crate::updates::{self, Action, Track};
 use crate::{bc, build_info, daily_count, log, profile_dir, shell};
 
 pub const ACTIVITY_SHOWN: usize = 50;
-pub const WEBSITE_URL: &str = "https://wovenbrowser.com";
-pub const SOURCE_URL: &str = "https://github.com/tielemans-dev/woven";
 
 const PREFS_FILE: &str = "ui2-settings";
 
@@ -693,8 +691,8 @@ fn request_effect(pref: Pref) -> Effect {
         Pref::DefaultBrowser => Effect::MakeDefault,
         Pref::Account => Effect::SignIn,
         Pref::CheckNow => Effect::CheckForUpdates,
-        Pref::Website => Effect::Open(WEBSITE_URL),
-        Pref::Source => Effect::Open(SOURCE_URL),
+        Pref::Website => Effect::Open(woven_ui::settings::WEBSITE),
+        Pref::Source => Effect::Open(woven_ui::settings::SOURCE),
         Pref::PrivacyPolicy => Effect::Open(build_info::PRIVACY_POLICY),
         _ => classic(pref),
     }

@@ -336,7 +336,7 @@ fn every_request_routes() {
     );
     assert_eq!(
         requested(Request::Pref(Pref::Source)),
-        Effect::Open(SOURCE_URL)
+        Effect::Open(woven_ui::settings::SOURCE)
     );
     assert!(matches!(
         requested(Request::Provider("Claude".into())),
