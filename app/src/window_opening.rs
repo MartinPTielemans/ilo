@@ -480,6 +480,21 @@ pub(crate) fn with_overlays(show: impl FnOnce(&mut App) + 'static, cx: &mut App)
     }
 }
 
+fn navigator(
+    id: bc::bc_id,
+    ui_view: *mut c_void,
+    window: WindowHandle<Shell>,
+    cx: &mut App,
+) -> Rc<dyn browser::navigator::Navigator> {
+    let view = (window.update(cx, |_, window, _| ns_view(window))).unwrap_or(std::ptr::null_mut());
+    Rc::new(Engine {
+        window: id,
+        ui_view,
+        view,
+        videos: RefCell::default(),
+    })
+}
+
 pub(crate) fn finish_opening(
     id: bc::bc_id,
     ui_view: *mut c_void,
@@ -525,7 +540,12 @@ pub(crate) fn finish_opening(
         ),
         prompt.map(Into::into),
         match woven_ui::enabled() {
-            true => woven2::open(shell.clone(), ui_view, cx),
+            true => woven2::open(
+                shell.clone(),
+                navigator(id, ui_view, window, cx),
+                ui_view,
+                cx,
+            ),
             false => reveal::open(shell.clone(), ui_view, cx),
         },
         edge_knot::open(shell.clone(), ui_view, cx),

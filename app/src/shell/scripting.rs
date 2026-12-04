@@ -31,6 +31,18 @@ impl Shell {
             .map_or_else(Vec::new, |space| space_tabs(space).collect())
     }
 
+    pub fn script_pinned(&self, space: u64) -> Vec<u64> {
+        let space = if space == 0 { self.space } else { space };
+        (self.spaces.iter())
+            .find(|each| each.id == space && each.agent.is_empty())
+            .map_or_else(Vec::new, |space| {
+                (space.pinned.iter())
+                    .filter(|&&row| !space.is_folder(row))
+                    .copied()
+                    .collect()
+            })
+    }
+
     pub fn script_show_space(&mut self, space: u64, cx: &mut Context<Self>) -> bool {
         if self.script_space_name(space).is_none() {
             return false;
@@ -101,6 +113,12 @@ mod tests {
             assert_eq!(shell.script_space(), 1);
             assert_eq!(shell.script_tabs(0), vec![10, 11, 12]);
             assert_eq!(shell.script_tabs(2), vec![20]);
+            assert_eq!(shell.script_pinned(0), vec![10]);
+            assert!(shell.script_pinned(2).is_empty());
+            assert!(
+                shell.script_pinned(3).is_empty(),
+                "an agent's pins were listed"
+            );
             assert!(
                 shell.script_tabs(3).is_empty(),
                 "an agent's tabs were listed"

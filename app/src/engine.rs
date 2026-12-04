@@ -1,4 +1,5 @@
 use super::*;
+use browser::navigator::{Navigator, Security, SpaceState, TabState, Tabs};
 use browser::shell::LiveSource;
 use std::time::Instant;
 
@@ -2614,6 +2615,107 @@ impl Browser for Engine {
             quit_because("the user's Quit, answered");
         });
         with_overlays(move |cx| dialog::pose(None, question, quit, cx), cx);
+    }
+}
+
+impl Navigator for Engine {
+    fn open_url(&self, url: &str, _: &mut App) {
+        open_tab(self.window, url);
+    }
+
+    fn new_tab(&self, cx: &mut App) {
+        if let Some(shell) = shell_with_view(self.ui_view).upgrade() {
+            shell.update(cx, |shell, cx| shell.run(Command::NewTab, "ui2", cx));
+        }
+    }
+
+    fn select_tab(&self, tab: u64, cx: &mut App) {
+        let shown = (shell_with_view(self.ui_view).upgrade())
+            .is_some_and(|shell| shell.update(cx, |shell, cx| shell.script_select(tab, cx)));
+        if !shown {
+            Browser::select(self, tab, cx);
+        }
+    }
+
+    fn close_tab(&self, tab: u64, cx: &mut App) {
+        let tabs = self.snapshot_tabs_and_spaces(cx);
+        let address = |tab: u64| -> SharedString {
+            tabs.tab(tab)
+                .map_or_else(SharedString::default, |tab| tab.url.clone().into())
+        };
+        Browser::close(self, tab, false, &address, cx);
+    }
+
+    fn select_space(&self, space: u64, cx: &mut App) {
+        let shown = (shell_with_view(self.ui_view).upgrade())
+            .is_some_and(|shell| shell.update(cx, |shell, cx| shell.script_show_space(space, cx)));
+        if !shown {
+            Browser::show_space(self, space, cx);
+        }
+    }
+
+    fn reload(&self, tab: u64, cx: &mut App) {
+        Browser::reload(self, tab, false, cx);
+    }
+
+    fn stop_loading(&self, tab: u64, cx: &mut App) {
+        Browser::stop(self, tab, cx);
+    }
+
+    fn go_back(&self, tab: u64, cx: &mut App) {
+        Browser::go_back(self, tab, cx);
+    }
+
+    fn go_forward(&self, tab: u64, cx: &mut App) {
+        Browser::go_forward(self, tab, cx);
+    }
+
+    fn find_in_page(&self, tab: u64, cx: &mut App) {
+        Browser::find(self, tab, cx);
+    }
+
+    fn toggle_devtools(&self, tab: u64, cx: &mut App) {
+        Browser::devtools(self, tab, 0, cx);
+    }
+
+    fn new_window(&self, cx: &mut App) {
+        Browser::new_window(self, cx);
+    }
+
+    fn security_state(&self, tab: u64, cx: &App) -> Security {
+        (shell_with_view(self.ui_view).upgrade()).map_or_else(Security::default, |shell| {
+            Security::of(&shell.read(cx).page(tab).url)
+        })
+    }
+
+    fn snapshot_tabs_and_spaces(&self, cx: &App) -> Tabs {
+        let Some(shell) = shell_with_view(self.ui_view).upgrade() else {
+            return Tabs::default();
+        };
+        let shell = shell.read(cx);
+        let spaces = (shell.script_spaces().into_iter())
+            .map(|space| (space, shell.script_pinned(space)))
+            .map(|(space, pinned)| SpaceState {
+                id: space,
+                name: shell
+                    .script_space_name(space)
+                    .unwrap_or_default()
+                    .to_string(),
+                tabs: (shell.script_tabs(space).into_iter())
+                    .map(|id| TabState {
+                        id,
+                        title: shell.title(id).to_string(),
+                        url: shell.page(id).url.to_string(),
+                        pinned: pinned.contains(&id),
+                    })
+                    .collect(),
+            })
+            .collect();
+        Tabs {
+            spaces,
+            space: shell.script_space(),
+            selected: shell.selected(),
+        }
     }
 }
 

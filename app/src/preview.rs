@@ -58,6 +58,8 @@ unsafe extern "C" {
 mod corners;
 #[path = "preview/states/mod.rs"]
 mod states;
+#[path = "preview/ui2.rs"]
+mod ui2;
 use states::*;
 
 const SPACES: [(&str, Option<u32>); 2] = [("Space 1", None), ("Reading", Some(0xbf556a))];
@@ -2551,6 +2553,10 @@ fn main() {
             browser::face::register(cx);
             shell::bind_keys(cx);
             browser::text_input::bind_keys(cx);
+            if let Some(scene) = ui2::Scene::asked() {
+                ui2::open(scene, cx);
+                return;
+            }
             if states::var_os("PREVIEW_SIDEBAR_RIGHT").is_some() {
                 cx.set_global(shell::SidebarRight(true));
             }

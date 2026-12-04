@@ -5,14 +5,14 @@ use std::rc::Rc;
 use browser::agents::task::{Card, Dot, TaskAction, Wait};
 use browser::agents::{self, Agents, Step};
 use browser::log;
+use browser::navigator::Navigator;
 use browser::shell::{Command, Shell};
 use gpui::{
     AnyWindowHandle, App, Bounds, Entity, TitlebarOptions, WeakEntity, WindowBackgroundAppearance,
     WindowBounds, WindowKind, WindowOptions, point, prelude::*, px, size,
 };
 use woven_ui::{
-    Agent, AgentState, Answer, Ask, CoBrowse, Handover, LogLine, Move, Snapshot, TabInfo,
-    WovenShell,
+    Agent, AgentState, Answer, Ask, CoBrowse, Handover, LogLine, Move, Snapshot, WovenShell,
 };
 
 use crate::{CX, ns_view, platform};
@@ -24,14 +24,13 @@ thread_local! {
 
 struct Glue {
     shell: WeakEntity<Shell>,
+    navigator: Rc<dyn Navigator>,
     ui_view: *mut c_void,
 }
 
 impl woven_ui::Host for Glue {
     fn select(&self, tab: u64, cx: &mut App) {
-        if let Some(shell) = self.shell.upgrade() {
-            shell.update(cx, |shell, cx| shell.script_select(tab, cx));
-        }
+        self.navigator.select_tab(tab, cx);
     }
 
     fn place(&self, panel_width: f32, _: &mut App) {
@@ -200,27 +199,8 @@ fn live_agents(cx: &App) -> Vec<Agent> {
     live
 }
 
-fn snapshot(shell: &Shell, cx: &App) -> Snapshot {
-    let space = shell.script_space();
-    let pinned = shell.pinned();
-    let tabs = (shell.script_tabs(space).into_iter())
-        .map(|id| TabInfo {
-            id,
-            title: shell.title(id).as_ref().into(),
-            url: shell.page(id).url.as_ref().into(),
-            pinned: pinned.contains(&id),
-        })
-        .collect();
-    Snapshot {
-        space: shell
-            .script_space_name(space)
-            .unwrap_or_default()
-            .as_ref()
-            .into(),
-        tabs,
-        selected: shell.selected(),
-        agents: live_agents(cx),
-    }
+fn snapshot(navigator: &dyn Navigator, cx: &App) -> Snapshot {
+    (navigator.snapshot_tabs_and_spaces(cx)).woven(live_agents(cx))
 }
 
 #[cfg(target_os = "macos")]
@@ -240,7 +220,12 @@ fn tell_glass(window: &gpui::Window, plate: woven_ui::glass::Plate) -> bool {
     }
 }
 
-pub fn open(shell: Entity<Shell>, ui_view: *mut c_void, cx: &mut App) -> Option<AnyWindowHandle> {
+pub fn open(
+    shell: Entity<Shell>,
+    navigator: Rc<dyn Navigator>,
+    ui_view: *mut c_void,
+    cx: &mut App,
+) -> Option<AnyWindowHandle> {
     #[cfg(target_os = "macos")]
     woven_ui::glass::set_host(tell_glass);
     if !shell.read(cx).script_sidebar_hidden() {
@@ -248,9 +233,10 @@ pub fn open(shell: Entity<Shell>, ui_view: *mut c_void, cx: &mut App) -> Option<
     }
     let glue: Rc<dyn woven_ui::Host> = Rc::new(Glue {
         shell: shell.downgrade(),
+        navigator: navigator.clone(),
         ui_view,
     });
-    let first = snapshot(shell.read(cx), cx);
+    let first = snapshot(navigator.as_ref(), cx);
     let width = woven_ui::layout::panel_width(woven_ui::Mode::Rail);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -273,16 +259,15 @@ pub fn open(shell: Entity<Shell>, ui_view: *mut c_void, cx: &mut App) -> Option<
     };
     let window = cx.open_window(options, |_, cx| {
         cx.new(|cx| {
-            cx.observe(&shell, |woven: &mut WovenShell, shell, cx| {
-                woven.set_snapshot(snapshot(shell.read(cx), cx), cx);
+            let watched = navigator.clone();
+            cx.observe(&shell, move |woven: &mut WovenShell, _, cx| {
+                woven.set_snapshot(snapshot(watched.as_ref(), cx), cx);
             })
             .detach();
             if let Some(agents) = agents::global(cx) {
-                let watched = shell.downgrade();
+                let watched = navigator.clone();
                 cx.observe(&agents, move |woven: &mut WovenShell, _, cx| {
-                    if let Some(shell) = watched.upgrade() {
-                        woven.set_snapshot(snapshot(shell.read(cx), cx), cx);
-                    }
+                    woven.set_snapshot(snapshot(watched.as_ref(), cx), cx);
                 })
                 .detach();
             }
