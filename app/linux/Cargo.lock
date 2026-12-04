@@ -726,6 +726,7 @@ dependencies = [
  "woven-agents",
  "woven-core-ffi",
  "woven-state",
+ "woven-ui",
  "x11rb",
  "xkbcommon",
  "zbus",
@@ -748,6 +749,7 @@ dependencies = [
  "wayland-client",
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
+ "woven-ui",
  "x11rb",
  "xkbcommon",
  "zbus",
@@ -6953,6 +6955,14 @@ name = "woven-state"
 version = "0.1.0"
 dependencies = [
  "chrono",
+]
+
+[[package]]
+name = "woven-ui"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "woven-agents",
 ]
 
 [[package]]

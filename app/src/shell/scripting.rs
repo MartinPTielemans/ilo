@@ -39,6 +39,10 @@ impl Shell {
         true
     }
 
+    pub fn script_sidebar_hidden(&self) -> bool {
+        self.sidebar_hidden
+    }
+
     pub fn script_select(&mut self, tab: u64, cx: &mut Context<Self>) -> bool {
         let owner = (self.spaces.iter())
             .find(|space| space.agent.is_empty() && space_tabs(space).any(|each| each == tab))

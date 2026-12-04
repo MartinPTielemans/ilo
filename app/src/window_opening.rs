@@ -524,7 +524,10 @@ pub(crate) fn finish_opening(
             cx,
         ),
         prompt.map(Into::into),
-        reveal::open(shell.clone(), ui_view, cx),
+        match woven_ui::enabled() {
+            true => woven2::open(shell.clone(), ui_view, cx),
+            false => reveal::open(shell.clone(), ui_view, cx),
+        },
         edge_knot::open(shell.clone(), ui_view, cx),
     ]
     .into_iter()

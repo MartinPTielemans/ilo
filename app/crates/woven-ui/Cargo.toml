@@ -1,0 +1,14 @@
+[package]
+name = "woven-ui"
+version.workspace = true
+edition.workspace = true
+publish = false
+license.workspace = true
+
+[dependencies]
+woven-agents = { path = "../woven-agents" }
+gpui = { path = "../../.deps/zed/crates/gpui" }
+
+[dev-dependencies]
+woven-agents = { path = "../woven-agents", features = ["test-support"] }
+gpui = { path = "../../.deps/zed/crates/gpui", features = ["test-support"] }

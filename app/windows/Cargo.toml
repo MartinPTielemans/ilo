@@ -15,6 +15,7 @@ prod = ["browser/prod"]
 
 [dependencies]
 browser = { path = ".." }
+woven-ui = { path = "../crates/woven-ui" }
 gpui = { path = "../.deps/zed/crates/gpui" }
 gpui_platform = { path = "../.deps/zed/crates/gpui_platform" }
 gpui_windows = { path = "../.deps/zed/crates/gpui_windows" }
