@@ -46,6 +46,11 @@ test("an app change to a line that names Windows runs UI on Windows, and another
   assert.ok(!started(composer).includes("app_windows"));
 });
 
+test("a shared app crate runs the UI's tests on each OS", () => {
+  assert.deepEqual(started("app/crates/woven-core/src/lib.rs"), ["app_linux", "app_mac", "app_windows"]);
+  assert.deepEqual(started("app/crates/woven-ui/Cargo.toml"), ["app_linux", "app_mac", "app_windows"]);
+});
+
 test("the engine's series runs the core's jobs", () => {
   assert.deepEqual(started("engine/series"), ["core_linux"]);
 });

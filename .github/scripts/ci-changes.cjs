@@ -6,6 +6,7 @@ const JOBS = {
   app_windows: [
     /^app\/platform\/windows\//,
     /^app\/windows\//,
+    /^app\/crates\//,
     /^app\/patches\/gpui-windows-embedded\.patch$/,
     /^app\/build\.rs$/,
     /^app\/Cargo\.toml$/,
