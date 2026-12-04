@@ -43,13 +43,14 @@ codegen-units = 16
 incremental = false
 
 [features]
-prod = []
-rework = ["prod"]
+prod = ["woven-core-ffi/prod", "woven-agents/prod"]
+rework = ["prod", "woven-core-ffi/rework", "woven-agents/rework"]
 
 [dependencies]
 woven-core-ffi = { path = "crates/woven-core-ffi" }
 woven-adblock = { path = "crates/woven-adblock" }
 woven-state = { path = "crates/woven-state" }
+woven-agents = { path = "crates/woven-agents" }
 gpui = { path = ".deps/zed/crates/gpui" }
 gpui_platform = { path = ".deps/zed/crates/gpui_platform", default-features = false, features = ["font-kit", "runtime_shaders"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
@@ -115,6 +116,7 @@ cc = "1"
 [dev-dependencies]
 gpui = { path = ".deps/zed/crates/gpui", features = ["test-support"] }
 proptest = "1"
+woven-agents = { path = "crates/woven-agents", features = ["test-support"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 gpui_apple = { path = ".deps/zed/crates/gpui_apple", features = ["font-kit"] }

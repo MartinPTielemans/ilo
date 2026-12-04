@@ -30,11 +30,10 @@ mod pick_up;
 pub(super) mod revoke;
 pub(super) mod switched;
 pub use revoke::FolderInUse;
+pub use woven_agents::task::{PAGES, Road, SUMMARY_LENGTH, with_added};
 
 pub const ANSWERS: usize = 3;
 pub const ANSWER_LENGTH: usize = 24;
-pub const SUMMARY_LENGTH: usize = 28;
-pub const PAGES: usize = 10;
 const KEPT: usize = 10;
 pub const NO_ANSWER: Duration = Duration::from_secs(180);
 pub const IDLE: Duration = Duration::from_secs(10 * 60);
@@ -398,27 +397,6 @@ pub struct AskedOn {
     pub title: SharedString,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum Road {
-    Program(Cli),
-    Loop { account: String, model: String },
-}
-
-impl From<Cli> for Road {
-    fn from(cli: Cli) -> Self {
-        Road::Program(cli)
-    }
-}
-
-impl Road {
-    pub fn cli(&self) -> Option<Cli> {
-        match self {
-            Road::Program(cli) => Some(*cli),
-            Road::Loop { .. } => None,
-        }
-    }
-}
-
 pub struct Task {
     pub agent: String,
     pub road: Option<Road>,
@@ -657,6 +635,18 @@ pub enum Word {
     Stopped,
     Interrupted,
     AtLimit,
+}
+
+impl From<super::kept::End> for Word {
+    fn from(end: super::kept::End) -> Self {
+        use super::kept::End;
+        match end {
+            End::Done => Word::Done,
+            End::Stopped => Word::Stopped,
+            End::Failed => Word::Interrupted,
+            End::Limit => Word::AtLimit,
+        }
+    }
 }
 
 impl Word {
@@ -1377,7 +1367,7 @@ impl Agents {
                     true => model_name(cli.caps(), &self.task_listing(cli), "").into(),
                     false => task.model.clone(),
                 };
-                Some((Some(cli.caps().mark), word.clone(), word, true))
+                Some((super::provider::mark(cli.id()), word.clone(), word, true))
             }
             Road::Loop { .. } => Some((None, task.model.clone(), task.model.clone(), true)),
         }
@@ -4781,20 +4771,6 @@ pub fn first_message(asked: &str, page: Option<&AskedOn>) -> String {
             page.url
         ),
         None => asked.to_string(),
-    }
-}
-
-pub(super) fn with_added(first: String, pages: &[String]) -> String {
-    let added = |pages: &[String]| {
-        format!(
-            "Pages I added, to open in tabs of your own:\n{}",
-            pages.join("\n")
-        )
-    };
-    match (pages, first.is_empty()) {
-        ([], _) => first,
-        (pages, true) => added(pages),
-        (pages, false) => format!("{first}\n\n{}", added(pages)),
     }
 }
 

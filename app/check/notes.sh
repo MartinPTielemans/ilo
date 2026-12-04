@@ -8,7 +8,7 @@ token=$(python3 -I -c 'import secrets; print(secrets.token_hex(32))')
 printf '{"on":true,"agents":[{"client":"mcp-client","token":"%s","name":"%s"}]}' "$token" "$product" > "$agents_file"
 chmod 600 "$agents_file"
 
-python3 -I - src/agents/notes > "$out/notes-landmarks.tsv" 2> "$out/notes-unproven.txt" << 'PY' ||
+python3 -I - crates/woven-agents/src/notes > "$out/notes-landmarks.tsv" 2> "$out/notes-unproven.txt" << 'PY' ||
 import glob, os, re, sys
 names = {}
 source = open(os.path.join(os.path.dirname(sys.argv[1]), "notes.rs"), encoding="utf-8").read()

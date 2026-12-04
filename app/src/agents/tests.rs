@@ -7117,15 +7117,7 @@ fn no_agent_path_reaches_arrange_or_a_boost() {
         assert!(!named(&tools), "{agent}'s tools name one");
     }
     assert!(!tools::STEPS.iter().any(|step| named(step)));
-    let sources = [
-        include_str!("../agents.rs"),
-        include_str!("tools.rs"),
-        include_str!("task.rs"),
-        include_str!("server.rs"),
-        include_str!("page.rs"),
-        include_str!("request.rs"),
-        include_str!("runner.rs"),
-    ];
+    let sources = [include_str!("../agents.rs"), include_str!("task.rs")];
     for source in sources {
         assert!(!source.contains("boosts::"), "the agents reach the Boosts");
         assert!(!source.contains("arrange"), "the agents reach Arrange");
@@ -12601,7 +12593,7 @@ mod tasks {
             [Some("gpt-6-luna"), Some(""), None, Some("gpt-5")].map(|id| id.map(String::from)),
             "the default's row picks no model, and More Models only opens its own"
         );
-        let blossom = Cli::Codex.caps().mark;
+        let blossom = crate::agents::provider::mark("codex").unwrap();
         assert!(blossom.path.ends_with("openai-blossom.svg"));
         for at in [0, 1, 3] {
             assert_eq!(items[at].maker_mark, Some(blossom), "{}", items[at].title);
@@ -12635,7 +12627,7 @@ mod tasks {
             crate::menu::described(&items),
             "Opus 5.5, Haiku 5.5 (checked)"
         );
-        let spark = Cli::Claude.caps().mark;
+        let spark = crate::agents::provider::mark("claude").unwrap();
         assert!(spark.path.ends_with("claude-spark.svg"));
         assert_eq!(
             spark.light, spark.dark,
@@ -12681,7 +12673,6 @@ mod tasks {
             maker: "Heron Labs",
             assistant: "Heron",
             provider: "Heron Plus",
-            mark,
             efforts: &["brisk", "thorough"],
             effort_defaults: &[("Glide 3", "thorough"), ("Wade", "brisk")],
             images_in: true,
@@ -12697,7 +12688,11 @@ mod tasks {
             more: named(&[("wade-1", "Wade 1")]),
             ..Models::default()
         };
-        let (ids, items) = model_rows("", &heron, &models, 0);
+        let group = crate::agents::provider::Group {
+            mark: Some(mark),
+            ..(&heron).into()
+        };
+        let (ids, items) = model_rows("", group, &models, 0);
         assert_eq!(
             crate::menu::described(&items),
             format!("Wade 2, Glide 3 (checked), {MORE_MODELS} › Wade 1")

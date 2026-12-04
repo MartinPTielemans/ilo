@@ -204,7 +204,7 @@ ALWAYS = {
     "browser: BROWSER_LOG names no area {}; the areas are {}",
     "browser: UI shown at {:.1} ms",
 }
-NOT_THE_APP = ("app/src/bridge.rs", "app/src/agents/bridge.rs", "app/src/ilo_command.rs",
+NOT_THE_APP = ("app/src/bridge.rs", "app/crates/woven-agents/src/bridge.rs", "app/src/ilo_command.rs",
                "app/src/preview.rs", "app/src/shell/swipe/model.rs")
 RAW_WRITE = re.compile(r"\b(e?println|e?print)!\(|\bio::std(err|out)\(\)")
 MACRO = re.compile(r"macro_rules!\s+log\s*\{(.*?)\n\}", re.S)

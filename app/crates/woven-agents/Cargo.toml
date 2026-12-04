@@ -1,0 +1,43 @@
+[package]
+name = "woven-agents"
+version.workspace = true
+edition.workspace = true
+publish = false
+license.workspace = true
+
+[features]
+prod = ["woven-core-ffi/prod"]
+rework = ["prod", "woven-core-ffi/rework"]
+test-support = ["woven-core-ffi/test-support"]
+
+[dependencies]
+woven-core-ffi = { path = "../woven-core-ffi" }
+base64 = "0.22"
+futures = "0.3"
+getrandom = { version = "0.3", features = ["std"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+ureq = { version = "3.5", default-features = false, features = ["rustls"] }
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+fancy-regex = "0.14"
+proptest = "1"

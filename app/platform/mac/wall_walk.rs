@@ -107,8 +107,8 @@ mod tests {
     use std::process::{Child, Stdio};
 
     use super::*;
-    use crate::agents::wall::Wall;
-    use crate::agents::wall::launch::Rules;
+    use crate::wall::Wall;
+    use crate::wall::launch::Rules;
 
     const OPEN: &str = "(version 1)(allow default)";
 

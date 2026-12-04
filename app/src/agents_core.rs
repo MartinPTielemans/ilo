@@ -123,8 +123,8 @@ impl Browser for Core {
         let shell = shell.read(cx);
         TabInfo {
             id: tab,
-            title: shell.title(tab),
-            url: shell.page(tab).url.clone(),
+            title: shell.title(tab).into(),
+            url: shell.page(tab).url.clone().into(),
             pinned,
         }
     }

@@ -231,7 +231,7 @@ mod tests {
         let Some((mark, said, _, _)) = talk.model else {
             panic!("the preview's thread has no model, so its row shows the level alone");
         };
-        assert_eq!(mark, Some(Cli::Claude.caps().mark));
+        assert_eq!(mark, browser::agents::provider::mark("claude"));
         assert!(!said.is_empty() && !said.contains("default"), "{said}");
     }
 }

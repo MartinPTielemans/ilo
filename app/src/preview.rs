@@ -3679,12 +3679,10 @@ fn recorded_models(id: &str) -> browser::agents::ready::Models {
     use browser::agents::ready::{claude_listed, codex_listed};
     let answer = |text: &str| serde_json::from_str(text).unwrap_or_default();
     match id {
-        "codex" => Some(codex_listed(&answer(include_str!(
-            "agents/runner/answers/codex-0.167.1-model-list.json"
-        )))),
-        _ => claude_listed(&answer(include_str!(
-            "agents/runner/answers/claude-2.1.322-initialize.json"
+        "codex" => Some(codex_listed(&answer(
+            woven_agents::answers::CODEX_MODEL_LIST,
         ))),
+        _ => claude_listed(&answer(woven_agents::answers::CLAUDE_INITIALIZE)),
     }
     .unwrap_or_default()
 }
@@ -3720,10 +3718,7 @@ fn preview_model_menu(bounds: Bounds<Pixels>, cli: &str, cx: &mut App) {
 
 fn preview_composer_model_menu(bounds: Bounds<Pixels>, keys: &str, cx: &mut App) {
     use browser::agents::{ready::claude_listed, runner::Cli, task};
-    let answer = serde_json::from_str(include_str!(
-        "agents/runner/answers/claude-2.1.322-initialize.json"
-    ))
-    .unwrap_or_default();
+    let answer = serde_json::from_str(woven_agents::answers::CLAUDE_INITIALIZE).unwrap_or_default();
     let models = claude_listed(&answer).unwrap_or_default();
     let heading = |name: &str| MenuEntry {
         header: true,

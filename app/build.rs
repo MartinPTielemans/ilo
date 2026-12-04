@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+include!("build_branding.rs");
+
 fn write_if_changed(path: &Path, text: &str) {
     if std::fs::read_to_string(path).is_ok_and(|current| current == text) {
         return;
@@ -13,27 +15,6 @@ fn watch(root: &Path, files: &[&str]) {
     }
 }
 
-fn wall_launcher(root: &Path) {
-    watch(
-        root,
-        &[
-            "platform/mac/wall_launcher.sh",
-            "platform/mac/wall_launcher.c",
-        ],
-    );
-    println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("wall-launcher");
-    let built = std::process::Command::new("bash")
-        .arg(root.join("platform/mac/wall_launcher.sh"))
-        .arg(&out)
-        .status();
-    assert!(
-        built.is_ok_and(|status| status.success()),
-        "the files wall's launcher didn't compile: platform/mac/wall_launcher.sh needs cc"
-    );
-    println!("cargo:rustc-env=WALL_LAUNCHER={}", out.display());
-}
-
 fn main() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let header = root.join("../core/public/browser_core.h");
@@ -41,66 +22,11 @@ fn main() {
 
     println!("cargo::rustc-check-cfg=cfg(engine_header_mismatch)");
     native(&root, &header, &os);
-    if os == "macos" {
-        wall_launcher(&root);
-    }
+
+    branding(&root);
+    println!("cargo:rerun-if-changed={}", header.display());
 
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let name = match std::env::var_os("CARGO_FEATURE_REWORK") {
-        Some(_) => root.join("branding/rework/name"),
-        None => root.join("branding/name"),
-    };
-    let name_text = std::fs::read_to_string(&name).expect("no branding/name");
-    println!("cargo:rustc-env=APP_NAME={}", name_text.trim());
-    println!("cargo:rerun-if-changed={}", name.display());
-    let id = match std::env::var_os("CARGO_FEATURE_REWORK") {
-        Some(_) => root.join("branding/rework/id"),
-        None => root.join("branding/id"),
-    };
-    let id_text = std::fs::read_to_string(&id).expect("no branding/id");
-    println!("cargo:rustc-env=APP_ID={}", id_text.trim());
-    println!("cargo:rerun-if-changed={}", id.display());
-    if std::env::var_os("CARGO_FEATURE_REWORK").is_some() {
-        println!("cargo:rustc-env=APP_REWORK=1");
-    }
-    let product = root.join("branding/product");
-    let product_text = std::fs::read_to_string(&product).expect("no branding/product");
-    println!("cargo:rustc-env=PRODUCT_NAME={}", product_text.trim());
-    println!("cargo:rerun-if-changed={}", product.display());
-    let command = match std::env::var_os("CARGO_FEATURE_REWORK") {
-        Some(_) => {
-            let file = root.join("branding/rework/command");
-            println!("cargo:rerun-if-changed={}", file.display());
-            std::fs::read_to_string(&file).expect("no branding/rework/command")
-        }
-        None => product_text.clone(),
-    };
-    let command = command.trim();
-    println!("cargo:rustc-env=COMMAND_NAME={command}");
-    println!(
-        "cargo:rustc-env=PRODUCT_AS={}_AS",
-        command.to_uppercase().replace('-', "_")
-    );
-    println!(
-        "cargo:rustc-env=PRODUCT_SESSION={}_SESSION",
-        command.to_uppercase().replace('-', "_")
-    );
-    for (file, variable) in [
-        ("branding/site", "APP_SITE"),
-        ("branding/issues", "APP_ISSUES"),
-    ] {
-        let path = root.join(file);
-        let url = std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("no {file}"));
-        println!("cargo:rustc-env={variable}={}", url.trim());
-        println!("cargo:rerun-if-changed={}", path.display());
-    }
-    let sync_server = std::fs::read_to_string(root.join("branding/sync-server"));
-    println!(
-        "cargo:rustc-env=SYNC_SERVER={}",
-        sync_server.unwrap_or_default().trim()
-    );
-    println!("cargo:rerun-if-changed={}", root.join("branding").display());
-    println!("cargo:rerun-if-changed={}", header.display());
 
     let tokens = root.join("design/tokens.toml");
     let tokens_text = std::fs::read_to_string(&tokens).expect("no design/tokens.toml");

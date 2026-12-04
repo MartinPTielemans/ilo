@@ -40,7 +40,7 @@ pub fn account_agents(accounts: &[crate::agents::turns::run::Account]) -> Vec<Ta
         let first = account.models.first();
         TaskAgent {
             id: account.id.clone().into(),
-            name: account.maker.clone(),
+            name: account.maker.clone().into(),
             model: first.map(|model| model.name.clone().into()),
             model_id: String::new(),
             default_id: first.map(|model| model.id.clone()),
@@ -98,7 +98,7 @@ pub fn thread_choices(
 }
 
 pub fn mark(agent: &TaskAgent) -> Option<MakerMark> {
-    crate::agents::provider::caps(&agent.id).map(|caps| caps.mark)
+    crate::agents::provider::mark(&agent.id)
 }
 
 pub fn next_model(picked: Option<&(SharedString, String)>, agent: &TaskAgent) -> String {
@@ -155,7 +155,7 @@ pub fn sign_in_words(
         .and_then(|id| crate::agents::runner::Cli::from_id(&id));
     match signed_out {
         Some(cli) => (
-            crate::agents::provider::caps(cli.id()).map(|caps| caps.mark),
+            crate::agents::provider::mark(cli.id()),
             crate::agents::sign_in::Offer::SignIn
                 .label(cli)
                 .unwrap_or_else(|| SIGN_IN.to_string()),
@@ -274,7 +274,13 @@ mod tests {
             ..TaskAgent::default()
         };
         for each in PROVIDERS {
-            assert_eq!(mark(&agent(each.id)), Some(each.mark), "{}", each.id);
+            assert_eq!(
+                mark(&agent(each.id)),
+                crate::agents::provider::mark(each.id),
+                "{}",
+                each.id
+            );
+            assert!(mark(&agent(each.id)).is_some(), "{}", each.id);
         }
         assert_eq!(mark(&agent("someone-else")), None);
         assert!(caps("someone-else").is_none());

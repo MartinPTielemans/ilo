@@ -312,11 +312,11 @@ fn no_agent_reaches_a_sign_in() {
     }
     let reached = [
         ("agents.rs", include_str!("../../agents.rs")),
-        ("tools.rs", include_str!("../tools.rs")),
-        ("server.rs", include_str!("../server.rs")),
-        ("request.rs", include_str!("../request.rs")),
-        ("command.rs", include_str!("../command.rs")),
-        ("cli.rs", include_str!("../cli.rs")),
+        ("tools.rs", woven_agents::sources::TOOLS),
+        ("server.rs", woven_agents::sources::SERVER),
+        ("request.rs", woven_agents::sources::REQUEST),
+        ("command.rs", woven_agents::sources::COMMAND),
+        ("cli.rs", woven_agents::sources::CLI),
         ("task.rs", include_str!("../task.rs")),
     ];
     for (file, source) in reached {

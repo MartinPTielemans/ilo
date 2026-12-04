@@ -559,7 +559,12 @@ fn model(cli: Cli, name: Option<&str>) -> Model {
         || browser::agents::task::model_name(caps, &crate::recorded_models(caps.id), ""),
         String::from,
     ));
-    (Some(caps.mark), word.clone(), word, cli.switches_model())
+    (
+        browser::agents::provider::mark(caps.id),
+        word.clone(),
+        word,
+        cli.switches_model(),
+    )
 }
 
 fn group_talk(talk: &mut Conversation, items: &[TraceItem]) {

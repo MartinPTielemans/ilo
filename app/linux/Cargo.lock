@@ -723,6 +723,7 @@ dependencies = [
  "wayland-protocols-wlr",
  "windows-sys 0.61.2",
  "woven-adblock",
+ "woven-agents",
  "woven-core-ffi",
  "woven-state",
  "x11rb",
@@ -6920,6 +6921,23 @@ dependencies = [
  "base64 0.22.1",
  "fancy-regex",
  "serde_json",
+ "woven-core-ffi",
+]
+
+[[package]]
+name = "woven-agents"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures",
+ "getrandom 0.3.4",
+ "image",
+ "libc",
+ "serde_json",
+ "sha2",
+ "ureq",
+ "url",
+ "windows-sys 0.61.2",
  "woven-core-ffi",
 ]
 

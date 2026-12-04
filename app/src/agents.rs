@@ -1,45 +1,48 @@
 mod access;
-pub mod bridge;
-pub mod cli;
-pub mod clients;
-mod codex;
-pub mod command;
-pub mod fence;
+pub use woven_agents::bridge;
+pub use woven_agents::cli;
+pub use woven_agents::clients;
+pub use woven_agents::codex;
+pub use woven_agents::command;
+pub use woven_agents::fence;
 mod file_calls;
-pub mod files;
+pub use woven_agents::files;
 pub mod folders;
-mod held;
 pub use held::HeldPage;
+pub use woven_agents::held;
 mod helpers;
-pub mod install;
+pub use woven_agents::install;
 pub mod keep;
 pub mod kept;
 mod lines;
-pub mod model;
-pub mod notes;
-pub mod page;
-pub mod picture;
+pub use woven_agents::model;
+pub use woven_agents::notes;
+pub use woven_agents::page;
+pub use woven_agents::picture;
 #[cfg(windows)]
-mod pipe;
+pub use woven_agents::pipe;
 pub mod profiles;
 pub mod provider;
-pub mod ready;
-pub mod request;
-pub mod runner;
-pub mod saved_read;
+pub use woven_agents::ready;
+pub use woven_agents::request;
+pub use woven_agents::runner;
+pub use woven_agents::saved_read;
 pub mod scripts;
 pub mod sensitive;
-mod server;
+pub use woven_agents::server;
 pub mod sign_in;
-pub mod skill;
+pub use woven_agents::skill;
 pub mod task;
-pub mod tier;
-pub mod tools;
-pub mod turns;
-pub mod wall;
+pub use woven_agents::tier;
+pub use woven_agents::tools;
+pub use woven_agents::turns;
+pub use woven_agents::wall;
 mod your_tabs;
 
-pub use server::address;
+pub use woven_agents::{
+    Call, Event, STOPPED, TabInfo, ToolResult, address, is_task, is_task_id, old_server_name,
+    server_name, strand_parent,
+};
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -71,39 +74,12 @@ pub fn asked_again(saved: &str) -> Option<String> {
     Some(saved.to_string())
 }
 
-pub fn server_name() -> String {
-    listed_as(env!("COMMAND_NAME"))
-}
-
-pub fn old_server_name() -> String {
-    match cfg!(feature = "rework") {
-        true => server_name(),
-        false => listed_as(crate::carry_over::FROM),
-    }
-}
-
-fn listed_as(name: &str) -> String {
-    let name = name.to_lowercase();
-    match cfg!(feature = "prod") {
-        true => name,
-        false => format!("{name}-dev"),
-    }
-}
-
 thread_local! {
     static IN_PAGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 pub fn pressing_key() -> bool {
     IN_PAGE.get()
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct TabInfo {
-    pub id: u64,
-    pub title: SharedString,
-    pub url: SharedString,
-    pub pinned: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -290,133 +266,6 @@ pub trait Browser {
 }
 
 type ReadDone = Box<dyn FnOnce(saved_read::Answer, &mut Context<Agents>)>;
-
-pub enum Event {
-    Hello {
-        agent: String,
-        client: String,
-        connection: u64,
-    },
-    Closed {
-        agent: String,
-        connection: u64,
-    },
-    Bye {
-        agent: String,
-    },
-    Call(Call),
-    Answered {
-        agent: String,
-        id: u64,
-        at: Instant,
-        error: Option<String>,
-        kind: Option<tools::Kind>,
-        image: Option<String>,
-        notes: Option<&'static str>,
-    },
-    LoopAnswered {
-        agent: String,
-        id: u64,
-        at: Instant,
-        result: ToolResult,
-        answer: turns::run::Answer,
-    },
-}
-
-pub struct Call {
-    pub id: u64,
-    pub agent: String,
-    pub connection: u64,
-    pub tool: String,
-    pub arguments: Value,
-    pub reply: mpsc::Sender<ToolResult>,
-    pub at: Instant,
-}
-
-#[derive(Debug, PartialEq)]
-pub struct ToolResult {
-    pub text: String,
-    pub error: bool,
-    pub image: Option<String>,
-    pub pictures: Vec<String>,
-    pub kind: Option<tools::Kind>,
-    pub notes: Option<&'static notes::Note>,
-    pub closed: bool,
-}
-
-impl ToolResult {
-    pub fn text(text: impl Into<String>) -> Self {
-        ToolResult {
-            text: tools::capped(text.into()),
-            error: false,
-            image: None,
-            pictures: Vec::new(),
-            kind: None,
-            notes: None,
-            closed: false,
-        }
-    }
-
-    pub fn error(text: impl Into<String>) -> Self {
-        ToolResult {
-            text: tools::capped(text.into()),
-            error: true,
-            image: None,
-            pictures: Vec::new(),
-            kind: None,
-            notes: None,
-            closed: false,
-        }
-    }
-
-    pub fn failed(kind: tools::Kind, text: impl Into<String>) -> Self {
-        ToolResult {
-            kind: Some(kind),
-            ..ToolResult::error(text)
-        }
-    }
-
-    pub fn image(jpeg: String) -> Self {
-        ToolResult {
-            text: String::new(),
-            error: false,
-            image: Some(jpeg),
-            pictures: Vec::new(),
-            kind: None,
-            notes: None,
-            closed: false,
-        }
-    }
-
-    fn noted(text: String, note: Option<&'static notes::Note>) -> Self {
-        let before = note.map_or(0, |note| note.framed().chars().count() + 2);
-        ToolResult {
-            text: tools::capped_after(text, before),
-            notes: note,
-            ..ToolResult::text(String::new())
-        }
-    }
-
-    pub fn said(&self) -> String {
-        match self.notes {
-            Some(note) if self.text.is_empty() => note.framed(),
-            Some(note) => format!("{}\n\n{}", note.framed(), self.text),
-            None => self.text.clone(),
-        }
-    }
-
-    pub fn to_json(&self) -> Value {
-        let part = |text: String| json!({ "type": "text", "text": text });
-        let mut content: Vec<Value> = self.notes.iter().map(|note| part(note.framed())).collect();
-        if !self.text.is_empty() || content.is_empty() && self.image.is_none() {
-            content.push(part(self.text.clone()));
-        }
-        for jpeg in self.image.iter().chain(&self.pictures) {
-            content.push(json!({ "type": "image", "data": jpeg, "mimeType": "image/jpeg" }));
-        }
-        json!({ "content": content, "isError": self.error })
-    }
-}
 
 struct Act {
     agent: String,
@@ -646,17 +495,6 @@ pub struct Agent {
 
 pub fn task_answers(cli: runner::Cli) -> String {
     format!("{}-tasks", cli.id())
-}
-
-fn is_task_id(agent: &str) -> bool {
-    let number = |number: &str| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
-    agent.strip_prefix("task-").is_some_and(number) || strand_parent(agent).is_some()
-}
-
-pub fn strand_parent(agent: &str) -> Option<&str> {
-    let number = |number: &str| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
-    let (thread, strand) = agent.strip_prefix("task-")?.split_once('-')?;
-    (number(thread) && number(strand)).then(|| &agent[.."task-".len() + thread.len()])
 }
 
 fn session_connection(agent: &str, connection: u64) -> u64 {
@@ -4885,6 +4723,11 @@ impl Agents {
             };
         }
         let info = self.browser.tab(tab, cx);
+        let info = page::Tab {
+            id: info.id,
+            title: info.title.to_string(),
+            url: info.url.to_string(),
+        };
         let refs = self.refs.entry(tab).or_default();
         let whole = page::outline(&info, &nodes, refs, None);
         let answer = match show {
@@ -5995,7 +5838,6 @@ fn handed_off_now(tab: u64) -> String {
     )
 }
 
-const STOPPED: &str = "The user stopped you. Don't carry on until they ask you to.";
 const NOT_HELD: &str = "The user doesn't have that tab from you, so there's nothing to ask for.";
 
 fn answer_of(tab: u64, event: held::Event) -> ToolResult {
@@ -6525,10 +6367,6 @@ fn keep_skills(file: Option<&std::path::Path>, kept: &[skill::Kept]) -> std::io:
 
 #[cfg(test)]
 pub(crate) mod tests;
-
-pub fn is_task(agent: &str) -> bool {
-    agent.starts_with("task-")
-}
 
 fn download_answer(name: &str, end: DownloadEnd) -> ToolResult {
     match end {

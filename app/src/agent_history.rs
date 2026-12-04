@@ -83,7 +83,9 @@ impl Past {
     }
 
     pub fn ended(&self, when: &str) -> String {
-        let word = self.end.map(|end| end.word().alone(&self.agent));
+        let word = self
+            .end
+            .map(|end| crate::agents::task::Word::from(end).alone(&self.agent));
         match word.filter(|word| !word.is_empty()) {
             Some(word) => format!("{word} {when}"),
             None => when.to_string(),

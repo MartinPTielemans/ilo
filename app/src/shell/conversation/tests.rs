@@ -2766,7 +2766,7 @@ fn a_model_that_cant_change_opens_nothing(cx: &mut TestAppContext) {
     shell.update(cx, |shell, cx| {
         let talk = Conversation {
             model: Some((
-                Some(crate::agents::runner::Cli::Claude.caps().mark),
+                crate::agents::provider::mark("claude"),
                 "Claude Code \u{b7} Opus".into(),
                 "Opus".into(),
                 false,
@@ -2857,12 +2857,6 @@ fn the_threads_effort_is_the_composers_own(cx: &mut TestAppContext) {
         maker: "Heron Labs",
         assistant: "Heron",
         provider: "Heron Plus",
-        mark: crate::shell::MakerMark {
-            path: "makers/heron.svg",
-            size: 12.0,
-            light: 0x1122_33ff,
-            dark: 0x4455_66ff,
-        },
         efforts: &["brisk", "thorough"],
         effort_defaults: &[("Glide 3", "thorough")],
         images_in: true,
@@ -5508,10 +5502,7 @@ fn models_in_cli_lists() -> Vec<(String, String)> {
         let assistant = cli.caps().assistant;
         models.push((assistant.to_string(), assistant.to_string()));
     }
-    let answer = serde_json::from_str(include_str!(
-        "../../agents/runner/answers/claude-2.1.322-initialize.json"
-    ))
-    .unwrap();
+    let answer = serde_json::from_str(woven_agents::answers::CLAUDE_INITIALIZE).unwrap();
     let listed = crate::agents::ready::claude_listed(&answer).expect("Claude's list");
     for (_, name) in listed.listed {
         let said = format!("{} \u{b7} {name}", Cli::Claude.name());
@@ -5565,7 +5556,7 @@ fn the_panels_composer_row_fits_the_panel_with_its_plus(_: &mut TestAppContext) 
                     stoppable,
                     tier,
                     model: Some((
-                        Some(crate::agents::runner::Cli::Claude.caps().mark),
+                        crate::agents::provider::mark("claude"),
                         said.clone().into(),
                         word.clone().into(),
                         true,
@@ -5644,7 +5635,7 @@ fn the_panels_model_trigger_draws_the_models_own_word(cx: &mut TestAppContext) {
     use crate::tokens::shell::conversation::panel::COMPOSER_LEVEL_X;
     let talk = Conversation {
         model: Some((
-            Some(crate::agents::runner::Cli::Claude.caps().mark),
+            crate::agents::provider::mark("claude"),
             "Claude \u{b7} Sonnet".into(),
             "Sonnet".into(),
             false,

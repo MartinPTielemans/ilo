@@ -5,5 +5,10 @@ edition.workspace = true
 publish = false
 license.workspace = true
 
+[features]
+prod = []
+rework = ["prod"]
+test-support = []
+
 [build-dependencies]
 bindgen = "0.72"

@@ -9,11 +9,7 @@ use crate::agents::{
 };
 use crate::broom;
 
-pub const HANDED: &str = "tab_handed";
-pub const TAKEN_BACK: &str = "tab_taken_back";
-pub const GIVEN_BACK: &str = "tab_given_back";
-pub const FOLDERED: &str = "tab_put_in_folder_by_thread";
-pub const ARCHIVED: &str = "tab_archived_by_thread";
+pub use woven_agents::task::handed::{ARCHIVED, FOLDERED, GIVEN_BACK, HANDED, TAKEN_BACK, entry};
 
 const FOLDER_NAME: &str = "folder is the folder's name: plain text of 24 characters at most, such as \u{201c}Trip to Lisbon\u{201d}.";
 const FOLDER_TABS: &str =
@@ -229,18 +225,6 @@ pub(in crate::agents) struct Records {
     waiting: Vec<Handed>,
 }
 
-pub fn entry(action: &str, site: &str, folder: &str) -> Option<String> {
-    let site = tools::stopped_site(site);
-    match action {
-        HANDED => Some(format!("You moved {site} to the thread")),
-        TAKEN_BACK => Some(format!("You returned {site} to your tabs")),
-        GIVEN_BACK => Some(format!("{site} returned to your tabs")),
-        FOLDERED => Some(format!("The thread put {site} in \u{201c}{folder}\u{201d}")),
-        ARCHIVED => Some(format!("The thread archived {site}")),
-        _ => None,
-    }
-}
-
 fn told(tabs: &[TabInfo]) -> Option<String> {
     let added = added(tabs.len())?;
     Some(format!("{added}\n{}", tools::tab_list(tabs, None, &[])))
@@ -365,7 +349,7 @@ impl Agents {
     }
 
     pub(super) fn titles_of(&self, picked: &Picked, cx: &App) -> Vec<SharedString> {
-        let title = |tab: &u64| self.browser.tab(*tab, cx).title;
+        let title = |tab: &u64| self.browser.tab(*tab, cx).title.into();
         picked.tabs.iter().map(title).collect()
     }
 

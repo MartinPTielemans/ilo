@@ -4920,7 +4920,7 @@ fn fold_words(trace: &Trace, now: Instant) -> (SharedString, SharedString) {
 pub(super) fn step_words(step: &TraceStep) -> (SharedString, SharedString) {
     match step.says.is_empty() {
         true => (step.title.clone(), step.description.clone()),
-        false => (step.says.words(), step.title.clone()),
+        false => (step.says.words().into(), step.title.clone()),
     }
 }
 

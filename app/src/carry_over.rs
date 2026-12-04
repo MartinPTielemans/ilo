@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub const FROM: &str = "ilo";
+pub const FROM: &str = woven_core_ffi::CARRIED_FROM;
 
 const LEFT_BEHIND: [&str; 4] = [
     "SingletonLock",
