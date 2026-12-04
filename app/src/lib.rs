@@ -3,7 +3,7 @@
 #[macro_use]
 extern crate woven_core_ffi;
 
-pub use woven_core_ffi::{bc, bc_api, checked, heard, log, log_always, log_every_line, log_heard};
+pub use woven_core_ffi::{bc, checked, heard, log, log_always, log_every_line, log_heard};
 
 pub fn draws_logged() -> bool {
     checked() || cfg!(test)

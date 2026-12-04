@@ -75,5 +75,3 @@ pub fn log_every_line() {
 pub mod bc {
     include!(concat!(env!("OUT_DIR"), "/browser_core.rs"));
 }
-
-pub mod bc_api;
