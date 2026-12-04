@@ -221,16 +221,12 @@ jobs:
             sed 's/^[[:space:]]*/- IloSync: /' >> "$GITHUB_STEP_SUMMARY" || true
           exit "$status"
 
-  ios-app:
+  ios-build:
     if: >-
       ${{ (inputs.ios || inputs.job == 'ios') }}
-    name: The app's tests (${{ matrix.shard }}/4)
+    name: Build for simulator tests
     runs-on: xcode-27
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
+    timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
     defaults:
@@ -255,14 +251,72 @@ jobs:
           path: mobile/ios/Blocking/Rules
           key: ios-rules-${{ hashFiles('mobile/ios/Blocking/**', 'app/ublock.ini') }}
 
+      - id: xcodegen-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/opt/xcodegen
+            /opt/homebrew/bin/xcodegen
+          key: ios-xcodegen-xcode27
+
       - name: Rules and project
         run: ci_scripts/ci_post_clone.sh
 
-      - if: ${{ matrix.shard == 1 && steps.rules-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+      - if: ${{ steps.rules-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@v4
         with:
           path: mobile/ios/Blocking/Rules
           key: ${{ steps.rules-cache.outputs.cache-primary-key }}
+
+      - if: ${{ steps.xcodegen-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/opt/xcodegen
+            /opt/homebrew/bin/xcodegen
+          key: ${{ steps.xcodegen-cache.outputs.cache-primary-key }}
+
+      - name: Build for testing
+        run: |
+          xcodebuild -project ilo.xcodeproj -scheme ilo -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" build-for-testing
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ilo-ios-xctest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dd/Build/Products
+          retention-days: 1
+          compression-level: 1
+
+  ios-app:
+    needs: ios-build
+    if: >-
+      ${{ (inputs.ios || inputs.job == 'ios') }}
+    name: The app's tests (${{ matrix.shard }}/4)
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    defaults:
+      run:
+        working-directory: mobile/ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: mobile/ios/Tests
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ilo-ios-xctest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dd/Build/Products
 
       - id: simulator
         name: Simulator
@@ -321,11 +375,13 @@ jobs:
         env:
           SIMULATOR: ${{ steps.simulator.outputs.udid }}
         run: |
+          xctestrun=$(ls "$RUNNER_TEMP/dd/Build/Products"/*.xctestrun | head -n 1)
+          [ -f "$xctestrun" ] || { echo "::error::No .xctestrun found in $RUNNER_TEMP/dd/Build/Products"; exit 1; }
           tests() {
             bundle=$1
             shift
-            xcodebuild -project ilo.xcodeproj -scheme ilo -configuration Debug \
-              -destination "platform=iOS Simulator,id=$SIMULATOR" -resultBundlePath "$bundle" "$@"
+            xcodebuild -xctestrun "$xctestrun" \
+              -destination "platform=iOS Simulator,id=$SIMULATOR" -resultBundlePath "$bundle" "$@" test-without-building
           }
           counts() {
             xcrun xcresulttool get test-results summary --path "$1" --compact 2> /dev/null |
@@ -337,7 +393,7 @@ jobs:
             [ -n "$suite" ] && only+=("-only-testing:iloTests/$suite")
           done < "$RUNNER_TEMP/suites.txt"
           status=0
-          tests "$RUNNER_TEMP/ilo-tests.xcresult" "${only[@]}" test || status=$?
+          tests "$RUNNER_TEMP/ilo-tests.xcresult" "${only[@]}" || status=$?
           counts "$RUNNER_TEMP/ilo-tests.xcresult" "Shard ${{ matrix.shard }}/4"
           [ "$status" -eq 0 ] && exit 0
           suites=$(xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/ilo-tests.xcresult" --compact 2> /dev/null |
@@ -349,7 +405,7 @@ jobs:
           for suite in $suites; do retry+=("-only-testing:iloTests/$suite"); done
           echo "again=true" >> "$GITHUB_OUTPUT"
           status=0
-          tests "$RUNNER_TEMP/ilo-tests-again.xcresult" "${retry[@]}" test-without-building || status=$?
+          tests "$RUNNER_TEMP/ilo-tests-again.xcresult" "${retry[@]}" || status=$?
           counts "$RUNNER_TEMP/ilo-tests-again.xcresult" "Run again after a failed test, $(printf '%s' "$suites" | tr '\n' ' ')"
           exit "$status"
 
@@ -396,6 +452,15 @@ jobs:
         with:
           path: mobile/ios/Blocking/Rules
           key: ios-rules-${{ hashFiles('mobile/ios/Blocking/**', 'app/ublock.ini') }}
+
+      - id: xcodegen-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/opt/xcodegen
+            /opt/homebrew/bin/xcodegen
+          key: ios-xcodegen-xcode27
 
       - name: Rules and project
         run: ci_scripts/ci_post_clone.sh

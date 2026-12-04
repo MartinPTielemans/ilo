@@ -592,14 +592,6 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: stable
         run: cargo test --release -p gpui_linux --lib --target-dir "$RUNNER_TEMP/gpui-linux"
-      - name: Is linux/Cargo.lock seeded from Cargo.lock?
-        run: |
-          cargo metadata --locked --format-version 1 --manifest-path linux/Cargo.toml >/dev/null || {
-            echo "::error file=app/linux/Cargo.lock::app/linux/Cargo.lock is behind app/Cargo.lock. In app/, run: cp Cargo.lock linux/Cargo.lock && cargo metadata --format-version 1 --manifest-path linux/Cargo.toml >/dev/null, and commit linux/Cargo.lock."
-            exit 1
-          }
-      - run: cargo check --profile ci --locked --manifest-path linux/Cargo.toml --target-dir target
-      - run: cargo check --profile ci --tests --bin preview --bin mcp-bridge --bin ilo-command
       - if: github.event_name != 'pull_request'
         uses: ./.github/actions/tree-proof
         with:
@@ -644,6 +636,65 @@ jobs:
           name: parity-linux
           path: parity/
           if-no-files-found: ignore
+
+  app_linux-check:
+    needs: changes
+    if: >-
+      ${{ needs.changes.outputs.app_linux == 'true' }}
+    name: UI on Linux, checks
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libclang-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev lld
+      - id: rustc
+        run: |
+          rustup update stable --no-self-update
+          echo "key=$(rustc -V | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: app-ci-linux-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/linux/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}
+          restore-keys: app-ci-linux-${{ steps.rustc.outputs.key }}-
+
+      - name: Prepare dependencies
+        run: |
+          rm -rf target/ci/build/browser target/ci/build/browser-* target/ci/build/woven-* \
+            target/ci/deps/*browser* target/ci/deps/*woven_* \
+            target/ci/.fingerprint/browser* target/ci/.fingerprint/woven-*
+          ./setup.sh
+          deps_hash=$(cat setup.sh patches/*.patch | sha256sum | cut -d' ' -f1)
+          if [ "$(cat target/ci/.deps-stamp 2>/dev/null || true)" != "$deps_hash" ]; then
+            rm -rf target/ci/build/gpui* target/ci/build/accesskit* \
+              target/ci/deps/*gpui* target/ci/deps/*accesskit* \
+              target/ci/.fingerprint/gpui* target/ci/.fingerprint/accesskit*
+          fi
+          TZ=UTC find .deps/zed .deps/accesskit_* -name .git -prune -o -exec touch -t 202401010000.00 {} +
+          mkdir -p target/ci
+          echo "$deps_hash" > target/ci/.deps-stamp
+
+      - name: Is linux/Cargo.lock seeded from Cargo.lock?
+        run: |
+          cargo metadata --locked --format-version 1 --manifest-path linux/Cargo.toml >/dev/null || {
+            echo "::error file=app/linux/Cargo.lock::app/linux/Cargo.lock is behind app/Cargo.lock. In app/, run: cp Cargo.lock linux/Cargo.lock && cargo metadata --format-version 1 --manifest-path linux/Cargo.toml >/dev/null, and commit linux/Cargo.lock."
+            exit 1
+          }
+      - run: cargo check --profile ci --locked --manifest-path linux/Cargo.toml --target-dir target
+      - run: cargo check --profile ci --tests --bin preview --bin mcp-bridge --bin ilo-command
 
   app_mac:
     if: >-
@@ -1218,7 +1269,7 @@ jobs:
   check:
     name: Check
     if: always() && github.event.action != 'destroyed'
-    needs: [changes, changes-tests, core_linux, core_linux-mac, app_linux-fmt, app_linux, app_mac, app_windows, mac_syntax, mac_syntax-update-order, check_scripts, check_scripts-lints, mobile_ios, site]
+    needs: [changes, changes-tests, core_linux, core_linux-mac, app_linux-fmt, app_linux, app_linux-check, app_mac, app_windows, mac_syntax, mac_syntax-update-order, check_scripts, check_scripts-lints, mobile_ios, site]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
