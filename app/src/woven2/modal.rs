@@ -213,7 +213,7 @@ impl Modal {
 
 impl Render for Modal {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let root = div().id("woven-modal").size_full();
+        let root = div().id("ui2-modal").size_full();
         match (self.shown, &self.stage) {
             (Some(Shown::Stage { .. }), Some(stage)) => root.child(stage.clone()),
             (Some(Shown::Field { placement, .. }), _) => root
