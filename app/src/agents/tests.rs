@@ -4026,6 +4026,50 @@ fn a_lowered_task_is_refused_from_its_next_act(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn keeping_access_settles_the_refusal_and_logs_the_answer(cx: &mut TestAppContext) {
+    let (agents, browser, _) = connected(cx);
+    let answer = call(&agents, "claude-code", "snapshot", json!({ "tab": 20 }), cx);
+    page_done(&agents, &browser, answer, shop_tree(), cx);
+    give(&agents, Tier::Look, cx);
+    let clicked = call(
+        &agents,
+        "claude-code",
+        "click",
+        json!({ "tab": 20, "ref": "e1" }),
+        cx,
+    );
+    let what = "click “Coupon” on example.com";
+    refused(
+        &agents,
+        &browser,
+        clicked,
+        what,
+        Why::Act,
+        "click “Coupon”",
+        cx,
+    );
+    assert_eq!(stops(&agents, cx).len(), 1);
+
+    let key = session_key(&agents, "claude-code", cx);
+    agents.update(cx, |agents, cx| agents.keep_access(&key, cx));
+    assert!(stops(&agents, cx).is_empty(), "the refusal still waits");
+    let tier = agents.read_with(cx, |agents, _| agents.task(&key).unwrap().tier);
+    assert_eq!(tier, Tier::Look, "keeping access changed it");
+    let kept = |cx: &mut TestAppContext| {
+        agents.read_with(cx, |agents, _| {
+            (agents.activity("claude-code"))
+                .filter(|entry| entry.action == super::access::ACCESS_ACTION)
+                .map(|entry| entry.target.to_string())
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(kept(cx)[0], "Kept at Look only");
+    let entries = kept(cx).len();
+    agents.update(cx, |agents, cx| agents.keep_access(&key, cx));
+    assert_eq!(kept(cx).len(), entries, "nothing to keep was logged");
+}
+
+#[gpui::test]
 fn a_site_set_to_never_is_refused_at_every_tier_until_revoked(cx: &mut TestAppContext) {
     let (agents, browser, _) = connected(cx);
     let answer = call(&agents, "claude-code", "snapshot", json!({ "tab": 20 }), cx);

@@ -3218,6 +3218,12 @@ impl Agents {
         }
     }
 
+    pub fn hand_back(&mut self, tab: u64, cx: &mut Context<Self>) {
+        if (self.held.get(&tab)).is_some_and(|held| held.life().waits()) {
+            self.let_go(tab, held::Event::HandBack, cx);
+        }
+    }
+
     pub fn held_files_chosen(&mut self, tab: u64, cx: &mut Context<Self>) {
         let upload = self.held.get(&tab).is_some_and(|hold| {
             matches!(hold.step, Step::Files { .. }) && hold.life() == held::Life::HandedOff

@@ -22,7 +22,11 @@ pub struct Theme {
     pub glass_solid: u32,
     pub bezel: u32,
     pub bezel_line: u32,
+    pub button: u32,
+    pub button_ink: u32,
     pub signal: u32,
+    pub signal_glow: u32,
+    pub signal_halo: u32,
 }
 
 pub const LIGHT: Theme = Theme {
@@ -46,7 +50,11 @@ pub const LIGHT: Theme = Theme {
     glass_solid: 0xF4F7FCF2,
     bezel: 0x1D1D1F12,
     bezel_line: 0x1D1D1F1A,
+    button: 0x1D1D1FFF,
+    button_ink: 0xFFFFFFFF,
     signal: 0xD58A3CFF,
+    signal_glow: 0xD58A3C21,
+    signal_halo: 0xD58A3C33,
 };
 
 pub const DARK: Theme = Theme {
@@ -70,7 +78,11 @@ pub const DARK: Theme = Theme {
     glass_solid: 0x202023F2,
     bezel: 0xFFFFFF17,
     bezel_line: 0xFFFFFF1A,
+    button: 0xEDEDF0FF,
+    button_ink: 0x1D1D1FFF,
     signal: 0xE3A05AFF,
+    signal_glow: 0xE3A05A26,
+    signal_halo: 0xE3A05A38,
 };
 
 impl Theme {
@@ -81,7 +93,7 @@ impl Theme {
         }
     }
 
-    pub fn neutral_colors(&self) -> [u32; 20] {
+    pub fn neutral_colors(&self) -> [u32; 22] {
         [
             self.ink,
             self.ink2,
@@ -103,12 +115,22 @@ impl Theme {
             self.glass_solid,
             self.bezel,
             self.bezel_line,
+            self.button,
+            self.button_ink,
         ]
+    }
+
+    pub fn warm_colors(&self) -> [u32; 3] {
+        [self.signal, self.signal_glow, self.signal_halo]
     }
 }
 
 pub mod radius {
     pub const CELL: f32 = 10.;
+    pub const RIBBON: f32 = 22.;
+    pub const NEED: f32 = 26.;
+    pub const FRAME: f32 = 14.;
+    pub const CARD: f32 = 16.;
     pub const RAIL: f32 = 22.;
     pub const SHEET: f32 = 24.;
     pub const BEZEL: f32 = 3.;
@@ -128,6 +150,18 @@ pub mod space {
     pub const RAIL_SECTION: f32 = 15.;
     pub const SHEET_SECTION: f32 = 22.;
     pub const FOOT: f32 = 9.;
+    pub const RIBBON_INSET: f32 = 10.;
+    pub const RIBBON_LEFT: f32 = 14.;
+    pub const RIBBON_RIGHT: f32 = 7.;
+    pub const RIBBON_GAP: f32 = 9.;
+    pub const NEED_LEFT: f32 = 20.;
+    pub const NEED_RIGHT: f32 = 9.;
+    pub const NEED_GAP: f32 = 14.;
+    pub const BUTTON_PAD: f32 = 12.;
+    pub const GHOST_PAD: f32 = 4.;
+    pub const STRONG_PAD: f32 = 16.;
+    pub const FRAME_INSET: f32 = 5.;
+    pub const CARD_PAD: f32 = 12.;
 }
 
 pub mod size {
@@ -142,6 +176,16 @@ pub mod size {
     pub const SPACE_HEADER: f32 = 46.;
     pub const BEZEL_TICK: f32 = 4.;
     pub const SHADOW_ROOM: f32 = 12.;
+    pub const RIBBON: f32 = 44.;
+    pub const NEED: f32 = 60.;
+    pub const BUTTON: f32 = 30.;
+    pub const STRONG_BUTTON: f32 = 34.;
+    pub const NEED_DOT: f32 = 8.;
+    pub const NEED_HALO: f32 = 3.5;
+    pub const FRAME_LINE: f32 = 1.5;
+    pub const FRAME_GLOW: f32 = 6.;
+    pub const SEAM: f32 = 1.;
+    pub const LOG_LINES: usize = 12;
 }
 
 pub mod text {
@@ -149,6 +193,8 @@ pub mod text {
     pub const CUE: f32 = 12.;
     pub const SPACE: f32 = 15.;
     pub const MONOGRAM: f32 = 10.;
+    pub const RIBBON: f32 = 12.5;
+    pub const NEED_TITLE: f32 = 13.5;
 }
 
 pub mod motion {
@@ -226,7 +272,15 @@ mod tests {
         for theme in [&LIGHT, &DARK] {
             let (r, g, b, a) = channels(theme.signal);
             assert!(r > g && g > b && a == 0xFF);
-            assert!(!theme.neutral_colors().contains(&theme.signal));
+            for warm in theme.warm_colors() {
+                assert_eq!(warm >> 8, theme.signal >> 8, "{warm:08X} isn't the signal");
+                assert!(!theme.neutral_colors().contains(&warm));
+            }
+            let (glow, halo) = (channels(theme.signal_glow).3, channels(theme.signal_halo).3);
+            assert!(
+                glow < halo && halo < 0x40,
+                "the hairline's wash outshouts it"
+            );
         }
     }
 

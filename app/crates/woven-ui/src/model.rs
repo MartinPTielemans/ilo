@@ -1,20 +1,65 @@
 use std::sync::Arc;
 
 pub use woven_agents::TabInfo;
+pub use woven_agents::tier::Tier;
 
 pub const RAIL_ANCHORS: usize = 6;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum AgentState {
+    #[default]
     Idle,
     Working,
-    NeedsYou,
+    Waiting,
+    Handoff,
+}
+
+impl AgentState {
+    pub fn needs_you(self) -> bool {
+        matches!(self, AgentState::Waiting | AgentState::Handoff)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct Ask {
+    pub line: Arc<str>,
+    pub lift: Tier,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Handover {
+    pub tab: u64,
+    pub line: Arc<str>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LogLine {
+    pub action: Arc<str>,
+    pub site: Arc<str>,
+    pub refused: Arc<str>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Agent {
+    pub id: Arc<str>,
     pub name: Arc<str>,
     pub state: AgentState,
+    pub doing: Arc<str>,
+    pub tab: Option<u64>,
+    pub ask: Option<Ask>,
+    pub handover: Option<Handover>,
+    pub log: Vec<LogLine>,
+}
+
+impl Agent {
+    pub fn new(id: &str, name: &str, state: AgentState) -> Self {
+        Agent {
+            id: id.into(),
+            name: name.into(),
+            state,
+            ..Default::default()
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -23,13 +68,6 @@ pub struct Snapshot {
     pub tabs: Vec<TabInfo>,
     pub selected: u64,
     pub agents: Vec<Agent>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct AgentsRow {
-    pub lead: Arc<str>,
-    pub active: usize,
-    pub needs_you: bool,
 }
 
 impl Snapshot {
@@ -51,19 +89,8 @@ impl Snapshot {
             .any(|tab| tab.id == self.selected && !tab.url.is_empty())
     }
 
-    pub fn agents_row(&self) -> Option<AgentsRow> {
-        let active: Vec<&Agent> = (self.agents.iter())
-            .filter(|agent| agent.state != AgentState::Idle)
-            .collect();
-        let needing = active
-            .iter()
-            .find(|agent| agent.state == AgentState::NeedsYou);
-        let lead = needing.or(active.first())?;
-        Some(AgentsRow {
-            lead: lead.name.clone(),
-            active: active.len(),
-            needs_you: needing.is_some(),
-        })
+    pub fn agent(&self, id: &str) -> Option<&Agent> {
+        self.agents.iter().find(|agent| agent.id.as_ref() == id)
     }
 }
 
@@ -84,13 +111,6 @@ mod tests {
             title: title.into(),
             url: url.into(),
             pinned,
-        }
-    }
-
-    fn agent(name: &str, state: AgentState) -> Agent {
-        Agent {
-            name: name.into(),
-            state,
         }
     }
 
@@ -140,41 +160,28 @@ mod tests {
     }
 
     #[test]
-    fn the_agents_row_vanishes_when_every_agent_is_idle() {
-        let mut snapshot = Snapshot::default();
-        assert_eq!(snapshot.agents_row(), None);
-        snapshot.agents = vec![
-            agent("claude", AgentState::Idle),
-            agent("codex", AgentState::Idle),
-        ];
-        assert_eq!(snapshot.agents_row(), None);
-        snapshot.agents[1].state = AgentState::Working;
-        let row = snapshot
-            .agents_row()
-            .expect("a working agent shows the row");
-        assert_eq!(
-            (row.lead.as_ref(), row.active, row.needs_you),
-            ("codex", 1, false)
-        );
-        snapshot.agents[1].state = AgentState::Idle;
-        assert_eq!(snapshot.agents_row(), None);
-    }
-
-    #[test]
-    fn an_agent_that_needs_you_leads_the_row() {
+    fn an_agent_is_found_by_its_id_and_only_waits_and_handoffs_need_you() {
         let snapshot = Snapshot {
             agents: vec![
-                agent("claude", AgentState::Working),
-                agent("codex", AgentState::NeedsYou),
-                agent("helper", AgentState::Idle),
+                Agent::new("task-1", "Claude", AgentState::Working),
+                Agent::new("task-2", "Codex", AgentState::Handoff),
             ],
             ..Default::default()
         };
-        let row = snapshot.agents_row().expect("active agents show the row");
         assert_eq!(
-            (row.lead.as_ref(), row.active, row.needs_you),
-            ("codex", 2, true)
+            snapshot.agent("task-2").map(|agent| agent.name.as_ref()),
+            Some("Codex")
         );
+        assert_eq!(snapshot.agent("task-3"), None);
+        let needs: Vec<bool> = [
+            AgentState::Idle,
+            AgentState::Working,
+            AgentState::Waiting,
+            AgentState::Handoff,
+        ]
+        .map(AgentState::needs_you)
+        .into();
+        assert_eq!(needs, [false, false, true, true]);
     }
 
     #[test]

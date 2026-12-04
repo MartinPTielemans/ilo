@@ -270,6 +270,26 @@ impl Agents {
         cx.notify();
     }
 
+    pub fn keep_access(&mut self, key: &str, cx: &mut Context<Self>) {
+        let Some(task) = self.task_mut(key) else {
+            return;
+        };
+        let open = task.stops.iter_mut().filter(|stop| !stop.settled);
+        let kept = open.map(|stop| stop.settled = true).count();
+        if kept == 0 {
+            return;
+        }
+        let tier = task.tier;
+        let (agent, connection) = match &task.session {
+            Some(session) => (session.agent.clone(), session.connection),
+            None => (task.agent.clone(), 0),
+        };
+        log!("browser: task {key} access kept at {}", tier.label());
+        let kept = format!("Kept at {}", tier.label());
+        self.note_on(&agent, connection, ACCESS_ACTION, "", &kept, "");
+        cx.notify();
+    }
+
     pub(super) fn just_stopped(&self, key: &str) -> bool {
         (self.task(key).into_iter().flat_map(|task| &task.stops))
             .any(|stop| !stop.settled && stop.appeared.elapsed() < tier::PROTECT)

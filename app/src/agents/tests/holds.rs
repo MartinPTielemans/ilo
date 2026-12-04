@@ -16,6 +16,27 @@ fn held_tabs(agents: &Entity<Agents>, cx: &mut TestAppContext) -> Vec<u64> {
 }
 
 #[gpui::test]
+fn the_user_handing_a_tab_back_answers_the_handoff_and_logs_it(cx: &mut TestAppContext) {
+    let (agents, browser, handed) = handed_off(cx);
+    assert_eq!(held_tabs(&agents, cx), [20]);
+    agents.update(cx, |agents, cx| agents.hand_back(20, cx));
+
+    let answer = handed.try_recv().expect("the handoff still waits");
+    assert!(!answer.error && answer.text.starts_with("The user handed tab 20 back"));
+    assert!(held_tabs(&agents, cx).is_empty(), "the bar still lists it");
+    assert!(browser.held.borrow().is_empty(), "the core still holds it");
+    assert_eq!(log(&agents, "claude-code", cx)[0].0, "handed back");
+
+    let entries = log(&agents, "claude-code", cx).len();
+    agents.update(cx, |agents, cx| agents.hand_back(20, cx));
+    assert_eq!(
+        log(&agents, "claude-code", cx).len(),
+        entries,
+        "a free tab handed back twice"
+    );
+}
+
+#[gpui::test]
 fn a_handed_off_tab_that_closes_answers_the_handoff(cx: &mut TestAppContext) {
     let (agents, browser, handed) = handed_off(cx);
     browser.tabs.borrow_mut().retain(|tab| tab.0 != 20);

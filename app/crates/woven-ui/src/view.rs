@@ -1,4 +1,5 @@
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
     Animation, AnimationExt, App, BoxShadow, Context, FontWeight, MouseMoveEvent, Render,
@@ -6,9 +7,12 @@ use gpui::{
     linear_gradient, point, prelude::*, px, rgba,
 };
 
+use crate::agents_row::{Answer, Drawer};
 use crate::cell::{Cell, LIST_WIDTH, Look, TILE_WIDTH, line, monogram};
 use crate::chrome::{Chrome, Dwell, Mode};
+use crate::cobrowse::{CoBrowse, Control};
 use crate::glass;
+use crate::handoff::{Handoff, Move, hairline};
 use crate::layout::{self, Surface, bezel_tick};
 use crate::model::{self, Snapshot, TabInfo};
 use crate::tokens::{Theme, motion, size, space, text};
@@ -16,6 +20,18 @@ use crate::tokens::{Theme, motion, size, space, text};
 pub trait Host {
     fn select(&self, tab: u64, cx: &mut App);
     fn place(&self, panel_width: f32, cx: &mut App);
+    fn focus_agent(&self, agent: &str, tab: Option<u64>, cx: &mut App);
+    fn co_browse(&self, split: Option<&CoBrowse>, cx: &mut App);
+    fn handoff(&self, agent: &str, tab: u64, step: Move, cx: &mut App);
+    fn answer(&self, agent: &str, answer: Answer, cx: &mut App);
+    fn stop(&self, agent: &str, cx: &mut App);
+}
+
+pub(crate) fn theme_of(window: &Window) -> &'static Theme {
+    Theme::of(matches!(
+        window.appearance(),
+        WindowAppearance::Dark | WindowAppearance::VibrantDark
+    ))
 }
 
 pub struct WovenShell {
@@ -24,18 +40,118 @@ pub struct WovenShell {
     chrome: Chrome,
     dwell: Option<Task<()>>,
     placed: Mode,
+    drawer: Drawer,
+    co_browse: Option<CoBrowse>,
+    handoff: Option<Handoff>,
 }
 
 impl WovenShell {
     pub fn new(host: Rc<dyn Host>, snapshot: Snapshot) -> Self {
         let chrome = Chrome::new(snapshot.page_shown());
+        let handoff = Handoff::follow(None, &snapshot.agents);
         Self {
             host,
             snapshot,
             placed: chrome.mode(),
             chrome,
             dwell: None,
+            drawer: Drawer::default(),
+            co_browse: None,
+            handoff,
         }
+    }
+
+    pub fn snapshot(&self) -> &Snapshot {
+        &self.snapshot
+    }
+
+    pub fn drawer(&self) -> &Drawer {
+        &self.drawer
+    }
+
+    pub fn co_browse(&self) -> Option<&CoBrowse> {
+        self.co_browse.as_ref()
+    }
+
+    pub fn handoff(&self) -> Option<&Handoff> {
+        self.handoff.as_ref()
+    }
+
+    pub fn agent_pressed(&mut self, agent: &Arc<str>, cx: &mut Context<Self>) {
+        self.drawer.toggle(agent);
+        let tab = (self.snapshot.agent(agent)).and_then(|agent| agent.tab);
+        self.host.focus_agent(agent, tab, cx);
+        cx.notify();
+    }
+
+    pub fn answer(&mut self, agent: &str, answer: Answer, cx: &mut Context<Self>) {
+        let asks = (self.snapshot.agent(agent)).is_some_and(|agent| agent.ask.is_some());
+        if asks {
+            self.host.answer(agent, answer, cx);
+        }
+    }
+
+    pub fn stop_agent(&mut self, agent: &str, cx: &mut Context<Self>) {
+        self.host.stop(agent, cx);
+        if self
+            .co_browse
+            .as_ref()
+            .is_some_and(|split| *split.agent == *agent)
+        {
+            self.set_co_browse(None, cx);
+        }
+        self.drawer.close();
+        cx.notify();
+    }
+
+    pub fn open_co_browse(&mut self, agent: &str, cx: &mut Context<Self>) {
+        let split = self.snapshot.agent(agent).and_then(CoBrowse::open);
+        if split.is_some() {
+            self.set_co_browse(split, cx);
+        }
+    }
+
+    pub fn control(&mut self, control: Control, cx: &mut Context<Self>) {
+        let Some(mut split) = self.co_browse.clone() else {
+            return;
+        };
+        match control {
+            Control::Swap => split.swap(),
+            Control::Resize(share) => split.resize(share),
+            Control::Close => return self.set_co_browse(None, cx),
+            Control::Stop => return self.stop_agent(&split.agent.clone(), cx),
+        }
+        self.set_co_browse(Some(split), cx);
+    }
+
+    pub fn handoff_move(&mut self, step: Move, cx: &mut Context<Self>) {
+        let Some(handoff) = self.handoff.clone() else {
+            return;
+        };
+        self.host.handoff(&handoff.agent, handoff.tab, step, cx);
+        match step {
+            Move::Stop => return self.stop_agent(&handoff.agent, cx),
+            Move::StepIn
+                if self
+                    .co_browse
+                    .as_ref()
+                    .is_none_or(|split| split.agent != handoff.agent) =>
+            {
+                self.open_co_browse(&handoff.agent, cx)
+            }
+            Move::StepIn | Move::HandBack => {}
+        }
+        self.handoff = Some(handoff.step(step));
+        cx.notify();
+    }
+
+    fn set_co_browse(&mut self, split: Option<CoBrowse>, cx: &mut Context<Self>) {
+        if split == self.co_browse {
+            return;
+        }
+        self.co_browse = split;
+        self.host.co_browse(self.co_browse.as_ref(), cx);
+        cx.notify();
     }
 
     pub fn mode(&self) -> Mode {
@@ -52,6 +168,10 @@ impl WovenShell {
         }
         let dwell = self.chrome.page_shown(snapshot.page_shown());
         self.snapshot = snapshot;
+        self.drawer.follow(&self.snapshot.agents);
+        self.handoff = Handoff::follow(self.handoff.take(), &self.snapshot.agents);
+        let split = (self.co_browse.clone()).and_then(|split| split.follow(&self.snapshot.agents));
+        self.set_co_browse(split, cx);
         self.follow(dwell, cx);
         cx.notify();
     }
@@ -124,6 +244,7 @@ impl WovenShell {
         let tabs: Vec<&TabInfo> = self.snapshot.open().take(shown.tabs).collect();
         let anchor_width = layout::ANCHOR_COLUMNS as f32 * size::RAIL_ICON + space::GRID_GAP;
         frosted("woven-rail", theme, shown)
+            .when(self.handoff.is_some(), |rail| rail.shadow(handed(theme)))
             .flex()
             .flex_col()
             .items_center()
@@ -192,7 +313,10 @@ impl WovenShell {
         };
         placed("woven-bezel", theme, shown)
             .bg(rgba(tint))
-            .shadow(vec![line(theme.bezel_line)])
+            .shadow(match self.handoff.is_some() {
+                true => handed(theme),
+                false => vec![line(theme.bezel_line)],
+            })
             .flex()
             .flex_col()
             .items_center()
@@ -239,17 +363,7 @@ impl WovenShell {
         let open: Vec<Cell> = (self.snapshot.open())
             .map(|tab| tab_cell(tab, LIST_WIDTH, Look::Plain))
             .collect();
-        let agents = self.snapshot.agents_row().map(|row| {
-            let label = match row.active {
-                1 => row.lead.to_string(),
-                more => format!("{} +{}", row.lead, more - 1),
-            };
-            let (cue, color) = match row.needs_you {
-                true => ("needs you", theme.signal),
-                false => ("working", theme.ink3),
-            };
-            Cell::new("woven-agents", theme, LIST_WIDTH, "✦", label).cue(cue, color)
-        });
+        let agents = self.agents_foot(theme, cx);
         frosted("woven-sheet", theme, shown)
             .flex()
             .flex_col()
@@ -317,6 +431,12 @@ impl WovenShell {
     }
 }
 
+fn handed(theme: &Theme) -> Vec<BoxShadow> {
+    let mut shadows = hairline(theme).to_vec();
+    shadows.push(line(theme.glass_line));
+    shadows
+}
+
 fn placed(id: &'static str, theme: &'static Theme, shown: &Surface) -> Stateful<gpui::Div> {
     let dark = std::ptr::eq(theme, Theme::of(true));
     div()
@@ -360,11 +480,7 @@ fn frosted(id: &'static str, theme: &'static Theme, shown: &Surface) -> Stateful
 
 impl Render for WovenShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let dark = matches!(
-            window.appearance(),
-            WindowAppearance::Dark | WindowAppearance::VibrantDark
-        );
-        let theme = Theme::of(dark);
+        let theme = theme_of(window);
         let shown = self.surface(window.viewport_size().height.into());
         let mode = self.chrome.mode();
         let layer = match mode {
@@ -395,13 +511,20 @@ mod tests {
     use gpui::{Bounds, Modifiers, TestAppContext, VisualTestContext, point, size};
 
     use super::*;
+    use crate::cobrowse::CoBrowseView;
     use crate::glass::Plate;
-    use crate::model::{Agent, AgentState};
+    use crate::handoff::Phase;
+    use crate::model::{Agent, AgentState, Ask, Handover, Tier};
 
     #[derive(Default)]
     struct Recorder {
         placed: RefCell<Vec<f32>>,
         selected: RefCell<Vec<u64>>,
+        focused: RefCell<Vec<(String, Option<u64>)>>,
+        splits: RefCell<Vec<Option<(u64, bool)>>>,
+        handoffs: RefCell<Vec<(String, u64, Move)>>,
+        answers: RefCell<Vec<(String, Answer)>>,
+        stops: RefCell<Vec<String>>,
     }
 
     impl Host for Recorder {
@@ -411,6 +534,27 @@ mod tests {
 
         fn place(&self, panel_width: f32, _: &mut App) {
             self.placed.borrow_mut().push(panel_width);
+        }
+
+        fn focus_agent(&self, agent: &str, tab: Option<u64>, _: &mut App) {
+            self.focused.borrow_mut().push((agent.into(), tab));
+        }
+
+        fn co_browse(&self, split: Option<&CoBrowse>, _: &mut App) {
+            let split = split.map(|split| (split.tab, split.agent_left));
+            self.splits.borrow_mut().push(split);
+        }
+
+        fn handoff(&self, agent: &str, tab: u64, step: Move, _: &mut App) {
+            self.handoffs.borrow_mut().push((agent.into(), tab, step));
+        }
+
+        fn answer(&self, agent: &str, answer: Answer, _: &mut App) {
+            self.answers.borrow_mut().push((agent.into(), answer));
+        }
+
+        fn stop(&self, agent: &str, _: &mut App) {
+            self.stops.borrow_mut().push(agent.into());
         }
     }
 
@@ -607,32 +751,240 @@ mod tests {
         layout::surface(mode, 800., 0, 0, None).radius
     }
 
-    #[gpui::test]
-    fn the_sheet_draws_kept_tiles_open_tabs_and_a_waking_agents_row(cx: &mut TestAppContext) {
-        let mut busy = snapshot();
-        busy.tabs
-            .push(tab(4, "Calendar", "https://cal.example", true));
-        busy.agents = vec![Agent {
-            name: "claude".into(),
-            state: AgentState::NeedsYou,
-        }];
-        let (shell, _, cx) = open(cx, busy);
+    fn working(tab: u64) -> Agent {
+        Agent {
+            tab: Some(tab),
+            doing: "Checking fares".into(),
+            ..Agent::new("task-1", "Claude", AgentState::Working)
+        }
+    }
+
+    fn asking() -> Agent {
+        Agent {
+            state: AgentState::Waiting,
+            ask: Some(Ask {
+                line: "Sending a message as you isn't part of Work on pages.".into(),
+                lift: Tier::Full,
+            }),
+            ..working(4)
+        }
+    }
+
+    fn handing(tab: u64) -> Agent {
+        Agent {
+            state: AgentState::Handoff,
+            handover: Some(Handover {
+                tab,
+                line: "Enter the code from your phone, then hand the tab back.".into(),
+            }),
+            ..working(4)
+        }
+    }
+
+    fn with(agents: Vec<Agent>) -> Snapshot {
+        Snapshot {
+            agents,
+            ..snapshot()
+        }
+    }
+
+    fn open_sheet(shell: &gpui::Entity<WovenShell>, cx: &mut VisualTestContext) {
         shell.update(cx, |shell, cx| shell.rail_hovered(true, cx));
         cx.executor().advance_clock(motion::DWELL);
         cx.run_until_parked();
         assert_eq!(shell.read_with(cx, |shell, _| shell.mode()), Mode::Sheet);
-        let idle = Snapshot {
-            agents: vec![Agent {
-                name: "claude".into(),
-                state: AgentState::Idle,
-            }],
-            ..shell.read_with(cx, |shell, _| shell.snapshot.clone())
-        };
-        shell.update(cx, |shell, cx| shell.set_snapshot(idle, cx));
+    }
+
+    fn drawn<V: 'static>(label: &str, view: &gpui::Entity<V>, cx: &mut VisualTestContext) -> bool {
+        crate::button::BUILT.take();
+        view.update(cx, |_, cx| cx.notify());
         cx.run_until_parked();
+        crate::button::BUILT
+            .take()
+            .iter()
+            .any(|built| built == label)
+    }
+
+    fn pressed(
+        label: &str,
+        shell: &gpui::Entity<WovenShell>,
+        cx: &mut VisualTestContext,
+        press: impl FnOnce(&mut WovenShell, &mut Context<WovenShell>),
+    ) {
+        assert!(drawn(label, shell, cx), "no {label} button is drawn");
+        shell.update(cx, press);
+        cx.run_until_parked();
+    }
+
+    fn co_browsing(
+        agents: Vec<Agent>,
+        cx: &mut TestAppContext,
+    ) -> (
+        gpui::Entity<WovenShell>,
+        gpui::Entity<CoBrowseView>,
+        Rc<Recorder>,
+        &mut VisualTestContext,
+    ) {
+        let host = Rc::new(Recorder::default());
+        let shell_host: Rc<dyn Host> = host.clone();
+        let shell = cx.new(|_| WovenShell::new(shell_host, with(agents)));
+        let watched = shell.clone();
+        let (view, cx) = cx.add_window_view(|_, cx| CoBrowseView::new(watched, cx));
+        cx.run_until_parked();
+        (shell, view, host, cx)
+    }
+
+    #[gpui::test]
+    fn the_sheet_draws_an_agents_row_that_opens_its_log_and_vanishes_when_idle(
+        cx: &mut TestAppContext,
+    ) {
+        let (shell, host, cx) = open(cx, with(vec![working(4)]));
+        open_sheet(&shell, cx);
+        assert!(!drawn("Stop", &shell, cx), "the drawer opened by itself");
+        shell.update(cx, |shell, cx| shell.agent_pressed(&"task-1".into(), cx));
+        assert_eq!(*host.focused.borrow(), [("task-1".to_string(), Some(4))]);
+        assert!(drawn("Stop", &shell, cx), "the activity drawer didn't open");
+        assert!(drawn("Co-Browse", &shell, cx));
+        let idle = with(vec![Agent::new("task-1", "Claude", AgentState::Idle)]);
+        shell.update(cx, |shell, cx| shell.set_snapshot(idle, cx));
+        assert!(!drawn("Stop", &shell, cx), "an idle agent kept its row");
+        assert!(shell.read_with(cx, |shell, _| shell.drawer().open().is_none()));
+    }
+
+    #[gpui::test]
+    fn a_permission_card_answers_for_the_task_or_denies_and_leaves_with_the_ask(
+        cx: &mut TestAppContext,
+    ) {
+        let (shell, host, cx) = open(cx, with(vec![asking()]));
+        open_sheet(&shell, cx);
+        assert!(
+            !drawn("Once", &shell, cx),
+            "a one-off grant the core can't keep"
+        );
+        pressed("This task", &shell, cx, |shell, cx| {
+            shell.answer("task-1", Answer::Task(Tier::Full), cx)
+        });
+        pressed("Deny", &shell, cx, |shell, cx| {
+            shell.answer("task-1", Answer::Deny, cx)
+        });
         assert_eq!(
-            shell.read_with(cx, |shell, _| shell.snapshot.agents_row()),
+            *host.answers.borrow(),
+            [
+                ("task-1".to_string(), Answer::Task(Tier::Full)),
+                ("task-1".to_string(), Answer::Deny)
+            ]
+        );
+        shell.update(cx, |shell, cx| {
+            shell.set_snapshot(with(vec![working(4)]), cx)
+        });
+        assert!(!drawn("Deny", &shell, cx), "the card outlived its ask");
+        shell.update(cx, |shell, cx| shell.answer("task-1", Answer::Deny, cx));
+        assert_eq!(
+            host.answers.borrow().len(),
+            2,
+            "an answer went out with no ask"
+        );
+    }
+
+    #[gpui::test]
+    fn co_browse_opens_swaps_and_closes_telling_the_host_each_time(cx: &mut TestAppContext) {
+        let (shell, view, host, cx) = co_browsing(vec![working(4)], cx);
+        assert!(!drawn("Swap", &view, cx), "a ribbon showed with no split");
+        shell.update(cx, |shell, cx| shell.open_co_browse("task-1", cx));
+        assert!(drawn("Swap", &view, cx), "the split drew no ribbon");
+        assert!(drawn("Hide", &view, cx) && drawn("Stop", &view, cx));
+        shell.update(cx, |shell, cx| shell.control(Control::Swap, cx));
+        shell.update(cx, |shell, cx| shell.control(Control::Resize(0.9), cx));
+        shell.update(cx, |shell, cx| shell.control(Control::Swap, cx));
+        shell.update(cx, |shell, cx| shell.control(Control::Close, cx));
+        assert_eq!(
+            *host.splits.borrow(),
+            [
+                Some((4, false)),
+                Some((4, true)),
+                Some((4, true)),
+                Some((4, false)),
+                None
+            ]
+        );
+        assert_eq!(
+            shell.read_with(cx, |shell, _| shell.co_browse().cloned()),
             None
+        );
+        assert!(!drawn("Swap", &view, cx), "the ribbon outlived its split");
+
+        shell.update(cx, |shell, cx| shell.open_co_browse("task-1", cx));
+        let idle = with(vec![Agent::new("task-1", "Claude", AgentState::Idle)]);
+        shell.update(cx, |shell, cx| shell.set_snapshot(idle, cx));
+        assert_eq!(
+            host.splits.borrow().last(),
+            Some(&None),
+            "a resting agent kept its split"
+        );
+    }
+
+    #[gpui::test]
+    fn a_handoff_steps_in_hands_back_and_every_way_in_has_a_way_out(cx: &mut TestAppContext) {
+        let (shell, view, host, cx) = co_browsing(vec![handing(9)], cx);
+        let phase = |cx: &mut VisualTestContext| {
+            shell.read_with(cx, |shell, _| shell.handoff().map(|handoff| handoff.phase))
+        };
+        assert_eq!(phase(cx), Some(Phase::Asked));
+        shell.update(cx, |shell, cx| shell.handoff_move(Move::StepIn, cx));
+        assert_eq!(phase(cx), Some(Phase::Yours));
+        assert_eq!(
+            *host.splits.borrow(),
+            [Some((9, false))],
+            "stepping in didn't show the tab"
+        );
+        assert!(!drawn("Step In", &view, cx));
+        assert!(
+            drawn("Hand Back", &view, cx),
+            "the amber bar has no way back"
+        );
+        assert!(
+            !drawn("Swap", &view, cx),
+            "the work ribbon showed during a handoff"
+        );
+        shell.update(cx, |shell, cx| shell.handoff_move(Move::HandBack, cx));
+        assert_eq!(
+            *host.handoffs.borrow(),
+            [
+                ("task-1".to_string(), 9, Move::StepIn),
+                ("task-1".to_string(), 9, Move::HandBack)
+            ]
+        );
+        shell.update(cx, |shell, cx| {
+            shell.set_snapshot(with(vec![working(4)]), cx)
+        });
+        assert_eq!(phase(cx), None, "the amber stayed after the tab went back");
+        assert_eq!(host.splits.borrow().last(), Some(&Some((4, false))));
+        assert!(drawn("Swap", &view, cx), "the work ribbon didn't come back");
+        shell.update(cx, |shell, cx| shell.control(Control::Stop, cx));
+        assert_eq!(*host.stops.borrow(), ["task-1"]);
+        assert_eq!(
+            host.splits.borrow().last(),
+            Some(&None),
+            "stopping left the split open"
+        );
+    }
+
+    #[gpui::test]
+    fn the_sheet_offers_the_handoff_and_stopping_from_it_closes_the_split(cx: &mut TestAppContext) {
+        let (shell, host, cx) = open(cx, with(vec![handing(9)]));
+        open_sheet(&shell, cx);
+        pressed("Step In", &shell, cx, |shell, cx| {
+            shell.handoff_move(Move::StepIn, cx)
+        });
+        assert_eq!(*host.splits.borrow(), [Some((9, false))]);
+        pressed("Stop", &shell, cx, |shell, cx| {
+            shell.handoff_move(Move::Stop, cx)
+        });
+        assert_eq!(*host.stops.borrow(), ["task-1"]);
+        assert_eq!(host.splits.borrow().last(), Some(&None));
+        assert_eq!(
+            host.handoffs.borrow().last().map(|(.., step)| *step),
+            Some(Move::Stop)
         );
     }
 }
