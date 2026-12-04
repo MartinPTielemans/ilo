@@ -1328,6 +1328,13 @@ impl TextInput {
         self.offset_from_utf16(range_utf16.start)..self.offset_from_utf16(range_utf16.end)
     }
 
+    fn fitted<'a>(&self, text: &'a str) -> std::borrow::Cow<'a, str> {
+        match self.multi_line {
+            None if text.contains(['\n', '\r']) => text.replace(['\n', '\r'], "").into(),
+            _ => text.into(),
+        }
+    }
+
     fn previous_boundary(&self, offset: usize) -> usize {
         self.content
             .grapheme_indices(true)
@@ -1481,14 +1488,8 @@ impl EntityInputHandler for TextInput {
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
-        let one_line;
-        let new_text = match self.multi_line {
-            Some(_) => new_text,
-            None => {
-                one_line = new_text.replace(['\n', '\r'], "");
-                one_line.as_str()
-            }
-        };
+        let new_text = self.fitted(new_text);
+        let new_text = new_text.as_ref();
 
         self.content =
             (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
@@ -1515,6 +1516,8 @@ impl EntityInputHandler for TextInput {
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
+        let new_text = self.fitted(new_text);
+        let new_text = new_text.as_ref();
 
         self.content =
             (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
@@ -2207,3 +2210,204 @@ mod tests;
 mod typing_tests;
 #[cfg(test)]
 mod word_tests;
+#[cfg(test)]
+mod model_tests {
+    use gpui::{TestAppContext, VisualTestContext};
+    use proptest::prelude::*;
+
+    use super::*;
+
+    const PIECES: &[&str] = &[
+        "a",
+        "Z",
+        " ",
+        "-",
+        ".",
+        "日本",
+        "語",
+        "かな",
+        "カ",
+        "e\u{301}",
+        "\u{308}",
+        "👩\u{200d}💻",
+        "🇯🇵",
+        "😀",
+        "\r\n",
+        "\n",
+        "\r",
+        "\t",
+    ];
+
+    fn text() -> impl Strategy<Value = String> {
+        prop::collection::vec(prop::sample::select(PIECES), 0..4).prop_map(|pieces| pieces.concat())
+    }
+
+    fn utf16_range() -> impl Strategy<Value = Range<usize>> {
+        (0usize..24, 0usize..6).prop_map(|(start, length)| start..start + length)
+    }
+
+    #[derive(Clone, Debug)]
+    enum Op {
+        Type(String),
+        Replace(Range<usize>, String),
+        Mark(Option<Range<usize>>, String, Option<Range<usize>>),
+        Unmark,
+        Select(Range<usize>),
+        Read(Range<usize>),
+        Paste(String),
+        Key(usize),
+    }
+
+    const KEYS: usize = 23;
+
+    fn op() -> impl Strategy<Value = Op> {
+        prop_oneof![
+            3 => text().prop_map(Op::Type),
+            1 => (utf16_range(), text()).prop_map(|(range, text)| Op::Replace(range, text)),
+            3 => (
+                prop::option::of(utf16_range()),
+                text(),
+                prop::option::of(utf16_range())
+            )
+                .prop_map(|(range, text, selected)| Op::Mark(range, text, selected)),
+            1 => Just(Op::Unmark),
+            1 => utf16_range().prop_map(Op::Select),
+            1 => utf16_range().prop_map(Op::Read),
+            1 => text().prop_map(Op::Paste),
+            6 => (0..KEYS).prop_map(Op::Key),
+        ]
+    }
+
+    struct Root {
+        field: Entity<TextInput>,
+    }
+
+    impl Render for Root {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            drawing(window);
+            div()
+                .size_full()
+                .child(div().h(px(60.)).w(px(200.)).child(self.field.clone()))
+        }
+    }
+
+    fn press(key: usize, field: &mut TextInput, window: &mut Window, cx: &mut Context<TextInput>) {
+        match key {
+            0 => field.left(&Left, window, cx),
+            1 => field.right(&Right, window, cx),
+            2 => field.word_left(&WordLeft, window, cx),
+            3 => field.word_right(&WordRight, window, cx),
+            4 => field.next_word_start(&NextWordStart, window, cx),
+            5 => field.select_left(&SelectLeft, window, cx),
+            6 => field.select_right(&SelectRight, window, cx),
+            7 => field.select_word_left(&SelectWordLeft, window, cx),
+            8 => field.select_word_right(&SelectWordRight, window, cx),
+            9 => field.select_to_next_word_start(&SelectToNextWordStart, window, cx),
+            10 => field.select_to_start(&SelectToStart, window, cx),
+            11 => field.select_to_end(&SelectToEnd, window, cx),
+            12 => field.select_all(&SelectAll, window, cx),
+            13 => field.home(&Home, window, cx),
+            14 => field.end(&End, window, cx),
+            15 => field.backspace(&Backspace, window, cx),
+            16 => field.delete(&Delete, window, cx),
+            17 => field.delete_word_back(&DeleteWordBack, window, cx),
+            18 => field.delete_word_forward(&DeleteWordForward, window, cx),
+            19 => field.delete_to_next_word_start(&DeleteToNextWordStart, window, cx),
+            20 => field.delete_to_start(&DeleteToStart, window, cx),
+            21 => field.newline(&Newline, window, cx),
+            _ => field.cut(&Cut, window, cx),
+        }
+    }
+
+    fn run(op: &Op, field: &mut TextInput, window: &mut Window, cx: &mut Context<TextInput>) {
+        match op.clone() {
+            Op::Type(text) => field.replace_text_in_range(None, &text, window, cx),
+            Op::Replace(range, text) => field.replace_text_in_range(Some(range), &text, window, cx),
+            Op::Mark(range, text, selected) => {
+                field.replace_and_mark_text_in_range(range, &text, selected, window, cx)
+            }
+            Op::Unmark => field.unmark_text(window, cx),
+            Op::Select(range) => field.set_selected_text_range(range, window, cx),
+            Op::Read(range) => {
+                let mut actual = None;
+                let read = field.text_for_range(range, &mut actual, window, cx);
+                let actual = actual.expect("the range read");
+                assert_eq!(
+                    read.map(|read| read.encode_utf16().count()),
+                    Some(actual.len())
+                );
+                field.selected_text_range(false, window, cx);
+                field.marked_text_range(window, cx);
+                field.text_length_utf16(window, cx);
+            }
+            Op::Paste(text) => field.paste_text(&text, window, cx),
+            Op::Key(key) => press(key, field, window, cx),
+        }
+    }
+
+    fn broken(field: &TextInput, multi_line: bool) -> Option<String> {
+        let text = field.content.as_ref();
+        let on_boundary = |at: usize| at <= text.len() && text.is_char_boundary(at);
+        let selection = &field.selected_range;
+        if selection.start > selection.end
+            || !on_boundary(selection.start)
+            || !on_boundary(selection.end)
+        {
+            return Some(format!("selection {selection:?} in {text:?}"));
+        }
+        if let Some(marked) = &field.marked_range
+            && (marked.start > marked.end || !on_boundary(marked.start) || !on_boundary(marked.end))
+        {
+            return Some(format!("marked {marked:?} in {text:?}"));
+        }
+        if !multi_line && text.contains(['\n', '\r']) {
+            return Some(format!("a single-line field holds a line break: {text:?}"));
+        }
+        None
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(256))]
+
+        #[test]
+        fn every_edit_keeps_the_selection_and_composition_on_characters(
+            multi_line in any::<bool>(),
+            secure in any::<bool>(),
+            start in text(),
+            ops in prop::collection::vec(op(), 20..40),
+        ) {
+            let mut cx = TestAppContext::single();
+            let (root, cx): (Entity<Root>, &mut VisualTestContext) =
+                cx.add_window_view(|_, cx| Root {
+                    field: cx.new(|cx| {
+                        let field = TextInput::new("Name", cx).secure(secure);
+                        match multi_line {
+                            true => field.multi_line(3),
+                            false => field,
+                        }
+                    }),
+                });
+            let field = root.read_with(cx, |root, _| root.field.clone());
+            field.update_in(cx, |field, window, cx| {
+                window.focus(&field.focus_handle, cx);
+                let start = match multi_line {
+                    true => start.clone(),
+                    false => start.replace(['\n', '\r'], ""),
+                };
+                field.set_text(start.into(), 0, window, cx);
+            });
+            for (step, op) in ops.iter().enumerate() {
+                let broken = field.update_in(cx, |field, window, cx| {
+                    run(op, field, window, cx);
+                    broken(field, multi_line)
+                });
+                if let Some(broken) = broken {
+                    prop_assert!(false, "step {step} {op:?}: {broken}");
+                }
+                if step % 8 == 7 {
+                    cx.run_until_parked();
+                }
+            }
+        }
+    }
+}

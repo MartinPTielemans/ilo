@@ -513,9 +513,7 @@ impl Browser for Made {
         let like = match from {
             TaskSpace::ProfileOf(like) => like,
             TaskSpace::PrivateSessionOf(like)
-                if cfg!(header_space_private)
-                    && self.private_space(like)
-                    && !self.session_ended.get() =>
+                if self.private_space(like) && !self.session_ended.get() =>
             {
                 like
             }
@@ -16480,6 +16478,7 @@ mod page_log;
 mod paused;
 mod permission_stopped;
 mod private;
+mod properties;
 mod replied;
 #[cfg(unix)]
 mod reply_tabs;
@@ -16863,5 +16862,85 @@ mod in_flight {
         agents.update(cx, |agents, cx| agents.stop_agent("claude-code", cx));
         assert_eq!(answer.try_recv().unwrap().kind, Some(tools::Kind::Stopped));
         assert!(!into.exists(), "the copies stayed on disk");
+    }
+
+    #[gpui::test]
+    fn trailing_dot_and_uppercase_urls_still_match_a_never_grant(cx: &mut TestAppContext) {
+        let (agents, _, _) = connected(cx);
+        agents.update(cx, |agents, _| {
+            agents
+                .grants
+                .entry("claude-code".into())
+                .or_default()
+                .insert("mybank.example".into(), false);
+        });
+        assert!(agents.read_with(cx, |agents, _| {
+            agents.said_never("claude-code", &site("https://mybank.example./login"))
+        }));
+        assert!(agents.read_with(cx, |agents, _| {
+            agents.said_never("claude-code", &site("HTTPS://WWW.MYBANK.EXAMPLE/"))
+        }));
+        assert!(agents.read_with(cx, |agents, _| {
+            agents.said_never(
+                "claude-code",
+                &site("https://mybank.example\\@evil.example/"),
+            )
+        }));
+    }
+
+    #[gpui::test]
+    fn in_use_protection_applies_to_tabs_in_an_agents_other_profile_space(cx: &mut TestAppContext) {
+        let (agents, made, _) = connected(cx);
+        made.more_spaces
+            .borrow_mut()
+            .push(("claude-code".into(), 77));
+        made.tabs
+            .borrow_mut()
+            .push((88, 77, "Second profile", "https://example.com/"));
+        made.in_use.borrow_mut().insert(88);
+        let (reply, answer) = mpsc::channel();
+        let stopped = agents.update(cx, |agents, cx| {
+            agents.stopped_in_use(("claude-code", 1, 0), "click", 88, &reply, cx)
+        });
+        assert!(stopped);
+        assert_eq!(answer.try_recv().unwrap().kind, Some(tools::Kind::Outside));
+    }
+
+    #[gpui::test]
+    fn hand_off_refused_by_state_machine_does_not_hold_the_tab_in_core(cx: &mut TestAppContext) {
+        let (agents, made, _) = connected(cx);
+        made.tabs
+            .borrow_mut()
+            .push((20, 2, "Login", "https://example.com/login"));
+        agents.update(cx, |agents, _| {
+            agents.hold(
+                20,
+                Held {
+                    agent: "claude-code".into(),
+                    connection: 1,
+                    call: 0,
+                    why: "Sign in".into(),
+                    question: 1,
+                    back: None,
+                    reply: None,
+                    timer: None,
+                    step: Step::HandOff,
+                },
+            );
+        });
+        assert!(!made.held.borrow().contains(&20));
+        let answer = call(
+            &agents,
+            "claude-code",
+            "hand_off",
+            json!({ "tab": 20, "reason": "Sign in again" }),
+            cx,
+        );
+        cx.run_until_parked();
+        assert_eq!(answer.try_recv().unwrap().kind, Some(tools::Kind::Yours));
+        assert!(
+            !made.held.borrow().contains(&20),
+            "core should not have been mutated when held::step refused HandOff"
+        );
     }
 }

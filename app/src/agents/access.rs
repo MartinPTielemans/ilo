@@ -86,10 +86,12 @@ impl Agents {
         if IN_USE_ANSWERS.contains(&tool) || !self.browser.in_use(tab, cx) {
             return false;
         }
-        let space = self.browser.agent_space(agent);
         if self.held.contains_key(&tab)
             || self.off_limits(agent, tab, cx).is_some()
-            || !self.tabs_seen(space, cx).iter().any(|seen| seen.id == tab)
+            || !self
+                .agent_tabs_seen(agent, cx)
+                .iter()
+                .any(|seen| seen.id == tab)
         {
             return false;
         }

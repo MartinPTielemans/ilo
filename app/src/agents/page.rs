@@ -81,10 +81,7 @@ const STATES: &[&str] = &[
     "checked", "selected", "expanded", "disabled", "readonly", "required", "level",
 ];
 const FRAMES: &[&str] = &["Iframe", "IframePresentational"];
-#[cfg(header_secret_kind)]
 const SECRET_KIND_CARD: u64 = crate::bc::BC_SECRET_KIND_CARD as u64;
-#[cfg(not(header_secret_kind))]
-const SECRET_KIND_CARD: u64 = 1;
 pub const MAX_OUTLINE: usize = 10_000;
 const TEXT_SHOWN: usize = 300;
 const RESPONSE_TEXT: usize = 4_000;
@@ -707,9 +704,13 @@ impl<'a> Walk<'a> {
         for state in &states {
             line.push_str(&format!(" ({state})"));
         }
-        if let Some(holds) = node.get("holds").and_then(Value::as_str) {
-            let holds = holds.split_whitespace().collect::<Vec<_>>().join(" ");
-            line.push_str(&format!(" (holds {})", quoted(&holds, HOLDS_SHOWN)));
+        match node.get("holds").and_then(Value::as_str) {
+            Some(_) if withheld(node) => line.push_str(" (filled)"),
+            Some(holds) => {
+                let holds = holds.split_whitespace().collect::<Vec<_>>().join(" ");
+                line.push_str(&format!(" (holds {})", quoted(&holds, HOLDS_SHOWN)));
+            }
+            None => {}
         }
         match node.get("contents").and_then(Value::as_str) {
             Some("empty") => line.push_str(" (empty)"),
@@ -927,6 +928,12 @@ impl<'a> Walk<'a> {
     }
 }
 
+fn withheld(node: &Value) -> bool {
+    ["password", "secret", "autofilled"]
+        .iter()
+        .any(|flag| node.get(flag).and_then(Value::as_bool) == Some(true))
+}
+
 fn editable(node: &Value) -> Option<&str> {
     let properties = node.get("properties").and_then(Value::as_array);
     let property = (properties.into_iter().flatten())
@@ -1029,7 +1036,12 @@ pub fn quoted(text: &str, chars: usize) -> String {
 
 pub fn cut(text: &str, most: usize) -> String {
     match text.chars().nth(most) {
-        Some(_) => format!("{}…", text.chars().take(most - 1).collect::<String>()),
+        Some(_) => format!(
+            "{}…",
+            text.chars()
+                .take(most.saturating_sub(1))
+                .collect::<String>()
+        ),
         None => text.into(),
     }
 }
@@ -1329,10 +1341,11 @@ fn money_forms(elements: &[Element]) -> Vec<Option<i64>> {
 }
 
 fn on(host: &str, site: &str) -> bool {
+    let (host, site) = (host.as_bytes(), site.as_bytes());
     host.eq_ignore_ascii_case(site)
         || (host.len() > site.len()
             && host[host.len() - site.len()..].eq_ignore_ascii_case(site)
-            && host.as_bytes()[host.len() - site.len() - 1] == b'.')
+            && host[host.len() - site.len() - 1] == b'.')
 }
 
 fn has_words(text: &str, words: &str) -> bool {
@@ -2576,6 +2589,29 @@ mod tests {
     }
 
     #[test]
+    fn a_host_ending_in_other_letters_is_read_whole() {
+        assert!(!on("éabcd", "x.com"));
+        assert!(!on("例え.テスト", "slack.com"));
+        assert_eq!(risk("éabcd", "Send", false, false), None);
+        assert_eq!(risk("a.x.com", "Send", false, false), Some(SENDS));
+    }
+
+    #[test]
+    fn a_field_flagged_secret_shows_only_that_its_filled() {
+        for flag in ["password", "secret", "autofilled"] {
+            let mut field = node("2", "textbox", "Note", &[]);
+            field["backendDOMNodeId"] = json!(2);
+            field["holds"] = json!("hunter2");
+            field[flag] = json!(true);
+            let nodes = [node("1", "RootWebArea", "Form", &["2"]), field];
+            let text = outline(&tab(), &nodes, &mut Refs::default(), None).text();
+            assert!(!text.contains("hunter2"), "{text}");
+            assert!(text.contains("(filled)"), "{text}");
+        }
+        assert_eq!(cut("Example", 0), "…");
+    }
+
+    #[test]
     fn a_name_is_clipped() {
         assert_eq!(clip("Example", 3), "Exa…");
         assert_eq!(clip("Ex", 3), "Ex");
@@ -2586,5 +2622,430 @@ mod tests {
         assert_eq!(cut("Example", 4), "Exa…");
         assert_eq!(cut("Exam", 4), "Exam");
         assert_eq!(curly("Kestrel 14 Pro", 8), "“Kestrel…”");
+    }
+}
+
+#[cfg(test)]
+mod properties {
+    use proptest::prelude::*;
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    const PIECES: &[&str] = &[
+        "a",
+        "Pay",
+        "send",
+        " ",
+        "  ",
+        "\t",
+        "\n",
+        "\r\n",
+        "\u{0}",
+        "\u{7}",
+        "\u{85}",
+        "\u{a0}",
+        "\u{2028}",
+        "\u{2029}",
+        "\u{3000}",
+        "é",
+        "e\u{301}",
+        "漢字",
+        "テスト",
+        "👩\u{200D}👩\u{200D}👧",
+        "🇩🇰",
+        "\u{200B}",
+        "\u{200D}",
+        "\u{FE0F}",
+        "\u{202E}",
+        "\u{FEFF}",
+        "\"",
+        "\\",
+        "\\\"",
+        "…",
+        " [e12]",
+        "[e",
+        "password",
+        "Passcode",
+        "card number",
+        "amount",
+        "iban",
+        "\u{10FFFF}",
+    ];
+
+    fn text() -> impl Strategy<Value = String> {
+        prop_oneof![
+            4 => prop::collection::vec(prop::sample::select(PIECES), 0..24)
+                .prop_map(|pieces| pieces.concat()),
+            2 => any::<String>(),
+            1 => (prop::sample::select(PIECES), 0usize..6_000)
+                .prop_map(|(piece, times)| piece.repeat(times)),
+        ]
+    }
+
+    const ROLES: &[&str] = &[
+        "RootWebArea",
+        "generic",
+        "StaticText",
+        "button",
+        "link",
+        "textbox",
+        "searchbox",
+        "combobox",
+        "spinbutton",
+        "checkbox",
+        "row",
+        "listitem",
+        "cell",
+        "gridcell",
+        "list",
+        "table",
+        "form",
+        "search",
+        "Iframe",
+        "ListMarker",
+        "heading",
+        "main",
+        "Date",
+        "ColorWell",
+        "option",
+        "dialog",
+        "menuitem",
+        "",
+    ];
+
+    #[derive(Clone, Debug)]
+    struct Field {
+        role: &'static str,
+        name: String,
+        parent: usize,
+        backend: Option<i64>,
+        flags: (Option<bool>, Option<bool>, Option<bool>),
+        kind: Option<u64>,
+        holds: Option<String>,
+        states: Vec<(&'static str, bool)>,
+        choices: Vec<String>,
+        ignored: bool,
+    }
+
+    fn field() -> impl Strategy<Value = Field> {
+        let flags = (
+            prop::option::of(any::<bool>()),
+            prop::option::of(any::<bool>()),
+            prop::option::of(any::<bool>()),
+        );
+        let states = prop::collection::vec(
+            (
+                prop::sample::select(
+                    &[
+                        "focused",
+                        "checked",
+                        "disabled",
+                        "expanded",
+                        "multiline",
+                        "readonly",
+                        "level",
+                    ][..],
+                ),
+                any::<bool>(),
+            ),
+            0..3,
+        );
+        (
+            prop::sample::select(ROLES),
+            text(),
+            any::<usize>(),
+            prop::option::of(1i64..40),
+            flags,
+            prop::option::of(0u64..4),
+            prop::option::of(text()),
+            states,
+            prop::collection::vec(text(), 0..3),
+            prop::bool::weighted(0.1),
+        )
+            .prop_map(
+                |(role, name, parent, backend, flags, kind, holds, states, choices, ignored)| {
+                    Field {
+                        role,
+                        name,
+                        parent,
+                        backend,
+                        flags,
+                        kind,
+                        holds,
+                        states,
+                        choices,
+                        ignored,
+                    }
+                },
+            )
+    }
+
+    fn tree(fields: &[Field]) -> Vec<Value> {
+        let mut children: Vec<Vec<String>> = vec![Vec::new(); fields.len()];
+        for (at, field) in fields.iter().enumerate().skip(1) {
+            children[field.parent % at].push(at.to_string());
+        }
+        (fields.iter().zip(children))
+            .enumerate()
+            .map(|(at, (field, mut children))| {
+                if at % 7 == 3 {
+                    children.push("missing".into());
+                }
+                let mut node = json!({
+                    "nodeId": at.to_string(),
+                    "role": { "value": field.role },
+                    "name": { "value": field.name },
+                    "childIds": children,
+                    "ignored": field.ignored,
+                    "properties": field.states.iter().map(|(name, on)| {
+                        json!({ "name": name, "value": { "value": on } })
+                    }).collect::<Vec<_>>(),
+                    "choices": field.choices,
+                });
+                if let Some(backend) = field.backend {
+                    node["backendDOMNodeId"] = json!(backend);
+                }
+                let (password, secret, autofilled) = field.flags;
+                for (name, flag) in [
+                    ("password", password),
+                    ("secret", secret),
+                    ("autofilled", autofilled),
+                ] {
+                    if let Some(flag) = flag {
+                        node[name] = json!(flag);
+                    }
+                }
+                if let Some(kind) = field.kind {
+                    node["secret_kind"] = json!(kind);
+                }
+                if let Some(holds) = &field.holds {
+                    node["holds"] = json!(holds);
+                }
+                node
+            })
+            .collect()
+    }
+
+    fn tab(url: &str) -> TabInfo {
+        TabInfo {
+            id: 1,
+            title: "Tab".into(),
+            url: url.to_string().into(),
+            ..TabInfo::default()
+        }
+    }
+
+    fn unquoted(text: &str) -> Option<String> {
+        let inner = text.strip_prefix('"')?.strip_suffix('"')?;
+        let mut out = String::new();
+        let mut chars = inner.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => out.push(chars.next()?),
+                '"' => return None,
+                c => out.push(c),
+            }
+        }
+        Some(out)
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(512))]
+
+        #[test]
+        fn clip_keeps_a_prefix_within_its_count(text in text(), chars in 0usize..400) {
+            let clipped = clip(&text, chars);
+            let count = text.chars().count();
+            match count <= chars {
+                true => prop_assert_eq!(&clipped, &text),
+                false => {
+                    let kept = clipped.strip_suffix('…').expect("a clipped text ends in …");
+                    prop_assert!(text.starts_with(kept));
+                    prop_assert_eq!(kept.chars().count(), chars);
+                }
+            }
+            prop_assert!(clipped.chars().count() <= chars + 1);
+        }
+
+        #[test]
+        fn cut_keeps_a_prefix_within_its_count(text in text(), most in 0usize..400) {
+            let shown = cut(&text, most);
+            match text.chars().count() <= most {
+                true => prop_assert_eq!(&shown, &text),
+                false => {
+                    let kept = shown.strip_suffix('…').expect("a cut text ends in …");
+                    prop_assert!(text.starts_with(kept));
+                    prop_assert!(shown.chars().count() <= most.max(1));
+                }
+            }
+        }
+
+        #[test]
+        fn quoted_text_reads_back_as_its_clip(text in text(), chars in 0usize..400) {
+            let shown = quoted(&text, chars);
+            prop_assert_eq!(unquoted(&shown), Some(clip(&text, chars)));
+        }
+
+        #[test]
+        fn curly_and_one_line_make_one_line(text in text(), chars in 1usize..200) {
+            let line = one_line(&text);
+            prop_assert_eq!(line.chars().count(), text.chars().count());
+            let breaks = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
+            prop_assert!(!line.chars().any(breaks));
+            let shown = curly(&text, chars);
+            prop_assert!(shown.chars().count() <= chars + 2);
+            prop_assert!(!shown.chars().any(char::is_control));
+            prop_assert!(!shown.contains('"'));
+        }
+
+        #[test]
+        fn risk_reads_any_host_and_label(
+            host in text(),
+            label in text(),
+            message in any::<bool>(),
+            sensitive in any::<bool>(),
+        ) {
+            let said = risk(&host, &label, message, sensitive);
+            prop_assert!(said.is_none() || said == Some(ORDER) || said == Some(SENDS));
+        }
+
+        #[test]
+        fn a_site_is_matched_by_its_whole_labels(
+            label in "[a-z0-9-]{1,10}",
+            site in prop::sample::select(MESSAGING),
+            upper in any::<bool>(),
+            joint in prop::sample::select(&[".", "", "-", "é", "\u{200B}"][..]),
+        ) {
+            let host = format!("{label}{joint}{site}");
+            let host = match upper { true => host.to_uppercase(), false => host };
+            prop_assert_eq!(on(&host, site), joint == ".");
+            prop_assert!(on(&site.to_uppercase(), site));
+        }
+
+        #[test]
+        fn refs_read_any_name(name in text()) {
+            let mut refs = Refs::default();
+            let element = Element {
+                node: 5,
+                role: "button".into(),
+                name: "Go".into(),
+                password: false,
+                form: None,
+                secret: None,
+                card: None,
+                autofilled: None,
+            };
+            let number = refs.name(element);
+            let found = refs.get(&name).is_some();
+            prop_assert!(!found || name.trim().strip_prefix('e').and_then(|n| n.parse::<u32>().ok()) == Some(number));
+        }
+
+        #[test]
+        fn any_tree_outlines_within_its_size_and_since_any_other(
+            fields in prop::collection::vec(field(), 1..40),
+            more in prop::collection::vec(field(), 1..40),
+            part in prop::option::of(1i64..40),
+            url in prop::sample::select(&["https://shop.example/a#b", "", "about:blank", "https://ü.example/"][..]),
+        ) {
+            let tab = tab(url);
+            let mut refs = Refs::default();
+            let first = outline(&tab, &tree(&fields), &mut refs, None);
+            let second = outline(&tab, &tree(&more), &mut refs, part);
+            let text = second.text();
+            prop_assert!(second.lines.iter().map(|line| 2 * line.depth + line.text.chars().count() + 1).sum::<usize>() <= MAX_OUTLINE + 10_000);
+            prop_assert!(text.starts_with("Tab 1: "));
+            let (since, _) = second.since(&first);
+            let (again, _) = first.since(&first);
+            prop_assert!(since.starts_with("Tab 1: "));
+            prop_assert!(again.starts_with(first.head()));
+            for element in &second.elements {
+                prop_assert_eq!(refs.number(element.node).and_then(|n| refs.get(&format!("e{n}"))).map(|e| e.node), Some(element.node));
+            }
+        }
+
+        #[test]
+        fn what_a_secret_field_holds_never_shows(
+            fields in prop::collection::vec(field(), 1..40),
+            flagged in prop::collection::vec(any::<prop::sample::Index>(), 1..6),
+            which in 0usize..3,
+            secret in "[0-9]{3,8}",
+        ) {
+            let mut fields = fields;
+            let secret = format!("SECRET{secret}");
+            for index in &flagged {
+                let at = index.index(fields.len());
+                let field = &mut fields[at];
+                field.holds = Some(format!("{} {secret} ", field.holds.clone().unwrap_or_default()));
+                match which {
+                    0 => field.flags.0 = Some(true),
+                    1 => field.flags.1 = Some(true),
+                    _ => field.flags.2 = Some(true),
+                }
+            }
+            let mut refs = Refs::default();
+            let before = outline(&tab("https://bank.example/"), &tree(&fields[..1]), &mut refs, None);
+            let after = outline(&tab("https://bank.example/"), &tree(&fields), &mut refs, None);
+            prop_assert!(!after.text().contains(&secret), "{}", after.text());
+            prop_assert!(!after.since(&before).0.contains(&secret));
+            for element in &after.elements {
+                let flagged = element.password || element.secret != Some(false) || element.autofilled != Some(false);
+                if flagged {
+                    prop_assert_eq!(typed_shown(Some(element), &secret), None);
+                }
+            }
+        }
+
+        #[test]
+        fn typed_text_shows_only_for_a_plain_field(
+            name in text(),
+            password in any::<bool>(),
+            secret in prop::option::of(any::<bool>()),
+            autofilled in prop::option::of(any::<bool>()),
+            typed in text(),
+        ) {
+            let element = Element {
+                node: 1,
+                role: "textbox".into(),
+                name: name.clone(),
+                password,
+                form: None,
+                secret,
+                card: None,
+                autofilled,
+            };
+            let shown = typed_shown(Some(&element), &typed);
+            let lower = name.to_lowercase();
+            let plain = !password && secret == Some(false) && autofilled == Some(false)
+                && !lower.contains("password") && !lower.contains("passcode");
+            prop_assert_eq!(shown.is_some(), plain);
+            if let Some(shown) = shown {
+                prop_assert!(shown.chars().count() <= super::super::tools::TYPED_SHOWN);
+                prop_assert!(!shown.chars().any(char::is_control));
+            }
+            prop_assert_eq!(typed_shown(None, &typed), None);
+        }
+
+        #[test]
+        fn a_response_page_is_read_from_any_text(
+            texts in prop::collection::vec(text(), 1..4),
+            long in 4_001usize..9_000,
+        ) {
+            let mut nodes = vec![json!({
+                "nodeId": "1",
+                "role": { "value": "RootWebArea" },
+                "name": { "value": "" },
+                "childIds": ["2"],
+            })];
+            let ids: Vec<String> = (0..=texts.len()).map(|at| (at + 3).to_string()).collect();
+            nodes.push(json!({ "nodeId": "2", "role": { "value": "generic" }, "childIds": ids }));
+            for (at, text) in texts.iter().enumerate() {
+                nodes.push(json!({ "nodeId": (at + 3).to_string(), "role": { "value": "StaticText" }, "name": { "value": text } }));
+            }
+            nodes.push(json!({ "nodeId": (texts.len() + 3).to_string(), "role": { "value": "StaticText" }, "name": { "value": "ж".repeat(long) } }));
+            let read = outline(&tab("https://api.example/x.json"), &nodes, &mut Refs::default(), None);
+            prop_assert!(read.notes.contains(&RESPONSE));
+            prop_assert!(read.text().chars().count() < 2_000);
+        }
     }
 }

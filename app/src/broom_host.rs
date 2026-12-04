@@ -78,8 +78,7 @@ pub(crate) fn page_counts_changed(cx: &mut App) {
 }
 
 fn makes_today_folders() -> bool {
-    let core = cfg!(today_folders);
-    core && cfg!(not(target_os = "windows"))
+    cfg!(not(target_os = "windows"))
 }
 
 pub(crate) fn can_be(cx: &App) -> bool {

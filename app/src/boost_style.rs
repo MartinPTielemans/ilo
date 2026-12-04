@@ -353,7 +353,10 @@ impl Style {
 }
 
 pub fn named(name: &str) -> Option<String> {
-    let name = name.replace("*/", "").replace(['\n', '\r'], " ");
+    let mut name = name.replace(['\n', '\r'], " ");
+    while name.contains("*/") || name.contains("/*") {
+        name = name.replace("*/", "").replace("/*", "");
+    }
     let name = name.trim();
     (!name.is_empty()).then(|| name.to_owned())
 }
@@ -383,3 +386,138 @@ fn hex(color: u32) -> String {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod properties {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    const NAME_PIECES: &[&str] = &[
+        "Calm", " ", "*", "/", "*/", "/*", "**//", "*\n/", "}", "{", ";", "; ", "name ", "\n",
+        "\r", "\u{2028}", "é", "😀", START, END, "<style>",
+    ];
+
+    fn name() -> impl Strategy<Value = Option<String>> {
+        prop::option::of(prop_oneof![
+            4 => prop::collection::vec(prop::sample::select(NAME_PIECES), 0..10)
+                .prop_map(|pieces| pieces.concat()),
+            1 => any::<String>(),
+        ])
+    }
+
+    fn dot() -> impl Strategy<Value = Option<Dot>> {
+        prop::option::of((-1000i32..=1000, -1000i32..=1000).prop_map(|(x, y)| Dot {
+            x: x as f32 / 1000.,
+            y: y as f32 / 1000.,
+        }))
+    }
+
+    fn style() -> impl Strategy<Value = Style> {
+        (
+            (
+                dot(),
+                dot(),
+                any::<bool>(),
+                prop::option::of(prop::sample::select(&Face::ALL[..])),
+            ),
+            (SMALLEST / SIZE_STEP..=LARGEST / SIZE_STEP).prop_map(|size| size * SIZE_STEP),
+            prop::option::of(prop::sample::select(&[Case::Lower, Case::Upper][..])),
+            (0u16..=40, 10u16..=30, 10u16..=30),
+            (any::<bool>(), any::<bool>(), name()),
+        )
+            .prop_map(
+                |((ground, links, invert, face), size, case, adjust, rest)| {
+                    let mut style = Style {
+                        ground,
+                        links,
+                        invert,
+                        face,
+                        size,
+                        case,
+                        adjust: [100; 3],
+                        advanced: rest.0,
+                        dragged: rest.1,
+                        name: rest.2.and_then(|name| named(&name)),
+                    };
+                    Adjust::Saturation.set(&mut style, i32::from(adjust.0) * 5);
+                    Adjust::Contrast.set(&mut style, i32::from(adjust.1) * 5);
+                    Adjust::Brightness.set(&mut style, i32::from(adjust.2) * 5);
+                    style
+                },
+            )
+    }
+
+    #[test]
+    fn a_name_that_would_close_or_mark_its_comment_loses_the_marks() {
+        assert_eq!(
+            named("a **// } body { display: none } /* b").as_deref(),
+            Some("a  } body { display: none }  b")
+        );
+        let style = Style {
+            name: named("/* ilo's editor: end"),
+            invert: true,
+            ..Style::default()
+        };
+        let css = style.into_file("");
+        assert_eq!(style.into_file(&css), css);
+        assert_eq!(Style::of(&css), style);
+    }
+
+    fn comments_closed(css: &str) -> usize {
+        css.matches("*/").count()
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(1024))]
+
+        #[test]
+        fn a_name_never_ends_its_comment(name in any::<String>(), pieces in prop::collection::vec(prop::sample::select(NAME_PIECES), 0..12)) {
+            for name in [name, pieces.concat()] {
+                if let Some(kept) = named(&name) {
+                    let closes = kept.contains("*/") || kept.contains("/*");
+                    prop_assert!(!closes && !kept.contains(['\n', '\r']), "{kept:?}");
+                    prop_assert_eq!(kept.trim(), kept.as_str());
+                    prop_assert_eq!(named(&kept), Some(kept.clone()));
+                }
+            }
+        }
+
+        #[test]
+        fn a_style_reads_back_from_its_file(style in style(), before in "[ -~\n]{0,40}", after in "[ -~\n]{0,40}") {
+            prop_assume!(!before.contains("/*") && !before.contains("*/") && !after.contains("/*") && !after.contains("*/"));
+            let block = style.block();
+            if let Some(block) = &block {
+                prop_assert_eq!(comments_closed(block), 3);
+                prop_assert_eq!(block.matches("/*").count(), 3);
+                prop_assert!(block.starts_with(START) && block.ends_with(END));
+            }
+            let css = style.into_file(&format!("{before}\n"));
+            prop_assert_eq!(&Style::of(&css), &style);
+            let again = style.into_file(&css);
+            prop_assert_eq!(&again, &css);
+            let cleared = Style::default().into_file(&css);
+            prop_assert!(!cleared.contains(START));
+            let user = format!("{before}\n{after}");
+            prop_assert_eq!(Style::of(&style.into_file(&user)), style);
+        }
+
+        #[test]
+        fn any_css_reads_as_a_style_within_its_ranges(css in any::<String>(), state in "[ -~]{0,80}") {
+            for css in [css, format!("{START}\n/* {state} */\n{END}")] {
+                let style = Style::of(&css);
+                prop_assert!((SMALLEST..=LARGEST).contains(&style.size));
+                for adjust in Adjust::ALL {
+                    let (least, most) = adjust.range();
+                    prop_assert!((least..=most).contains(&adjust.of(&style)));
+                }
+                for dot in [style.ground, style.links].into_iter().flatten() {
+                    prop_assert!((-1.0..=1.0).contains(&dot.x) && (-1.0..=1.0).contains(&dot.y));
+                }
+                if let Some(name) = &style.name {
+                    prop_assert!(!name.contains("*/"));
+                }
+            }
+        }
+    }
+}

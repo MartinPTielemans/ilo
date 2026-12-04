@@ -13,6 +13,7 @@ pub fn calculate(text: &str) -> Option<String> {
         chars: text.chars().collect(),
         at: 0,
         operators: 0,
+        depth: 0,
     };
     let value = parser.sum()?;
     let done = parser.peek().is_none();
@@ -36,10 +37,13 @@ fn format(value: f64) -> String {
     }
 }
 
+const MAX_DEPTH: usize = 64;
+
 struct Parser {
     chars: Vec<char>,
     at: usize,
     operators: usize,
+    depth: usize,
 }
 
 impl Parser {
@@ -87,11 +91,20 @@ impl Parser {
     }
 
     fn unary(&mut self) -> Option<f64> {
+        if self.depth >= MAX_DEPTH {
+            return None;
+        }
         if self.take('-') {
-            return Some(-self.unary()?);
+            self.depth += 1;
+            let value = self.unary();
+            self.depth -= 1;
+            return Some(-value?);
         }
         if self.take('+') {
-            return self.unary();
+            self.depth += 1;
+            let value = self.unary();
+            self.depth -= 1;
+            return value;
         }
         self.power()
     }
@@ -101,13 +114,25 @@ impl Parser {
         if !self.take('^') {
             return Some(base);
         }
+        if self.depth >= MAX_DEPTH {
+            return None;
+        }
         self.operators += 1;
-        Some(base.powf(self.unary()?))
+        self.depth += 1;
+        let exponent = self.unary();
+        self.depth -= 1;
+        Some(base.powf(exponent?))
     }
 
     fn atom(&mut self) -> Option<f64> {
         if self.take('(') {
-            let value = self.sum()?;
+            if self.depth >= MAX_DEPTH {
+                return None;
+            }
+            self.depth += 1;
+            let value = self.sum();
+            self.depth -= 1;
+            let value = value?;
             return self.take(')').then_some(value);
         }
         self.peek()?;
@@ -166,6 +191,26 @@ mod tests {
         ];
         for text in texts {
             assert_eq!(calculate(text), None, "{text}");
+        }
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn calculate_never_panics_never_emits_non_finite_and_rejects_dates_and_deep_nesting(
+            arbitrary in ".*",
+            year in 1900u32..2200,
+            month in 1u32..=12,
+            day in 1u32..=31,
+            depth in 65usize..200,
+        ) {
+            if let Some(out) = calculate(&arbitrary) {
+                proptest::prop_assert!(!out.contains("NaN") && !out.contains("inf") && !out.contains("Infinity"));
+            }
+            proptest::prop_assert_eq!(calculate(&format!("{year:04}-{month:02}-{day:02}")), None);
+            let deep = format!("{}1+1{}", "(".repeat(depth), ")".repeat(depth));
+            proptest::prop_assert_eq!(calculate(&deep), None);
+            let deep_pow = format!("{}1", "1^".repeat(depth));
+            proptest::prop_assert_eq!(calculate(&deep_pow), None);
         }
     }
 }

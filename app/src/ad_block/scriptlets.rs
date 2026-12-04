@@ -435,3 +435,37 @@ registerScriptlet(editFn, { name: 'edit.fn', dependencies: [ Parser ] });";
         assert_eq!(edit.dependencies, ["parser.fn"]);
     }
 }
+#[cfg(test)]
+mod properties {
+    use proptest::prelude::*;
+
+    fn source() -> impl Strategy<Value = String> {
+        let piece = prop_oneof![
+            Just("function ".to_string()),
+            Just("class ".to_string()),
+            Just("async ".to_string()),
+            Just("registerScriptlet(".to_string()),
+            Just("name: ".to_string()),
+            Just("aliases: [".to_string()),
+            Just("import x from '../a.js';".to_string()),
+            "[{}()\\[\\],:;/*`'\"\\\\$\n]",
+            "[a-z]{1,6}",
+            "\\PC{1,2}",
+        ];
+        proptest::collection::vec(piece, 0..40).prop_map(|pieces| pieces.concat())
+    }
+
+    proptest! {
+        #[test]
+        fn any_source_lexes_into_spans_on_its_characters(source in source()) {
+            let (tokens, end) = super::lex(&source, 0);
+            prop_assert!(end <= source.len());
+            for (_, from, to) in &tokens {
+                prop_assert!(from < to && *to <= source.len());
+                prop_assert!(source.is_char_boundary(*from) && source.is_char_boundary(*to));
+            }
+            let _ = super::imports(&source);
+            let _ = super::resources(&[source]);
+        }
+    }
+}

@@ -40,35 +40,7 @@ fn main() {
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
 
     println!("cargo::rustc-check-cfg=cfg(engine_header_mismatch)");
-    println!("cargo::rustc-check-cfg=cfg(today_folders)");
     let header_text = std::fs::read_to_string(&header).expect("couldn't read the core's header");
-    if header_text.contains("bc_folder_create_today(") {
-        println!("cargo::rustc-cfg=today_folders");
-    }
-    println!("cargo::rustc-check-cfg=cfg(header_page_in_field)");
-    if header_text.contains("tab_page_in_field") {
-        println!("cargo:rustc-cfg=header_page_in_field");
-    }
-    println!("cargo::rustc-check-cfg=cfg(header_held_page)");
-    if header_text.contains("bc_held_page") {
-        println!("cargo:rustc-cfg=header_held_page");
-    }
-    println!("cargo::rustc-check-cfg=cfg(header_held_files)");
-    if header_text.contains("held_files_chosen") {
-        println!("cargo:rustc-cfg=header_held_files");
-    }
-    println!("cargo::rustc-check-cfg=cfg(header_space_private)");
-    println!("cargo::rustc-check-cfg=cfg(header_secret_kind)");
-    if header_text.contains("bc_space_create_for_agent_private") {
-        println!("cargo:rustc-cfg=header_space_private");
-    }
-    if header_text.contains("BC_SECRET_KIND_CARD") {
-        println!("cargo:rustc-cfg=header_secret_kind");
-    }
-    println!("cargo::rustc-check-cfg=cfg(header_agent_pause_media)");
-    if header_text.contains("bc_agent_pause_media") {
-        println!("cargo:rustc-cfg=header_agent_pause_media");
-    }
     native(&root, &header, &os);
     if os == "macos" {
         wall_launcher(&root);

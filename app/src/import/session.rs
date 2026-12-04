@@ -225,3 +225,61 @@ impl<'a> Pickle<'a> {
         Some(bytes)
     }
 }
+
+#[cfg(test)]
+mod properties {
+    use proptest::prelude::*;
+
+    fn command() -> impl Strategy<Value = Vec<u8>> {
+        (
+            prop_oneof![
+                Just(super::MARKER),
+                Just(super::SET_TAB_WINDOW),
+                Just(super::SET_TAB_INDEX_IN_WINDOW),
+                Just(super::PRUNED_FROM_BACK),
+                Just(super::UPDATE_TAB_NAVIGATION),
+                Just(super::SET_SELECTED_NAVIGATION_INDEX),
+                Just(super::SET_WINDOW_TYPE),
+                Just(super::PRUNED_FROM_FRONT),
+                Just(super::TAB_CLOSED),
+                Just(super::WINDOW_CLOSED),
+                Just(super::PRUNED),
+                any::<u8>(),
+            ],
+            proptest::collection::vec(
+                prop_oneof![
+                    any::<i32>().prop_map(i32::to_le_bytes),
+                    (-3i32..4).prop_map(i32::to_le_bytes),
+                ],
+                0..5,
+            ),
+            proptest::collection::vec(any::<u8>(), 0..4),
+        )
+            .prop_map(|(id, ints, tail)| {
+                let mut body = vec![id];
+                body.extend(ints.concat());
+                body.extend(tail);
+                let mut command = (body.len() as u16).to_le_bytes().to_vec();
+                command.extend(body);
+                command
+            })
+    }
+
+    proptest! {
+        #[test]
+        fn any_session_file_reads_without_a_crash(
+            commands in proptest::collection::vec(command(), 0..30),
+            tail in proptest::collection::vec(any::<u8>(), 0..6),
+        ) {
+            let mut bytes = super::SIGNATURE.to_vec();
+            bytes.extend(super::VERSION.to_le_bytes());
+            bytes.extend(commands.concat());
+            bytes.extend(tail);
+            if let Some(tabs) = super::parse(&bytes) {
+                for tab in tabs {
+                    prop_assert!(super::opens_here(&tab.url));
+                }
+            }
+        }
+    }
+}

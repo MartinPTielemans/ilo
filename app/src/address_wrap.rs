@@ -47,8 +47,8 @@ fn lines(text: &str) -> Option<Vec<Vec<String>>> {
                 parts.push(std::mem::take(&mut part));
             }
         }
-        if !part.is_empty() {
-            parts.push(part);
+        if !part.is_empty() || parts.is_empty() {
+            parts.push(if part.is_empty() { " ".into() } else { part });
         }
         parts
     });
@@ -99,8 +99,9 @@ fn broken(word: &str) -> Option<String> {
             None => (host_port, ""),
         },
     };
-    let port_ok =
-        port.is_empty() || (port.len() > 1 && port[1..].bytes().all(|b| b.is_ascii_digit()));
+    let port_ok = port.is_empty()
+        || (port.strip_prefix(':'))
+            .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()));
     if host.is_empty() || !port_ok {
         return None;
     }
@@ -234,6 +235,8 @@ mod tests {
             "http://|[2001:db8::1]|:8443/"
         );
         assert_eq!(shown("[::1]"), "[::1]");
+        assert_eq!(shown("[::1]例"), "[::1]例");
+        assert_eq!(shown("http://[::1]x80/"), "http://[::1]x80/");
         same_text("http://[2001:db8::1]:8443/");
     }
 
@@ -409,5 +412,109 @@ mod tests {
         for at in all {
             assert_eq!(&text[at - 1..at], " ", "{text:?} broke at {at}");
         }
+    }
+
+    fn joined(lines: &[Vec<String>]) -> String {
+        let lines: Vec<String> = lines.iter().map(|parts| parts.concat()).collect();
+        lines.join("\n")
+    }
+
+    fn expected(text: &str) -> String {
+        let text = text.replace(BREAK, "");
+        let lines: Vec<&str> = (text.split('\n'))
+            .map(|line| if line.is_empty() { " " } else { line })
+            .collect();
+        lines.join("\n")
+    }
+
+    const PIECES: &[&str] = &[
+        "https://",
+        "http://",
+        "HTTP://",
+        "ftp://",
+        "://",
+        "example",
+        "a-long-label-with-many-hyphens",
+        "--",
+        "-",
+        ".",
+        "..",
+        ":",
+        ":8080",
+        ":x",
+        "@",
+        "user:pass@",
+        "[",
+        "]",
+        "[2001:db8::1]",
+        "/",
+        "?q=1",
+        "#top",
+        "com",
+        "例え",
+        "テスト",
+        "bücher",
+        "xn--bcher-kva",
+        "👩\u{200D}👩\u{200D}👧",
+        "e\u{301}",
+        "\u{200B}",
+        "\u{200D}",
+        "\u{a0}",
+        "\u{3000}",
+        " ",
+        "\n",
+        "\r\n",
+        "\t",
+        "(",
+        ")",
+        "“",
+        "”",
+        "’",
+        "\"",
+        ",",
+    ];
+
+    fn text() -> impl Strategy<Value = String> {
+        prop_oneof![
+            4 => prop::collection::vec(prop::sample::select(PIECES), 0..30)
+                .prop_map(|pieces| pieces.concat()),
+            1 => any::<String>(),
+        ]
+    }
+
+    use proptest::prelude::*;
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(2048))]
+
+        #[test]
+        fn marking_only_adds_breaks(text in text()) {
+            let marked = marked(&text);
+            prop_assert_eq!(marked.replace(BREAK, ""), text.replace(BREAK, ""));
+            prop_assert!(marked.chars().filter(|&c| c != BREAK).eq(text.chars().filter(|&c| c != BREAK)));
+        }
+
+        #[test]
+        fn the_parts_together_are_the_text_on_its_lines(text in text()) {
+            let Some(lines) = lines(&text) else {
+                prop_assert!(!marked(&text).contains(BREAK));
+                return Ok(());
+            };
+            prop_assert_eq!(lines.len(), text.split('\n').count());
+            for parts in &lines {
+                prop_assert!(!parts.is_empty());
+                prop_assert!(parts.iter().all(|part| !part.is_empty() && !part.contains(BREAK) && !part.contains('\n')));
+            }
+            prop_assert_eq!(joined(&lines), expected(&text));
+        }
+    }
+
+    #[test]
+    fn a_line_of_breaks_alone_still_takes_a_line() {
+        let text = "example.com\n\u{200B}\nnext";
+        assert_eq!(
+            lines(text).unwrap(),
+            [vec!["example.", "com"], vec![" "], vec!["next"]]
+        );
     }
 }

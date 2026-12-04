@@ -166,6 +166,14 @@ mod tests {
     use std::collections::{HashSet, VecDeque};
 
     use super::*;
+    use crate::dismissal::{By, Close, Remembered, Returned, Why, returns_to};
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    enum Inner {
+        Root,
+        Field,
+        Page,
+    }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     enum Holder {
@@ -187,6 +195,11 @@ mod tests {
         minimized: bool,
         keyboard: Holder,
         capture: Holder,
+        inner: Inner,
+        field: bool,
+        opener: [Inner; OVERLAYS],
+        composing: [bool; OVERLAYS],
+        why: Why,
     }
 
     impl World {
@@ -200,12 +213,26 @@ mod tests {
                 minimized: false,
                 keyboard: Holder::Browser,
                 capture: Holder::Nobody,
+                inner: Inner::Root,
+                field: false,
+                opener: [Inner::Root; OVERLAYS],
+                composing: [false; OVERLAYS],
+                why: Why::PressOutside,
             }
         }
 
         fn deliver(&mut self, i: usize, event: Event, depth: usize) {
             let (life, actions) = step(self.life[i], event);
+            if matches!(event, Event::Show { .. }) && self.life[i] != Life::Key {
+                self.opener[i] = match self.keyboard {
+                    Holder::Browser => self.inner,
+                    _ => Inner::Root,
+                };
+            }
             self.life[i] = life;
+            if life != Life::Key {
+                self.composing[i] = false;
+            }
             if actions.has(Actions::TAKE_POINTER)
                 && !matches!(self.capture, Holder::Overlay(at) if at == i)
             {
@@ -230,8 +257,21 @@ mod tests {
             if actions.has(Actions::OFF_SCREEN) {
                 self.on_screen[i] = false;
             }
-            if actions.has(Actions::GIVE_BACK) && self.keyboard == Holder::Overlay(i) {
-                if !self.minimized {
+            if actions.has(Actions::GIVE_BACK) {
+                let own = self.keyboard == Holder::Overlay(i);
+                let remembered = match self.opener[i] {
+                    Inner::Page => Remembered::Page,
+                    Inner::Field => Remembered::Ui { alive: self.field },
+                    Inner::Root => Remembered::Ui { alive: true },
+                };
+                let returned = returns_to(own, Close::new(self.why, By::Code), remembered);
+                if own && !self.minimized {
+                    self.inner = match returned {
+                        Returned::Left => self.inner,
+                        Returned::Opener => self.opener[i],
+                        Returned::Page => Inner::Page,
+                        Returned::Fallback => Inner::Root,
+                    };
                     self.give_keyboard(Holder::Browser, depth);
                 }
             }
@@ -283,8 +323,15 @@ mod tests {
                     }
                 }
                 for fade in [false, true] {
-                    add(format!("ui hides {i}, fade {fade}"), &|w| {
-                        w.deliver(i, Event::Hide { fade }, 0)
+                    for why in [Why::Escape, Why::Chosen, Why::PressOutside, Why::FocusLeft] {
+                        add(format!("ui hides {i} by {why:?}, fade {fade}"), &|w| {
+                            w.close(i, why, fade)
+                        });
+                    }
+                }
+                if self.life[i] == Life::Key {
+                    add(format!("an input method composes in {i}"), &|w| {
+                        w.composing[i] = true
                     });
                 }
                 add(format!("{i}'s fade ends"), &|w| {
@@ -310,6 +357,30 @@ mod tests {
                 }
             }
             if !self.minimized {
+                for (what, inner) in [
+                    ("the rename field", Inner::Field),
+                    ("a tab", Inner::Page),
+                    ("the sidebar", Inner::Root),
+                ] {
+                    add(format!("click {what}"), &|w| {
+                        w.capture = Holder::Browser;
+                        let shown: Vec<_> = (0..OVERLAYS).filter(|&i| w.on_screen[i]).collect();
+                        for i in shown {
+                            w.deliver(i, Event::ClickedOutside, 0);
+                        }
+                        let before = w.keyboard;
+                        w.give_keyboard(Holder::Browser, 0);
+                        if inner == Inner::Field {
+                            w.field = true;
+                        }
+                        w.inner = inner;
+                        assert_eq!(
+                            (w.keyboard, w.inner),
+                            (Holder::Browser, inner),
+                            "a closing overlay took the keyboard from {inner:?}, held by {before:?}"
+                        );
+                    });
+                }
                 add("press in the browser window".into(), &|w| {
                     w.capture = Holder::Browser;
                     let shown: Vec<_> = (0..OVERLAYS).filter(|&i| w.on_screen[i]).collect();
@@ -320,6 +391,12 @@ mod tests {
                 });
             }
             add("release".into(), &|w| w.capture = Holder::Nobody);
+            add("the rename field goes away".into(), &|w| {
+                w.field = false;
+                if w.inner == Inner::Field {
+                    w.inner = Inner::Root;
+                }
+            });
             add("another app takes the keyboard".into(), &|w| {
                 w.give_keyboard(Holder::OtherApp, 0)
             });
@@ -367,7 +444,49 @@ mod tests {
             next
         }
 
+        fn close(&mut self, i: usize, why: Why, fade: bool) {
+            let before = *self;
+            let close = match why {
+                Why::Escape => Close::escape(self.composing[i]),
+                why => Some(Close::new(why, By::Pointer)),
+            };
+            let Some(close) = close else {
+                assert!(
+                    self.composing[i],
+                    "Escape closed nothing with nothing composing"
+                );
+                return;
+            };
+            self.why = close.why;
+            self.deliver(i, Event::Hide { fade }, 0);
+            self.why = Why::PressOutside;
+            if before.keyboard != Holder::Overlay(i) {
+                assert_eq!(
+                    (self.keyboard, self.inner),
+                    (before.keyboard, before.inner),
+                    "closing {i} by {why:?} took the keyboard from where it was"
+                );
+                return;
+            }
+            if before.life[i] != Life::Key || self.minimized {
+                return;
+            }
+            let back = match before.opener[i] {
+                _ if !close.gives_back() => Inner::Root,
+                Inner::Field if !before.field => Inner::Root,
+                opener => opener,
+            };
+            assert_eq!(
+                (self.keyboard, self.inner),
+                (Holder::Browser, back),
+                "closing {i} by {why:?} sent the keyboard elsewhere"
+            );
+        }
+
         fn broken(&self) -> Option<String> {
+            if self.inner == Inner::Field && !self.field {
+                return Some("the keyboard is in a rename field that's gone".into());
+            }
             let keys = (0..OVERLAYS).filter(|&i| self.life[i] == Life::Key).count();
             if keys > 1 {
                 return Some(format!("{keys} overlays have the keyboard"));

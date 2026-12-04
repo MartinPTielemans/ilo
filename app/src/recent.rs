@@ -190,3 +190,118 @@ pub fn shown(profile: u64, age: impl Fn(f64) -> String, cx: &App) -> Recent {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod properties {
+    use std::collections::{HashMap, HashSet};
+
+    use gpui::TestAppContext;
+    use proptest::prelude::*;
+
+    use super::*;
+
+    #[derive(Clone, Debug)]
+    enum Op {
+        Rows(u64, Vec<(bool, u64)>),
+        SignedOut(u64),
+        Failed(u64),
+        Opened(u64, u64),
+        On(bool),
+        SiteOff,
+    }
+
+    fn op() -> impl Strategy<Value = Op> {
+        let profile = 0u64..3;
+        prop_oneof![
+            5 => (profile.clone(), prop::collection::vec((any::<bool>(), 0u64..8), 0..8))
+                .prop_map(|(profile, rows)| Op::Rows(profile, rows)),
+            1 => profile.clone().prop_map(Op::SignedOut),
+            2 => profile.clone().prop_map(Op::Failed),
+            2 => (profile, 0u64..8).prop_map(|(profile, number)| Op::Opened(profile, number)),
+            1 => any::<bool>().prop_map(Op::On),
+            1 => Just(Op::SiteOff),
+        ]
+    }
+
+    fn row(review: bool, number: u64) -> Row {
+        Row {
+            list: if review { List::Review } else { List::Created },
+            repo: "acme/web".into(),
+            number,
+            title: format!("Change {number}").into(),
+            draft: false,
+        }
+    }
+
+    #[derive(Default)]
+    struct Model {
+        on: bool,
+        rows: HashMap<u64, Vec<Row>>,
+        opened: HashMap<u64, HashSet<u64>>,
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(256))]
+
+        #[test]
+        fn shown_rows_are_few_in_order_and_new_only_once(ops in prop::collection::vec(op(), 1..30)) {
+            let cx = TestAppContext::single();
+            let mut model = Model { on: true, ..Model::default() };
+            cx.update(|cx| set_switches(true, HashSet::new(), cx));
+            for op in ops {
+                match op.clone() {
+                    Op::Rows(profile, rows) => {
+                        let rows: Vec<Row> = rows.into_iter().map(|(review, number)| row(review, number)).collect();
+                        cx.update(|cx| keep(profile, Answer::Rows { rows: rows.clone(), answered: 1. }, cx));
+                        if model.on {
+                            let mut sorted = rows.clone();
+                            sorted.sort_by_key(|row| row.list);
+                            model.rows.insert(profile, sorted);
+                        }
+                    }
+                    Op::SignedOut(profile) => {
+                        cx.update(|cx| keep(profile, Answer::SignedOut, cx));
+                        if model.on {
+                            model.rows.remove(&profile);
+                        }
+                    }
+                    Op::Failed(profile) => cx.update(|cx| keep(profile, Answer::Failed, cx)),
+                    Op::Opened(profile, number) => {
+                        cx.update(|cx| opened(profile, &row(true, number), cx));
+                        model.opened.entry(profile).or_default().insert(number);
+                    }
+                    Op::On(on) => {
+                        cx.update(|cx| set_on(on, cx));
+                        model.on = on;
+                        if !on {
+                            model.rows.clear();
+                        }
+                    }
+                    Op::SiteOff => {
+                        cx.update(|cx| set_site_on("github.com", false, cx));
+                        model.rows.clear();
+                    }
+                }
+                for profile in 0..3 {
+                    let recent = cx.update(|cx| shown(profile, |_| String::new(), cx));
+                    if !model.on {
+                        prop_assert_eq!(&recent, &Recent::Loading, "{:?}", op);
+                    }
+                    let Recent::Rows { rows, .. } = recent else {
+                        continue;
+                    };
+                    let kept = model.rows.get(&profile).cloned().unwrap_or_default();
+                    prop_assert!(rows.len() <= SHOWN);
+                    let numbers: Vec<Row> = rows.iter().map(|(row, _)| row.clone()).collect();
+                    prop_assert_eq!(&numbers[..], &kept[..kept.len().min(SHOWN)]);
+                    prop_assert!(rows.windows(2).all(|pair| pair[0].0.list <= pair[1].0.list));
+                    for (row, new) in &rows {
+                        let opened = model.opened.get(&profile).is_some_and(|opened| opened.contains(&row.number));
+                        prop_assert!(!(*new && opened), "row {} shows new after it was opened", row.number);
+                    }
+                }
+                model.opened.clear();
+            }
+        }
+    }
+}

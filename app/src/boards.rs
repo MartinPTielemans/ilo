@@ -400,4 +400,32 @@ mod tests {
         assert!(duplicate(&profile, "../x", &new_id()).is_err());
         std::fs::remove_dir_all(&profile).unwrap();
     }
+
+    proptest::proptest! {
+        #[test]
+        fn a_copys_name_is_never_one_already_taken(
+            name in proptest::prop_oneof![
+                "\\PC{0,12}",
+                "[a-z]{0,4}( copy( [0-9]{1,2})?)?",
+            ],
+            taken in proptest::collection::vec("[a-z]{0,4} copy( [0-9]{1,2})?", 0..12),
+        ) {
+            let copy = copy_name(&name, &taken);
+            proptest::prop_assert!(!taken.contains(&copy), "{copy}");
+            proptest::prop_assert!(copy.contains(" copy"));
+            let again = copy_name(&copy, &[copy.clone()]);
+            let root = |each: &str| each.split(" copy").next().unwrap_or_default().to_owned();
+            proptest::prop_assert_eq!(root(&again), root(&copy));
+        }
+
+        #[test]
+        fn only_a_boards_own_address_names_its_id(rest in "\\PC{0,40}", id in "[0-9a-f]{32}") {
+            if let Some(found) = id_in(&format!("chrome://board/{rest}")) {
+                proptest::prop_assert!(is_id(found));
+                proptest::prop_assert!(rest.starts_with(found));
+            }
+            let address = url(&id);
+            proptest::prop_assert_eq!(id_in(&address), Some(id.as_str()));
+        }
+    }
 }

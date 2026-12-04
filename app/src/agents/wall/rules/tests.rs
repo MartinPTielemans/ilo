@@ -1,6 +1,114 @@
 use super::*;
 use crate::agents::wall::leftovers::CONTROL;
 use crate::agents::wall::leftovers::Place as Places;
+use proptest::prelude::*;
+
+fn balanced_parens(text: &str) -> bool {
+    let mut depth = 0isize;
+    let mut in_string = false;
+    let mut escaped = false;
+    for c in text.chars() {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match c {
+            '"' => in_string = true,
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth < 0 {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    !in_string && depth == 0
+}
+
+proptest! {
+    #[test]
+    fn wall_matching_regex_matches_exact_folders_only_even_with_metachars(
+        paths in proptest::collection::vec(
+            proptest::collection::vec(
+                "[a-z0-9._+()\\[\\]{}^$|-]{1,6}"
+                    .prop_filter("normal path component", |name| name != "." && name != ".."),
+                1..=4,
+            ),
+            1..=8,
+        )
+    ) {
+        let folders: Vec<PathBuf> = paths
+            .iter()
+            .map(|parts| PathBuf::from(format!("/{}", parts.join("/"))))
+            .collect();
+        let pattern = matching(&folders).expect("utf-8 folders build regex");
+        let regex = fancy_regex::Regex::new(&pattern).expect("matching produces valid regex");
+        let set: std::collections::HashSet<String> = folders
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+
+        for path in &set {
+            prop_assert!(regex.is_match(path).unwrap(), "{path} missed {pattern}");
+            let sibling = format!("{path}_other");
+            if !set.contains(&sibling) {
+                prop_assert!(!regex.is_match(&sibling).unwrap(), "{sibling} matched {pattern}");
+            }
+            let child = format!("{path}/child");
+            if !set.contains(&child) {
+                prop_assert!(!regex.is_match(&child).unwrap(), "{child} matched {pattern}");
+            }
+            if path.contains('.') {
+                let substituted = path.replacen('.', "x", 1);
+                if !set.contains(&substituted) {
+                    prop_assert!(
+                        !regex.is_match(&substituted).unwrap(),
+                        "unescaped dot {substituted} matched {pattern}"
+                    );
+                }
+            }
+        }
+
+        let mut doubled = folders.clone();
+        doubled.extend(folders);
+        prop_assert_eq!(matching(&doubled), Some(pattern));
+    }
+
+    #[test]
+    fn wall_text_has_balanced_parens_and_denies_all_kept_out(
+        cli_index in 0usize..2,
+        project in any::<bool>(),
+        program_folder in any::<bool>(),
+        port in 1024u16..65535,
+        above in any::<bool>(),
+        developer in any::<bool>(),
+        sign_in in any::<bool>(),
+    ) {
+        let cli = Cli::ALL[cli_index];
+        let shape = Shape {
+            cli,
+            project,
+            program_folder,
+            port,
+            above,
+            developer,
+            sign_in,
+        };
+        let sbpl = text(&shape);
+        prop_assert!(balanced_parens(&sbpl));
+        for name in kept_out(cli) {
+            prop_assert!(sbpl.contains(&kept_out_filter(name)), "missing deny for {name}");
+        }
+    }
+}
 
 fn write_allows(text: &str) -> Vec<&str> {
     text.lines()

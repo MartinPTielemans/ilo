@@ -2,7 +2,6 @@ use super::switched::{account, browser_with, done, listing};
 use super::*;
 use crate::agents::model::tests::{events, stand};
 use crate::agents::tier::Tier;
-#[cfg(header_space_private)]
 use {
     super::switched::{files_holding, profile},
     crate::agents::kept::{self, cards},
@@ -12,12 +11,9 @@ use {
 const PRIVATE: u64 = 9;
 const ASKED: &str = "Find a quiet hotel near the clinic";
 const FIRST: &str = "The Harbour Inn has rooms.";
-#[cfg(header_space_private)]
 const REPLY: &str = "Any with parking?";
-#[cfg(header_space_private)]
 const SECOND: &str = "It has six spaces.";
 
-#[cfg(header_space_private)]
 #[gpui::test]
 fn a_private_windows_thread_in_the_loop_goes_on_from_memory_and_writes_nothing(
     cx: &mut TestAppContext,
@@ -76,7 +72,7 @@ fn a_private_windows_thread_in_the_loop_goes_on_from_memory_and_writes_nothing(
     _ = std::fs::remove_dir_all(&profile);
 }
 
-#[cfg(all(unix, header_space_private))]
+#[cfg(unix)]
 #[gpui::test]
 fn a_private_windows_thread_on_a_program_keeps_no_session_and_writes_nothing(
     cx: &mut TestAppContext,
@@ -166,7 +162,6 @@ fn a_private_window_starts_no_thread_where_it_would_have_no_private_space(cx: &m
     assert_eq!(browser.made.borrow().len(), 1);
 }
 
-#[cfg(header_space_private)]
 #[gpui::test]
 fn a_private_windows_thread_asks_its_session_again_and_never_the_profile(cx: &mut TestAppContext) {
     let stand = stand(vec![
@@ -211,28 +206,4 @@ fn a_private_windows_thread_asks_its_session_again_and_never_the_profile(cx: &mu
     assert_eq!(browser.tabs.borrow().len(), tabs, "a tab opened");
     let answer = opened.try_recv().expect("an answer");
     assert!(answer.error, "{}", answer.text);
-}
-
-#[cfg(not(header_space_private))]
-#[gpui::test]
-fn a_private_window_starts_no_thread_where_the_core_has_no_private_space(cx: &mut TestAppContext) {
-    let stand = stand(vec![listing("p", "P")]);
-    let accounts = vec![account(&stand, "p-key", "Maker P")];
-    let (browser, agents) = browser_with(None, accounts, cx);
-    browser.private.borrow_mut().push(PRIVATE);
-    let road = agents.read_with(cx, |agents, _| agents.loop_road("p-key", None));
-    let started = agents.update(cx, |agents, cx| {
-        agents.start_task(road?, ASKED, None, PRIVATE, Tier::default(), cx)
-    });
-    cx.run_until_parked();
-    assert_eq!(started, None);
-    assert!(agents.read_with(cx, |agents, _| agents.tasks.tasks.is_empty()));
-    assert!(
-        browser.made.borrow().is_empty(),
-        "a Space made in the profile"
-    );
-    assert_eq!(
-        *browser.task_from.borrow(),
-        [TaskSpace::PrivateSessionOf(PRIVATE)]
-    );
 }

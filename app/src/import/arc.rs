@@ -173,6 +173,8 @@ fn profile(value: &Value) -> Option<FromProfile> {
     Some(FromProfile::of(dir))
 }
 
+const DEEPEST: usize = 64;
+
 struct Reader<'a> {
     items: HashMap<&'a str, &'a Value>,
 }
@@ -203,7 +205,7 @@ impl Reader<'_> {
                 .and_then(|info| info.get("windowTheme"))
                 .and_then(theme),
             pinned: container(space, "pinned")
-                .map(|id| self.nodes(id, &mut HashSet::new()))
+                .map(|id| self.nodes(id, &mut HashSet::new(), 0))
                 .unwrap_or_default(),
             today: container(space, "unpinned")
                 .map(|id| self.tabs(id))
@@ -211,8 +213,8 @@ impl Reader<'_> {
         }
     }
 
-    fn nodes(&self, id: &str, seen: &mut HashSet<String>) -> Vec<Node> {
-        if !seen.insert(id.into()) {
+    fn nodes(&self, id: &str, seen: &mut HashSet<String>, depth: usize) -> Vec<Node> {
+        if depth > DEEPEST || !seen.insert(id.into()) {
             return Vec::new();
         }
         let children = self.items.get(id).and_then(|item| item.get("childrenIds"));
@@ -241,10 +243,10 @@ impl Reader<'_> {
                 };
                 nodes.push(Node::Folder {
                     name: name.into(),
-                    children: self.nodes(child, seen),
+                    children: self.nodes(child, seen, depth + 1),
                 });
             } else if let Some(view) = data.get("splitView") {
-                nodes.extend(self.split(item, view, self.nodes(child, seen)));
+                nodes.extend(self.split(item, view, self.nodes(child, seen, depth + 1)));
             }
         }
         nodes
@@ -292,7 +294,7 @@ impl Reader<'_> {
             }
         }
         let mut tabs = Vec::new();
-        flatten(self.nodes(id, &mut HashSet::new()), &mut tabs);
+        flatten(self.nodes(id, &mut HashSet::new(), 0), &mut tabs);
         tabs
     }
 
@@ -330,7 +332,8 @@ fn icon(icon: &Value) -> String {
         return emoji.into();
     }
     if let Some(code) = icon.get("emoji").and_then(Value::as_u64) {
-        return char::from_u32(code as u32)
+        return (u32::try_from(code).ok())
+            .and_then(char::from_u32)
             .map(String::from)
             .unwrap_or_default();
     }

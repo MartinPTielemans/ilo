@@ -21,11 +21,10 @@ pub fn site_of(url: &str) -> Option<String> {
     let host = authority
         .rsplit_once('@')
         .map_or(authority, |(_, host)| host);
-    let host = host.split(':').next()?.to_ascii_lowercase();
-    let host = match host.strip_prefix("www.") {
-        Some(rest) if !rest.is_empty() => rest.to_owned(),
-        _ => host,
-    };
+    let mut host = host.split(':').next()?.to_ascii_lowercase();
+    while let Some(rest) = host.strip_prefix("www.").filter(|rest| !rest.is_empty()) {
+        host = rest.to_owned();
+    }
     let fits = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'-';
     let named = !host.is_empty() && !host.starts_with('.') && host.bytes().all(fits);
     named.then_some(host)

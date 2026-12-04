@@ -229,3 +229,107 @@ fn copy(from: &Path, to: &Path) {
         }
     }
 }
+
+#[test]
+fn a_sidebar_folded_deeper_than_any_browser_keeps_reading() {
+    let depth = 100_000;
+    let mut items = Vec::new();
+    for at in 0..depth {
+        items.push(serde_json::json!({
+            "id": format!("f{at}"),
+            "title": "Deep",
+            "data": { "list": {} },
+            "childrenIds": [format!("f{}", at + 1)],
+        }));
+    }
+    items.push(serde_json::json!({
+        "id": "pins",
+        "data": { "list": {} },
+        "childrenIds": ["f0"],
+    }));
+    let json = serde_json::json!({
+        "sidebar": { "containers": [{
+            "spaces": [{ "id": "s", "title": "Home", "containerIDs": ["pinned", "pins"] }],
+            "items": items,
+        }]}
+    });
+    let found = super::parse(&json.to_string(), None).unwrap();
+    let mut deepest = 0;
+    let mut nodes = &found.spaces[0].pinned;
+    while let [Node::Folder { children, .. }] = nodes.as_slice() {
+        deepest += 1;
+        nodes = children;
+    }
+    assert!((1..100).contains(&deepest), "{deepest}");
+}
+
+mod properties {
+    use proptest::prelude::*;
+
+    use super::super::super::found::Node;
+
+    fn item(count: usize) -> impl Strategy<Value = serde_json::Value> {
+        (
+            0..count,
+            prop_oneof![Just("list"), Just("tab"), Just("splitView"), Just("other")],
+            proptest::collection::vec(0..count + 2, 0..4),
+            any::<Option<u64>>(),
+        )
+            .prop_map(|(id, kind, children, emoji)| {
+                let data = match kind {
+                    "tab" => serde_json::json!({ "tab": { "savedURL": format!("https://example.com/{id}") } }),
+                    kind => serde_json::json!({ kind: {} }),
+                };
+                serde_json::json!({
+                    "id": format!("i{id}"),
+                    "title": format!("Item {id}"),
+                    "data": data,
+                    "customInfo": { "iconType": { "emoji": emoji } },
+                    "childrenIds": children.iter().map(|child| format!("i{child}")).collect::<Vec<_>>(),
+                })
+            })
+    }
+
+    fn tabs(nodes: &[Node]) -> usize {
+        (nodes.iter())
+            .map(|node| match node {
+                Node::Tab(_) => 1,
+                Node::Folder { children, .. } => tabs(children),
+                Node::Split(split) => split.tabs.len(),
+            })
+            .sum()
+    }
+
+    proptest! {
+        #[test]
+        fn any_sidebar_with_loops_and_shared_items_reads_to_a_finite_tree(
+            items in proptest::collection::vec(item(12), 0..24),
+            pinned in 0usize..14,
+            emoji in prop_oneof![
+                any::<u64>(),
+                (1u64..16, 0x20u64..0xD7FF).prop_map(|(high, low)| high << 32 | low),
+            ],
+        ) {
+            let json = serde_json::json!({
+                "sidebar": { "containers": [{
+                    "spaces": [{
+                        "id": "s",
+                        "containerIDs": ["pinned", format!("i{pinned}"), "unpinned", "i0"],
+                        "customInfo": { "iconType": { "emoji": emoji } },
+                    }],
+                    "items": items,
+                    "topAppsContainerIDs": [{ "default": true }, "i1"],
+                }]}
+            });
+            let found = super::super::parse(&json.to_string(), None).unwrap();
+            let space = &found.spaces[0];
+            prop_assert!(tabs(&space.pinned) <= 24);
+            prop_assert!(space.today.len() <= 24);
+            let icon = space.icon.chars().count();
+            prop_assert!(icon <= 1);
+            if emoji > u64::from(u32::MAX) {
+                prop_assert_eq!(icon, 0);
+            }
+        }
+    }
+}

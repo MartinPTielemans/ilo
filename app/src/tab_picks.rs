@@ -292,3 +292,84 @@ pub fn sent(message: usize, chips: &[crate::agents::task::handed::Chip], look: &
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod properties {
+    use proptest::prelude::*;
+
+    use super::{Offer, Offered, Picks};
+
+    #[derive(Clone, Debug)]
+    enum Op {
+        Flip(u64, u64),
+        SetAll(u64, Vec<u64>, bool),
+        Unpick(u64),
+        UnpickLast,
+        Keep(u64, Vec<u64>),
+    }
+
+    fn offered(tab: u64) -> Offered {
+        Offered {
+            tab,
+            title: format!("Tab {tab}").into(),
+            favicon: None,
+        }
+    }
+
+    fn op() -> impl Strategy<Value = Op> {
+        let tabs = || proptest::collection::vec(0u64..6, 0..6);
+        prop_oneof![
+            (1u64..3, 0u64..6).prop_map(|(space, tab)| Op::Flip(space, tab)),
+            (1u64..3, tabs(), any::<bool>())
+                .prop_map(|(space, tabs, pick)| Op::SetAll(space, tabs, pick)),
+            (0u64..6).prop_map(Op::Unpick),
+            Just(Op::UnpickLast),
+            (1u64..3, tabs()).prop_map(|(space, tabs)| Op::Keep(space, tabs)),
+        ]
+    }
+
+    proptest! {
+        #[test]
+        fn a_tab_is_picked_at_most_once_and_only_while_offered(ops in proptest::collection::vec(op(), 0..40)) {
+            let mut picks = Picks::default();
+            for op in ops {
+                let before = picks.tabs();
+                match op.clone() {
+                    Op::Flip(_, tab) => {
+                        let picked = picks.flip(match op { Op::Flip(space, _) => space, _ => 0 }, offered(tab));
+                        prop_assert_eq!(picked, picks.tabs().contains(&tab));
+                    }
+                    Op::SetAll(space, tabs, pick) => {
+                        let listed: Vec<Offered> = tabs.iter().copied().map(offered).collect();
+                        picks.set_all(space, &listed, pick);
+                        for tab in &tabs {
+                            prop_assert_eq!(picks.tabs().contains(tab), pick);
+                        }
+                    }
+                    Op::Unpick(tab) => {
+                        prop_assert_eq!(picks.unpick(tab), before.contains(&tab));
+                        prop_assert!(!picks.tabs().contains(&tab));
+                    }
+                    Op::UnpickLast => {
+                        prop_assert_eq!(picks.unpick_last(), !before.is_empty());
+                        prop_assert_eq!(picks.tabs().len(), before.len().saturating_sub(1));
+                    }
+                    Op::Keep(space, tabs) => {
+                        let offer = Offer {
+                            space,
+                            tabs: tabs.iter().copied().map(offered).collect(),
+                        };
+                        let changed = picks.keep(&offer);
+                        prop_assert!(picks.tabs().iter().all(|tab| tabs.contains(tab)));
+                        prop_assert_eq!(changed, picks.tabs() != before);
+                    }
+                }
+                let now = picks.tabs();
+                let mut unique = now.clone();
+                unique.sort_unstable();
+                unique.dedup();
+                prop_assert_eq!(unique.len(), now.len());
+            }
+        }
+    }
+}

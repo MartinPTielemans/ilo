@@ -2474,7 +2474,7 @@ impl Agents {
                     return;
                 }
                 let (life, actions) = self.held_step(tab, held::Event::HandOff);
-                if !self.browser.hand_off(&agent, tab) || life != held::Life::HandedOff {
+                if life != held::Life::HandedOff || !self.browser.hand_off(&agent, tab) {
                     _ = reply.send(ToolResult::failed(
                         tools::Kind::Yours,
                         "The tab is the user's already.",
@@ -6401,9 +6401,9 @@ pub fn site(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else {
         return String::new();
     };
-    if !matches!(scheme, "http" | "https") {
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
         let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-        return match scheme {
+        return match scheme.to_ascii_lowercase().as_str() {
             "chrome" if matches!(host, "board" | "settings") => host,
             "chrome" => "browser",
             "file" => "file",
@@ -6412,13 +6412,17 @@ pub fn site(url: &str) -> String {
         }
         .to_string();
     }
-    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if let Some(host) = fence::host_of(url) {
+        return host;
+    }
+    let host = rest.split(['/', '\\', '?', '#']).next().unwrap_or_default();
     let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
     let host = match host.split_once(']') {
         Some((address, _)) => &host[..address.len() + 1],
         None => host.split(':').next().unwrap_or_default(),
     };
-    host.strip_prefix("www.").unwrap_or(host).to_string()
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    host.strip_prefix("www.").unwrap_or(&host).to_string()
 }
 
 pub fn named_site(named: &str) -> String {

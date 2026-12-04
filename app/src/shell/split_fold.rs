@@ -211,4 +211,37 @@ mod tests {
         let weights = fold.weights(&[2, 3], now + Duration::from_millis(30));
         assert!((weights.iter().sum::<f32>() - 1.).abs() < 1e-5);
     }
+
+    proptest::proptest! {
+        #[test]
+        fn fold_weights_stay_in_unit_interval_sum_to_one_and_converge(
+            pane_count in 2usize..=3,
+            from_idx in 0usize..3,
+            to_idx in 0usize..3,
+            elapsed_ms in 0u64..300,
+        ) {
+            let panes: Vec<u64> = (1..=pane_count as u64).collect();
+            let from_pane = panes[from_idx % pane_count];
+            let to_pane = panes[to_idx % pane_count];
+            let now = Instant::now();
+            let mut fold = Fold {
+                wide: from_pane,
+                ..Fold::default()
+            };
+            fold.to(to_pane, &panes, now, now);
+            let weights = fold.weights(&panes, now + Duration::from_millis(elapsed_ms));
+            proptest::prop_assert_eq!(weights.len(), pane_count);
+            let sum: f32 = weights.iter().sum();
+            proptest::prop_assert!((sum - 1.0).abs() < 1e-4, "sum={sum}");
+            for &w in &weights {
+                proptest::prop_assert!((0.0..=1.0).contains(&w), "w={w}");
+            }
+            if elapsed_ms >= 130 {
+                for (&pane, &w) in panes.iter().zip(&weights) {
+                    let expected = if pane == to_pane { 1.0 } else { 0.0 };
+                    proptest::prop_assert!((w - expected).abs() < 1e-5);
+                }
+            }
+        }
+    }
 }

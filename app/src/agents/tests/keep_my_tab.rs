@@ -199,10 +199,8 @@ fn an_outside_apps_tab_is_kept_and_given_back_the_same(cx: &mut TestAppContext) 
     );
 }
 
-#[cfg(header_space_private)]
 const PRIVATE: u64 = 9;
 
-#[cfg(header_space_private)]
 fn started_private(name: &str, cx: &mut TestAppContext) -> (Run, String) {
     let run = Run::new(name, cx);
     run.browser.private.borrow_mut().push(PRIVATE);
@@ -221,7 +219,6 @@ fn started_private(name: &str, cx: &mut TestAppContext) -> (Run, String) {
     (run, thread)
 }
 
-#[cfg(header_space_private)]
 fn keeps(run: &Run, thread: &str, cx: &mut TestAppContext) -> usize {
     (run.talk(thread, cx).lines.iter())
         .filter(
@@ -230,7 +227,6 @@ fn keeps(run: &Run, thread: &str, cx: &mut TestAppContext) -> usize {
         .count()
 }
 
-#[cfg(header_space_private)]
 #[gpui::test]
 fn a_private_threads_tab_is_kept_in_its_own_private_window(cx: &mut TestAppContext) {
     let (run, thread) = started_private("keep-private", cx);
@@ -263,7 +259,6 @@ fn a_private_threads_tab_is_kept_in_its_own_private_window(cx: &mut TestAppConte
     assert_eq!(space_of(&run.browser, SEATS), PRIVATE);
 }
 
-#[cfg(header_space_private)]
 #[gpui::test]
 fn a_refused_keep_leaves_the_tab_with_the_private_thread(cx: &mut TestAppContext) {
     let (run, thread) = started_private("keep-private-refused", cx);

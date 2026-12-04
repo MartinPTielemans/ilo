@@ -1388,7 +1388,7 @@ fn field(bytes: &[u8], at: usize) -> Option<(Bounds, Bounds)> {
 }
 
 fn bare_field(bytes: &[u8], at: usize) -> Option<(Bounds, Bounds)> {
-    let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$';
+    let word = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$' | b'-');
     let first = bytes[at];
     if !(first.is_ascii_alphabetic() || first == b'_' || first == b'$')
         || (at > 0 && word(bytes[at - 1]))
@@ -1396,12 +1396,21 @@ fn bare_field(bytes: &[u8], at: usize) -> Option<(Bounds, Bounds)> {
         return None;
     }
     let mut end = at;
-    while end < bytes.len() && end - at <= 64 && word(bytes[end]) {
+    while end < bytes.len() && word(bytes[end]) {
         end += 1;
     }
-    if end - at > 64 {
-        return None;
-    }
+    let name_start = if end - at > 64 {
+        let tail = bytes[at..end]
+            .iter()
+            .rposition(|&byte| byte == b'-')
+            .map(|dash| at + dash + 1)?;
+        if tail == end || end - tail > 64 {
+            return None;
+        }
+        tail
+    } else {
+        at
+    };
     let next = past_spaces(bytes, end);
     match bytes.get(next) {
         Some(b':') => {}
@@ -1413,7 +1422,7 @@ fn bare_field(bytes: &[u8], at: usize) -> Option<(Bounds, Bounds)> {
         return None;
     }
     let value_end = quoted(bytes, next, usize::MAX)?;
-    Some(((at, end), (next + 1, value_end)))
+    Some(((name_start, end), (next + 1, value_end)))
 }
 
 fn query_value(bytes: &[u8], from: usize) -> Option<(Bounds, Bounds)> {
@@ -2162,6 +2171,16 @@ mod tests {
     }
 
     #[test]
+    fn a_hyphenated_name_is_read_whole() {
+        let text = "<div data-api-key=\"made-up-1\" private-key='made-up-2'></div>\n\
+             session-id: \"made-up-3\", font-family: \"Inter\"";
+        let (kept, hidden) = hide_secrets(text, false);
+        none_of(&kept, &["made-up-1", "made-up-2", "made-up-3"]);
+        assert!(kept.contains("\"Inter\""), "{kept}");
+        assert_eq!(hidden, 3, "{kept}");
+    }
+
+    #[test]
     fn an_addresss_query_is_hidden_by_the_same_names() {
         let body = json!({
             "next": "https://example.com/done?state=s1&access_token=made-up-token-2&page=2",
@@ -2551,5 +2570,368 @@ mod tests {
             hid("Reset the password for the whole team to Friday"),
             "Reset the password for the whole team to Friday"
         );
+    }
+}
+
+#[cfg(test)]
+mod properties {
+    use proptest::prelude::*;
+    use serde_json::{Map, Value, json};
+
+    use super::*;
+
+    const PAGES: &[&str] = &[
+        "https://shop.example/cart",
+        "http://shop.example:8080/",
+        "https://SHOP.example:443/a?b#c",
+        "https://[::1]/",
+        "https://xn--bcher-kva.example/",
+    ];
+
+    const PATH_PIECES: &[&str] = &[
+        "/",
+        "//",
+        "\\",
+        "/\\",
+        "@",
+        ":",
+        ":443",
+        ":80",
+        ":8080",
+        "shop.example",
+        "SHOP.EXAMPLE",
+        "evil.example",
+        "shop.example.evil.example",
+        "[::1]",
+        "https://",
+        "HTTPS://",
+        "http://",
+        "hTtP://",
+        "javascript:",
+        "data:text/html,",
+        "file://",
+        "ftp://",
+        "user:pass@",
+        "%2F",
+        "%5C",
+        "%40",
+        "%0d%0a",
+        "?",
+        "#",
+        "&",
+        "=",
+        ".",
+        "..",
+        " ",
+        "\t",
+        "\r\n",
+        "\u{0}",
+        "\u{3000}",
+        "\u{2028}",
+        "é",
+        "ｅ",
+        "例え",
+        "api",
+        "items",
+    ];
+
+    fn path() -> impl Strategy<Value = String> {
+        prop_oneof![
+            5 => prop::collection::vec(prop::sample::select(PATH_PIECES), 0..10)
+                .prop_map(|pieces| pieces.concat()),
+            1 => any::<String>(),
+        ]
+    }
+
+    const FORBIDDEN: &[&str] = &[
+        "Authorization",
+        "Cookie",
+        "Cookie2",
+        "Set-Cookie",
+        "Host",
+        "Origin",
+        "Referer",
+        "User-Agent",
+        "Content-Length",
+        "Connection",
+        "Keep-Alive",
+        "Transfer-Encoding",
+        "TE",
+        "Trailer",
+        "Upgrade",
+        "Via",
+        "Date",
+        "DNT",
+        "Expect",
+        "Accept-Charset",
+        "Accept-Encoding",
+        "Access-Control-Request-Headers",
+        "Access-Control-Request-Method",
+        "Proxy-Authorization",
+        "Proxy-Anything",
+        "Sec-Fetch-Site",
+        "Sec-CH-UA",
+        "Sec-",
+    ];
+
+    fn cased(name: &str, flips: &[bool]) -> String {
+        (name.chars().zip(flips.iter().cycle()))
+            .map(|(c, flip)| match flip {
+                true => c.to_ascii_uppercase(),
+                false => c.to_ascii_lowercase(),
+            })
+            .collect()
+    }
+
+    fn header_name() -> impl Strategy<Value = String> {
+        prop_oneof![
+            3 => (prop::sample::select(FORBIDDEN), prop::collection::vec(any::<bool>(), 1..8))
+                .prop_map(|(name, flips)| cased(name, &flips)),
+            2 => "[A-Za-z0-9!#$%&'*+.^_`|~-]{1,20}",
+            1 => any::<String>(),
+            1 => (prop::sample::select(FORBIDDEN), prop::sample::select(&[" ", "\t", "\r\n", ":", "\u{0}", "\u{212A}"][..]))
+                .prop_map(|(name, around)| format!("{around}{name}{around}")),
+        ]
+    }
+
+    fn header_value() -> impl Strategy<Value = String> {
+        prop_oneof![
+            3 => "[ -~]{0,30}",
+            1 => any::<String>(),
+            1 => ("[ -~]{0,10}", prop::sample::select(&["\r\n", "\n", "\r", "\u{0}", "\r\nCookie: a=b"][..]), "[ -~]{0,10}")
+                .prop_map(|(a, b, c)| format!("{a}{b}{c}")),
+            1 => prop::sample::select(&["CONNECT", "trace", " Track ", "GET, CONNECT", "get", "DELETE", "GET,"][..]).prop_map(str::to_string),
+        ]
+    }
+
+    fn method() -> impl Strategy<Value = String> {
+        prop_oneof![
+            3 => prop::sample::select(&["GET", "get", "Post", "PUT", "patch", "DELETE", "HEAD", "OPTIONS", "connect", "TRACE", "track", " GET ", "GE T", "GET\r\n", "", "ÄÖ"][..])
+                .prop_map(str::to_string),
+            1 => any::<String>(),
+        ]
+    }
+
+    fn request() -> impl Strategy<Value = Value> {
+        let headers = prop::collection::vec(
+            (
+                header_name(),
+                prop_oneof![4 => header_value().prop_map(Value::from), 1 => Just(json!(1))],
+            ),
+            0..4,
+        )
+        .prop_map(|pairs| Value::Object(pairs.into_iter().collect::<Map<_, _>>()));
+        let body = prop_oneof![
+            Just(Value::Null),
+            any::<String>().prop_map(Value::from),
+            Just(json!({ "password": "hunter22", "a": [1, 2] })),
+            Just(json!("a\u{0}b")),
+        ];
+        let what = prop_oneof![
+            Just(Value::Null),
+            any::<String>().prop_map(Value::from),
+            Just(json!("Adds the red shirt to the cart."))
+        ];
+        (method(), path(), headers, body, what).prop_map(|(method, path, headers, body, what)| {
+            json!({ "method": method, "path": path, "headers": headers, "body": body, "what": what })
+        })
+    }
+
+    fn origin_of(url: &str) -> Option<url::Origin> {
+        url::Url::parse(url).ok().map(|url| url.origin())
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(1024))]
+
+        #[test]
+        fn every_request_that_parses_keeps_the_rules(
+            page in prop::sample::select(PAGES),
+            requests in prop::collection::vec(request(), 0..4),
+        ) {
+            let Ok(parsed) = parse(&json!({ "requests": requests }), page) else {
+                return Ok(());
+            };
+            let origin = origin(page).unwrap();
+            for request in &parsed {
+                prop_assert!(is_token(&request.method));
+                prop_assert!(!forbidden_method(&request.method));
+                prop_assert_eq!(request.method.to_ascii_uppercase(), request.method.clone());
+                prop_assert!(request.url.starts_with(&origin));
+                let (sent_to, own) = (origin_of(&request.url), origin_of(page));
+                    prop_assert_eq!(sent_to, own, "{} left {}", request.url, page);
+                prop_assert!(!request.url.contains(['\r', '\n', '\t', '\0', ' ']));
+                for (name, value) in &request.headers {
+                    prop_assert!(is_token(name), "{name:?}");
+                    prop_assert!(!value.contains(['\r', '\n', '\0']), "{value:?}");
+                    prop_assert_eq!(forbidden_header(name, value), None);
+                    let lower = name.to_ascii_lowercase();
+                    prop_assert!(lower != "authorization" && lower != "cookie" && !lower.starts_with("sec-") && !lower.starts_with("proxy-"));
+                }
+                prop_assert!(request.body.len() <= MAX_BODY);
+                prop_assert!(!request.body.contains('\0'));
+                if matches!(request.method.as_str(), "GET" | "HEAD") {
+                    prop_assert!(request.body.is_empty());
+                }
+                if request.changes() {
+                    prop_assert!(!request.what.is_empty());
+                    prop_assert!(request.what.chars().count() <= WHAT_MOST);
+                }
+                let _ = (request.target(), request.methods(), request.sent());
+            }
+        }
+
+        #[test]
+        fn a_forbidden_header_is_refused_however_its_cased(
+            page in prop::sample::select(PAGES),
+            name in prop::sample::select(FORBIDDEN),
+            flips in prop::collection::vec(any::<bool>(), 1..8),
+            pad in prop::sample::select(&["", " ", "\t", "  "][..]),
+            value in "[ -~]{0,20}",
+        ) {
+            let name = format!("{pad}{}{pad}", cased(name, &flips));
+            let asked = json!({ "requests": [{ "method": "GET", "path": "/", "headers": { name.clone(): value } }] });
+            prop_assert!(matches!(parse(&asked, page), Err(Wrong::Refused(_))), "{name:?} went through");
+        }
+
+        #[test]
+        fn a_line_break_or_nul_in_a_header_is_never_sent(
+            page in prop::sample::select(PAGES),
+            name in "[A-Za-z][A-Za-z0-9-]{0,10}",
+            before in "[!-~][ -~]{0,9}",
+            breaks in prop::sample::select(&["\r", "\n", "\r\n", "\u{0}"][..]),
+            after in "[ -~]{0,9}[!-~]",
+        ) {
+            let value = format!("{before}{breaks}{after}");
+            let asked = json!({ "requests": [{ "method": "GET", "path": "/", "headers": { name: value } }] });
+            prop_assert!(parse(&asked, page).is_err());
+        }
+
+        #[test]
+        fn a_method_override_to_a_forbidden_method_is_refused(
+            name in prop::sample::select(&OVERRIDES[..]),
+            flips in prop::collection::vec(any::<bool>(), 1..8),
+            method in prop::sample::select(&["connect", "TRACE", "Track"][..]),
+            others in prop::collection::vec(prop::sample::select(&["GET", "POST", "patch"][..]), 0..3),
+        ) {
+            let mut methods: Vec<&str> = others.clone();
+            methods.push(method);
+            let value = methods.join(" , ");
+            let asked = json!({ "requests": [{ "method": "POST", "path": "/", "what": "Sends it.", "headers": { cased(name, &flips): value } }] });
+            prop_assert!(matches!(parse(&asked, PAGES[0]), Err(Wrong::Refused(_))));
+        }
+
+        #[test]
+        fn a_page_off_http_has_no_site_to_send_to(
+            scheme in prop_oneof![
+                prop::sample::select(&["file", "chrome", "javascript", "data", "about", "blob", "ftp", "ws", "httpx", "http2", ""][..]).prop_map(str::to_string),
+                "[a-z][a-z0-9+.-]{0,8}",
+            ],
+            rest in "[ -~]{0,20}",
+        ) {
+            let lower = scheme.to_ascii_lowercase();
+            prop_assume!(lower != "http" && lower != "https");
+            let page = format!("{scheme}://{rest}");
+            let asked = json!({ "requests": [{ "method": "GET", "path": "/" }] });
+            prop_assert!(parse(&asked, &page).is_err());
+            let bare = format!("{scheme}:{rest}");
+            prop_assert!(parse(&asked, &bare).is_err());
+        }
+
+        #[test]
+        fn a_whole_address_is_taken_only_on_the_pages_own_origin(
+            page in prop::sample::select(PAGES),
+            scheme in prop::sample::select(&["https", "http", "HTTPS"][..]),
+            host in prop::sample::select(&["shop.example", "SHOP.example", "evil.example", "shop.example.", "shop.example:443", "shop.example:8080", "[::1]", "xn--bcher-kva.example", "bücher.example"][..]),
+            tail in path(),
+        ) {
+            let asked = json!({ "requests": [{ "method": "GET", "path": format!("{scheme}://{host}{tail}") }] });
+            if let Ok(parsed) = parse(&asked, page) {
+                for request in parsed {
+                    let (sent_to, own) = (origin_of(&request.url), origin_of(page));
+                    prop_assert_eq!(sent_to, own, "{} left {}", request.url, page);
+                }
+            }
+        }
+
+        #[test]
+        fn a_body_past_its_limit_is_refused(extra in 1usize..64) {
+            let body = "a".repeat(MAX_BODY + extra);
+            let asked = json!({ "requests": [{ "method": "POST", "path": "/", "what": "Sends it.", "body": body }] });
+            prop_assert!(parse(&asked, PAGES[0]).is_err());
+        }
+
+        #[test]
+        fn text_readers_take_any_text(text in any::<String>(), lines in any::<bool>(), json in any::<bool>()) {
+            let (shown, marks) = escaped(&text, lines);
+            for mark in &marks {
+                prop_assert!(shown.is_char_boundary(mark.start) && shown.is_char_boundary(mark.end));
+                let opens = shown[mark.clone()].starts_with("\\u{");
+                prop_assert!(opens);
+            }
+            prop_assert!(!shown.chars().any(|c| c.is_control() && !(lines && c == '\n')));
+            let plain = plain(&text);
+            prop_assert!(!plain.chars().any(|c| c.is_control() || c == '"'));
+            prop_assert!(!plain.starts_with(' ') && !plain.ends_with(' ') && !plain.contains("  "));
+            let _ = hide_secrets(&text, json);
+            let _ = hide_said(&text);
+            let _ = sent(&text, "application/x-www-form-urlencoded");
+            let _ = sent(&text, "text/plain");
+            let _ = form_decoded(&text);
+            let _ = decoded(&text);
+            let _ = described(&json!({ "requests": [{ "method": text, "path": text }] }));
+        }
+
+        #[test]
+        fn an_answer_shows_no_more_than_is_left(
+            body in prop_oneof![any::<String>(), "(<[a-z]{1,6}( [a-z]{1,5}=\"[^\"]{0,8}\"){0,2}>|</[a-z]{1,6}>|<!--|-->|&[a-z#0-9]{0,6};?|[ -~]{0,10}|é|漢){0,40}"],
+            kind in prop::sample::select(&["", "text/html", "application/json", "text/plain", "image/png", "TEXT/HTML; charset=utf-8"][..]),
+            left in 0usize..20_000,
+            status in prop::sample::select(&[0u16, 200, 404][..]),
+        ) {
+            let sent = Request {
+                method: "GET".into(),
+                url: "https://shop.example/".into(),
+                path: "/".into(),
+                headers: Vec::new(),
+                body: String::new(),
+                what: String::new(),
+            };
+            let response = Response { status, kind: kind.into(), body: body.into_bytes(), cut: false, error: None };
+            let (mut now, mut hidden) = (left, 0);
+            let said = answer(&sent, &response, &mut now, &mut hidden);
+            prop_assert!(now <= left);
+            prop_assert!(said.chars().count() <= 200 + left - now + SHOWN);
+        }
+
+        #[test]
+        fn a_secret_named_field_is_hidden_wherever_it_stands(
+            name in prop::sample::select(&["password", "Passwd", "api_key", "apiKey", "api-key", "data-api-key", "access_token", "access-key", "client_secret", "sessionid", "session-id", "SID", "auth", "refresh_token", "x-otp", "Authorization", "private-key", "jwt"][..]),
+            secret in "[A-Za-z0-9]{6,24}",
+        ) {
+            let secret = format!("Zq{secret}");
+            let shapes = [
+                format!("{{\"{name}\": \"{secret}\"}}"),
+                format!("{name}=\"{secret}\""),
+                format!("{name}: '{secret}'"),
+                format!("https://shop.example/?a=1&{name}={secret}&b=2"),
+                format!("<input name=\"{name}\" value=\"{secret}\">"),
+                format!("<meta name=\"{name}\" content=\"{secret}\">"),
+                format!("<input type=\"password\" name=\"x\" value=\"{secret}\">"),
+            ];
+            for shape in &shapes {
+                let (shown, hidden) = hide_secrets(shape, shape.starts_with('{'));
+                prop_assert!(!shown.contains(&secret), "{shape} showed as {shown}");
+                prop_assert!(hidden > 0);
+            }
+            let form = format!("a=1&{name}={secret}");
+            let lines = sent(&form, "application/x-www-form-urlencoded");
+            prop_assert!(lines.iter().all(|line| !line.value.contains(&secret)));
+            let json = json!({ "outer": { name: secret.clone() }, "list": [{ name: secret.clone() }], name: { "inner": [secret.clone()] } });
+            let lines = sent(&json.to_string(), "application/json");
+            prop_assert!(lines.iter().all(|line| !line.value.contains(&secret)), "{lines:?}");
+            let (said, _) = hide_said(&format!("Set the {name} to {secret} now."));
+            prop_assert!(!said.contains(&secret), "{said}");
+        }
     }
 }

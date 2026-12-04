@@ -47,7 +47,60 @@ pub fn moves(rows: &[(u64, usize)], order: &[u64]) -> Vec<(u64, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{moves, sorted};
+    use super::{made_up_site, moves, sorted};
+    use proptest::prelude::*;
+
+    fn arbitrary_rows() -> impl Strategy<Value = Vec<(u64, Option<String>)>> {
+        proptest::collection::vec(proptest::option::of("[a-c]{1,2}"), 0..24).prop_map(|sites| {
+            (sites.into_iter().enumerate())
+                .map(|(at, site)| (at as u64, site))
+                .collect()
+        })
+    }
+
+    proptest! {
+        #[test]
+        fn sorting_keeps_every_tab_exactly_once(list in arbitrary_rows()) {
+            let mut got = sorted(&list);
+            got.sort_unstable();
+            let want: Vec<u64> = list.iter().map(|(row, _)| *row).collect();
+            prop_assert_eq!(got, want);
+        }
+
+        #[test]
+        fn sorting_twice_changes_nothing(list in arbitrary_rows()) {
+            let once = sorted(&list);
+            let again: Vec<_> = (once.iter())
+                .map(|&row| list[row as usize].clone())
+                .collect();
+            let order: Vec<u64> = again.iter().map(|(row, _)| *row).collect();
+            prop_assert_eq!(sorted(&again), order);
+        }
+
+        #[test]
+        fn a_site_sits_in_one_run(list in arbitrary_rows()) {
+            let sites: Vec<Option<&str>> = (sorted(&list).iter())
+                .map(|&row| list[row as usize].1.as_deref())
+                .collect();
+            for (at, site) in sites.iter().enumerate() {
+                if site.is_some() && at > 0 && sites[at - 1] != *site {
+                    prop_assert!(!sites[..at - 1].contains(site));
+                }
+            }
+        }
+
+        #[test]
+        fn any_url_makes_a_site_or_none_without_panicking(url in "\\PC{0,40}") {
+            let _ = made_up_site(&url);
+        }
+
+        #[test]
+        fn web_urls_make_a_site_of_their_last_two_labels(host in "[a-z]{1,5}(\\.[a-z]{1,5}){0,3}") {
+            let site = made_up_site(&format!("https://{host}/path")).unwrap();
+            let labels: Vec<&str> = host.split('.').collect();
+            prop_assert_eq!(site, labels[labels.len().saturating_sub(2)..].join("."));
+        }
+    }
 
     fn rows(sites: &[&str]) -> Vec<(u64, Option<String>)> {
         (sites.iter().enumerate())

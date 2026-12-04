@@ -77,15 +77,23 @@ pub fn host_of(typed: &str) -> Option<String> {
     if !matches!(url.scheme(), "http" | "https") {
         return None;
     }
-    let host = match url.host()? {
-        url::Host::Domain(domain) => {
-            let domain = domain.trim_end_matches('.');
-            domain.strip_prefix("www.").unwrap_or(domain).to_string()
-        }
-        url::Host::Ipv4(address) => address.to_string(),
-        url::Host::Ipv6(address) => format!("[{address}]"),
-    };
-    (!host.is_empty() && !host.starts_with('.')).then_some(host)
+    let mut host = url.host()?.to_owned();
+    loop {
+        let kept = match host {
+            url::Host::Domain(domain) => {
+                let bare = domain.trim_end_matches('.');
+                let bare = bare.strip_prefix("www.").unwrap_or(bare);
+                if bare.len() < domain.len() {
+                    host = url::Host::parse(bare).ok()?;
+                    continue;
+                }
+                domain
+            }
+            url::Host::Ipv4(address) => address.to_string(),
+            url::Host::Ipv6(address) => format!("[{address}]"),
+        };
+        return (!kept.is_empty() && !kept.starts_with('.')).then_some(kept);
+    }
 }
 
 fn takes_subdomains(entry: &str) -> bool {
@@ -96,10 +104,7 @@ pub fn entry_for<'a>(fenced: &'a [String], host: &str) -> Option<&'a str> {
     if host.is_empty() || fenced.is_empty() {
         return None;
     }
-    let host = match host.is_ascii() && !host.ends_with('.') {
-        true => host.to_ascii_lowercase(),
-        false => host_of(host)?,
-    };
+    let host = host_of(host)?;
     (fenced.iter())
         .filter(|entry| {
             host == **entry
@@ -115,6 +120,43 @@ pub fn entry_for<'a>(fenced: &'a [String], host: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
+
+    fn typed_address() -> impl Strategy<Value = String> {
+        let label = prop_oneof![
+            Just("www".to_string()),
+            Just("WWW".to_string()),
+            Just(String::new()),
+            "[a-z0-9-]{1,6}",
+            "[a-zA-Zü0-9]{1,4}",
+            "[0-9]{1,3}",
+            "0x[0-9a-f]{1,2}",
+        ];
+        (
+            prop_oneof![
+                Just(""),
+                Just("http://"),
+                Just("https://"),
+                Just("HTTPS://")
+            ],
+            proptest::collection::vec(label, 1..6),
+            "\\.{0,2}",
+            prop_oneof![Just(""), Just(":8080"), Just("/a?b#c")],
+        )
+            .prop_map(|(scheme, labels, dots, tail)| {
+                format!("{scheme}{}{dots}{tail}", labels.join("."))
+            })
+    }
+
+    proptest! {
+        #[test]
+        fn a_kept_host_keeps_itself(typed in prop_oneof![typed_address(), any::<String>()]) {
+            if let Some(host) = host_of(&typed) {
+                prop_assert_eq!(host_of(&host), Some(host.clone()), "{}", typed);
+                prop_assert!(!host.starts_with("www."), "{}", typed);
+            }
+        }
+    }
 
     fn list(entries: &[&str]) -> Vec<String> {
         entries.iter().map(|entry| entry.to_string()).collect()
@@ -138,6 +180,12 @@ mod tests {
             ("http://[::1]:8080/", "[::1]"),
             ("bücher.example", "xn--bcher-kva.example"),
             ("xn--bcher-kva.example", "xn--bcher-kva.example"),
+            ("https://www.www.example/", "example"),
+            ("www.www.www.example", "example"),
+            ("www.", "www"),
+            ("www.www", "www"),
+            ("www.com", "com"),
+            ("0..", "0.0.0.0"),
         ] {
             assert_eq!(host_of(typed).as_deref(), Some(kept), "{typed}");
         }

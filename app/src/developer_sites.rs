@@ -234,3 +234,52 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod properties {
+    use gpui::SharedString;
+    use proptest::prelude::*;
+
+    use super::{Host, listed};
+
+    struct Listing(Vec<(u64, Vec<String>)>);
+
+    impl Host for Listing {
+        fn profiles(&self) -> Vec<(u64, SharedString)> {
+            (self.0.iter())
+                .map(|(id, _)| (*id, format!("Profile {id}").into()))
+                .collect()
+        }
+
+        fn sites(&self, profile: u64) -> Vec<SharedString> {
+            (self.0.iter())
+                .filter(|(id, _)| *id == profile)
+                .flat_map(|(_, sites)| sites.iter().map(|site| site.clone().into()))
+                .collect()
+        }
+
+        fn turn_off(&self, _: u64, _: &str) {}
+    }
+
+    proptest! {
+        #[test]
+        fn every_site_is_listed_once_under_its_profile_named_only_among_several(
+            profiles in proptest::collection::vec(
+                proptest::collection::vec(prop_oneof![Just(String::new()), "[a-z.]{1,8}"], 0..5),
+                0..4,
+            ),
+        ) {
+            let host = Listing(profiles.into_iter().enumerate().map(|(id, sites)| (id as u64, sites)).collect());
+            let shown = listed(&host);
+            let several = host.0.len() > 1;
+            let expected: Vec<(u64, &str)> = (host.0.iter())
+                .flat_map(|(id, sites)| sites.iter().filter(|site| !site.is_empty()).map(|site| (*id, site.as_str())))
+                .collect();
+            let got: Vec<(u64, &str)> = shown.iter().map(|site| (site.profile, site.site.as_ref())).collect();
+            prop_assert_eq!(got, expected);
+            for site in &shown {
+                prop_assert_eq!(site.profile_name.is_some(), several);
+            }
+        }
+    }
+}

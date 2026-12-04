@@ -687,3 +687,82 @@ fn a_condition_reads_as_the_preparser_reads_it() {
     let plain = "||a.example^\n! comment\n".to_string();
     assert_eq!(if_evaluated(plain.clone()), plain);
 }
+
+mod properties {
+    use proptest::prelude::*;
+
+    fn filter_line() -> impl Strategy<Value = String> {
+        let piece = prop_oneof![
+            Just("@@".to_string()),
+            Just("||".to_string()),
+            Just("|".to_string()),
+            Just("^".to_string()),
+            Just("*".to_string()),
+            Just("$".to_string()),
+            Just(",".to_string()),
+            Just("~".to_string()),
+            Just("=".to_string()),
+            Just("/".to_string()),
+            Just("##".to_string()),
+            Just("!#if ".to_string()),
+            Just("!#else".to_string()),
+            Just("!#endif".to_string()),
+            Just("env_mobile".to_string()),
+            Just("&&".to_string()),
+            Just("popup".to_string()),
+            Just("header=".to_string()),
+            Just("ipaddress=".to_string()),
+            Just("domain=".to_string()),
+            Just("method=".to_string()),
+            Just("redirect=".to_string()),
+            Just("_".to_string()),
+            "[a-zA-Z0-9.:-]{1,8}",
+            "\\PC{1,3}",
+        ];
+        proptest::collection::vec(piece, 0..10).prop_map(|pieces| pieces.concat())
+    }
+
+    fn filter_text() -> impl Strategy<Value = String> {
+        proptest::collection::vec(filter_line(), 0..12).prop_map(|lines| lines.join("\n"))
+    }
+
+    proptest! {
+        #[test]
+        fn any_list_reads_without_losing_a_line(text in filter_text()) {
+            let lines = text.lines().count();
+            let (rest, responses) = super::responses::apart(text.clone());
+            prop_assert_eq!(rest.lines().count() + responses.lines().count(), lines);
+            let (_, popups) = super::popups_apart(rest.clone());
+            prop_assert!(popups.lines().count() <= rest.lines().count());
+            prop_assert_eq!(super::hostnames_anchored(text.clone()).lines().count(), lines);
+            prop_assert!(super::if_evaluated(text.clone()).lines().count() <= lines);
+            let (read, not_honoured) = super::responses::Responses::of(&responses);
+            prop_assert!(read.lines().lines().count() + not_honoured.len() <= lines);
+        }
+
+        #[test]
+        fn a_list_without_conditions_passes_whole(text in filter_text()) {
+            let text = text.replace('!', "");
+            let kept = super::if_evaluated(text.clone());
+            prop_assert_eq!(kept.lines().collect::<Vec<_>>(), text.lines().collect::<Vec<_>>());
+        }
+
+        #[test]
+        fn a_condition_that_never_holds_keeps_nothing_until_it_ends(
+            inside in filter_text(),
+            after in "[a-z]{1,8}",
+        ) {
+            let inside = inside.replace('!', "");
+            let text = format!("!#if false\n{inside}\n!#endif\n{after}");
+            prop_assert_eq!(super::if_evaluated(text), format!("{after}\n"));
+        }
+
+        #[test]
+        fn any_address_has_a_host_the_filters_can_read(url in "\\PC{0,40}", source in "\\PC{0,40}") {
+            let host = super::responses::host_of(&url);
+            let _ = super::responses::address_of(&url, &host);
+            let _ = super::responses::host_of(&source);
+            prop_assert_eq!(host.to_ascii_lowercase(), host);
+        }
+    }
+}

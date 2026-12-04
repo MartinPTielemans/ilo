@@ -314,7 +314,10 @@ impl Edit {
                 show.iter_mut().for_each(|each| id_of(each, from, to));
             }
             Edit::Close(tabs) | Edit::Order { rows: tabs, .. } => ids(tabs),
-            Edit::Unsort { joined, rows, .. } => {
+            Edit::Unsort {
+                made, joined, rows, ..
+            } => {
+                ids(made);
                 ids(joined);
                 ids(rows);
             }
@@ -354,7 +357,7 @@ impl Edit {
             }
             Edit::MoveSplit { tabs, spot, .. } => {
                 ids(tabs);
-                if let At::Pinned { folder, .. } = &mut spot.at {
+                if let At::Pinned { folder, .. } | At::Today { folder, .. } = &mut spot.at {
                     id(folder);
                 }
             }
@@ -1517,6 +1520,10 @@ impl Shell {
         self.spot_of(tab).is_some()
     }
 
+    fn still_here(&self, row: u64) -> bool {
+        self.has_tab(row) || self.is_folder_anywhere(row)
+    }
+
     pub(super) fn put_back(&self, tab: u64) -> Option<Edit> {
         let spot = self.spot_of(tab)?;
         let url = self.browser.pinned_url(tab);
@@ -1617,7 +1624,7 @@ impl Shell {
             ),
         };
         let mut index = 0;
-        for &child in &folder.children {
+        for &child in folder.children.iter().filter(|&&row| self.still_here(row)) {
             let panes = self.panes_in(folder.space, child);
             match self.is_folder_anywhere(child) {
                 true => self.browser.move_folder(child, made, index, cx),
@@ -1634,7 +1641,7 @@ impl Shell {
     fn restore_today_folder(&mut self, folder: &Folder, cx: &mut Context<Self>) -> Option<u64> {
         let single = |shell: &Self, tab: u64| shell.panes_in(folder.space, tab) == 1;
         let singles: Vec<u64> = (folder.children.iter().copied())
-            .filter(|&tab| single(self, tab))
+            .filter(|&tab| self.still_here(tab) && single(self, tab))
             .collect();
         let made = self
             .browser
@@ -1643,7 +1650,7 @@ impl Shell {
             return None;
         }
         let mut index = 0;
-        for &tab in &folder.children {
+        for &tab in folder.children.iter().filter(|&&tab| self.still_here(tab)) {
             if !single(self, tab) {
                 self.browser.move_tab(tab, false, made, index, cx);
             }
@@ -1861,5 +1868,72 @@ impl Space {
         (self.pinned.iter().copied())
             .filter(|&row| self.folder_of(row) == folder && !later(&row))
             .collect()
+    }
+}
+
+#[cfg(test)]
+#[path = "undo_proptest.rs"]
+mod undo_proptest;
+
+#[cfg(test)]
+mod rekey_tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn rekey_rewrites_every_folder_and_tab_id_invertibly(
+            from in 1u64..100,
+            to in 101u64..200,
+            other in 201u64..300,
+            index in 0usize..20,
+        ) {
+            let mut unsort = Edit::Unsort {
+                space: 1,
+                made: vec![from, other],
+                joined: vec![from, other],
+                rows: vec![other, from],
+            };
+            let before = unsort.clone();
+            unsort.rekey(from, to);
+            prop_assert_eq!(
+                &unsort,
+                &Edit::Unsort {
+                    space: 1,
+                    made: vec![to, other],
+                    joined: vec![to, other],
+                    rows: vec![other, to],
+                }
+            );
+            unsort.rekey(to, from);
+            prop_assert_eq!(unsort, before);
+
+            let mut move_split = Edit::MoveSplit {
+                tabs: vec![from, other],
+                look: Look::default(),
+                spot: Spot {
+                    space: 1,
+                    at: At::Today {
+                        folder: from,
+                        index,
+                    },
+                },
+            };
+            let before = move_split.clone();
+            move_split.rekey(from, to);
+            prop_assert_eq!(
+                &move_split,
+                &Edit::MoveSplit {
+                    tabs: vec![to, other],
+                    look: Look::default(),
+                    spot: Spot {
+                        space: 1,
+                        at: At::Today { folder: to, index },
+                    },
+                }
+            );
+            move_split.rekey(to, from);
+            prop_assert_eq!(move_split, before);
+        }
     }
 }

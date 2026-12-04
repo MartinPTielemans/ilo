@@ -171,4 +171,39 @@ mod tests {
         assert_eq!(at("hello world  foo", 14, true), 13..16);
         assert_eq!(at("a/b", 0, true), 0..1);
     }
+
+    proptest::proptest! {
+        #[test]
+        fn word_boundaries_are_valid_utf8_and_strictly_monotonic(
+            text in "[a-zA-Z0-9 _./\\-é👍🏽本「」\r\n]{0,48}",
+            trailing_spaces in proptest::prelude::any::<bool>(),
+        ) {
+            let mut pos = 0;
+            while pos < text.len() {
+                let next = end_after(&text, pos);
+                proptest::prop_assert!(next > pos && next <= text.len() && text.is_char_boundary(next));
+                pos = next;
+            }
+            let mut pos = 0;
+            while pos < text.len() {
+                let next = next_start(&text, pos);
+                proptest::prop_assert!(next > pos && next <= text.len() && text.is_char_boundary(next));
+                pos = next;
+            }
+            let mut pos = text.len();
+            while pos > 0 {
+                let prev = start_before(&text, pos);
+                proptest::prop_assert!(prev < pos && text.is_char_boundary(prev));
+                pos = prev;
+            }
+            for offset in 0..=text.len() {
+                if !text.is_char_boundary(offset) {
+                    continue;
+                }
+                let range = at(&text, offset, trailing_spaces);
+                proptest::prop_assert!(range.start <= range.end && range.end <= text.len());
+                proptest::prop_assert!(text.is_char_boundary(range.start) && text.is_char_boundary(range.end));
+            }
+        }
+    }
 }

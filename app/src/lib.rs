@@ -239,6 +239,8 @@ pub mod passwords;
 pub mod pastes;
 pub mod plus;
 pub mod product;
+#[cfg(test)]
+mod properties;
 pub mod recent;
 pub mod safe_start;
 pub mod saved_reads;

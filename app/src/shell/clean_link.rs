@@ -68,6 +68,7 @@ fn host(base: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::clean_link;
+    use proptest::prelude::*;
 
     fn unchanged(urls: &[&str]) {
         for url in urls {
@@ -172,5 +173,50 @@ mod tests {
             "https://files.example/doc.pdf?token=abc&sig=def&expires=1700000000",
             "https://bucket.s3.amazonaws.com/f?X-Amz-Signature=abc&X-Amz-Expires=60",
         ]);
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn clean_link_is_idempotent_strips_trackers_and_preserves_other_params(
+            a in "[a-z][a-z0-9]{0,7}",
+            b in "[a-z][a-z0-9]{0,7}",
+            path in "[a-z0-9/_-]{0,16}",
+            kept_key in "[a-z]{2,6}".prop_filter("non-tracker", |k| {
+                !k.starts_with("utm_")
+                    && !matches!(
+                        k.as_str(),
+                        "_hsenc" | "_hsmi" | "dclid" | "fbclid" | "gbraid" | "gclid" | "igshid"
+                            | "mc_cid" | "mc_eid" | "mkt_tok" | "msclkid" | "ttclid" | "twclid"
+                            | "wbraid" | "yclid" | "si" | "igsh" | "s" | "t"
+                    )
+            }),
+            kept_val in "[a-z0-9]{1,8}",
+            tracker in proptest::prop_oneof!["utm_source", "UTM_CAMPAIGN", "fbclid", "GCLID", "mc_eid"],
+            tracker_val in "[a-z0-9]{1,8}",
+            frag in proptest::prop_oneof!["", "top", "utm_source=kept"],
+        ) {
+            let d = format!("{a}.{b}");
+            let suffix = if frag.is_empty() { String::new() } else { format!("#{frag}") };
+            let url = format!("https://{d}/{path}?{tracker}={tracker_val}&{kept_key}={kept_val}{suffix}");
+            let cleaned = clean_link(&url);
+            proptest::prop_assert_eq!(clean_link(&cleaned), cleaned.clone());
+            proptest::prop_assert_eq!(cleaned, format!("https://{d}/{path}?{kept_key}={kept_val}{suffix}"));
+        }
+
+        #[test]
+        fn clean_link_keeps_site_specific_params_off_other_hosts(
+            a in "[a-z][a-z0-9]{0,7}",
+            b in "[a-z][a-z0-9]{0,7}",
+            key in proptest::prop_oneof!["si", "igsh", "s", "t"],
+            val in "[a-z0-9]{1,8}",
+        ) {
+            let d = format!("{a}.{b}");
+            proptest::prop_assume!(!matches!(
+                d.as_str(),
+                "youtube.com" | "youtu.be" | "instagram.com" | "x.com" | "twitter.com"
+            ));
+            let url = format!("https://{d}/p?{key}={val}");
+            proptest::prop_assert_eq!(clean_link(&url), url);
+        }
     }
 }

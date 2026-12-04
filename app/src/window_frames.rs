@@ -8,7 +8,10 @@ pub struct Frame {
 
 impl Frame {
     pub fn is_empty(&self) -> bool {
-        self.width <= 0. || self.height <= 0.
+        let finite = [self.x, self.y, self.width, self.height]
+            .iter()
+            .all(|each| each.is_finite());
+        !finite || !(self.width > 0. && self.height > 0.)
     }
 
     fn holds(&self, x: f64, y: f64) -> bool {
@@ -26,15 +29,16 @@ pub fn place(saved: Frame, screens: &[Frame]) -> Option<Frame> {
     if saved.is_empty() {
         return None;
     }
-    if screens.is_empty() {
-        return Some(saved);
+    match screen_of(saved, screens) {
+        Some(screen) => Some(inside(saved, screen)),
+        None => Some(saved),
     }
-    Some(inside(saved, screen_of(saved, screens)?))
 }
 
 fn screen_of<'a>(frame: Frame, screens: &'a [Frame]) -> Option<&'a Frame> {
+    let screens = screens.iter().filter(|screen| !screen.is_empty());
+    let first = screens.clone().next();
     screens
-        .iter()
         .map(|screen| (screen, frame.overlap(screen)))
         .filter(|&(_, overlap)| overlap > 0.)
         .fold(None, |best: Option<(&Frame, f64)>, each| match best {
@@ -42,15 +46,15 @@ fn screen_of<'a>(frame: Frame, screens: &'a [Frame]) -> Option<&'a Frame> {
             _ => Some(each),
         })
         .map(|(screen, _)| screen)
-        .or(screens.first())
+        .or(first)
 }
 
 fn inside(frame: Frame, screen: &Frame) -> Frame {
     let width = frame.width.min(screen.width);
     let height = frame.height.min(screen.height);
     Frame {
-        x: frame.x.clamp(screen.x, screen.x + screen.width - width),
-        y: frame.y.clamp(screen.y, screen.y + screen.height - height),
+        x: frame.x.min(screen.x + screen.width - width).max(screen.x),
+        y: frame.y.min(screen.y + screen.height - height).max(screen.y),
         width,
         height,
     }
@@ -68,9 +72,6 @@ pub fn over(opener: Frame, size: (f64, f64), screens: &[Frame]) -> Frame {
         width,
         height,
     };
-    if screens.is_empty() {
-        return centred;
-    }
     screen_of(opener, screens).map_or(centred, |screen| inside(centred, screen))
 }
 
@@ -367,5 +368,121 @@ mod tests {
             off.x + off.width <= LAPTOP.x + LAPTOP.width && off.y >= LAPTOP.y,
             "{off:?}"
         );
+    }
+
+    fn layout() -> impl Strategy<Value = Vec<Frame>> {
+        let screen = (-6000i32..6000, -3000i32..3000, 1i32..5000, 1i32..3000)
+            .prop_map(|(x, y, w, h)| frame(x.into(), y.into(), w.into(), h.into()));
+        prop::collection::vec(screen, 1..4)
+    }
+
+    fn any_frame() -> impl Strategy<Value = Frame> {
+        let number = prop_oneof![
+            4 => -1e5..1e5f64,
+            1 => any::<f64>(),
+            1 => prop::sample::select(&[0., -0., -1., f64::NAN, f64::INFINITY, f64::NEG_INFINITY, f64::MAX, f64::MIN_POSITIVE, 1e300][..]),
+        ];
+        (number.clone(), number.clone(), number.clone(), number)
+            .prop_map(|(x, y, width, height)| frame(x, y, width, height))
+    }
+
+    fn within(placed: &Frame, screens: &[Frame]) -> bool {
+        const ROUNDING: f64 = 1e-6;
+        screens.iter().any(|screen| {
+            placed.x >= screen.x
+                && placed.y >= screen.y
+                && placed.x + placed.width <= screen.x + screen.width + ROUNDING
+                && placed.y + placed.height <= screen.y + screen.height + ROUNDING
+        })
+    }
+
+    use proptest::prelude::*;
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(1024))]
+
+        #[test]
+        fn no_numbers_at_all_make_placing_panic(
+            saved in any_frame(),
+            screens in prop::collection::vec(any_frame(), 0..4),
+            size in (any::<f64>(), any::<f64>()),
+            pointer in (any::<f64>(), any::<f64>()),
+            asked in prop::option::of((any::<f64>(), any::<f64>())),
+        ) {
+            if let Some(placed) = place(saved, &screens) {
+                prop_assert!(!placed.is_empty(), "{placed:?} from {saved:?} on {screens:?}");
+            }
+            let _ = over(saved, size, &screens);
+            let _ = raised(saved, &screens);
+            let _ = on_screen_of(pointer, size, &screens);
+            let _ = popup(saved, size, asked, &screens);
+        }
+
+        #[test]
+        fn a_placed_frame_is_whole_and_on_a_screen(
+            saved in (-20_000i32..20_000, -20_000i32..20_000, 1i32..9000, 1i32..9000),
+            screens in layout(),
+            broken in prop::collection::vec(any_frame().prop_filter("a broken screen", Frame::is_empty), 0..3),
+        ) {
+            let saved = frame(saved.0.into(), saved.1.into(), saved.2.into(), saved.3.into());
+            let all: Vec<Frame> = broken.iter().copied().chain(screens.iter().copied()).collect();
+            let usable: Vec<Frame> = all.iter().copied().filter(|each| !each.is_empty()).collect();
+            let placed = place(saved, &all).expect("a whole frame is placed");
+            prop_assert!(!placed.is_empty());
+            prop_assert!(placed.width <= saved.width && placed.height <= saved.height);
+            prop_assert!(within(&placed, &usable), "{placed:?} on {usable:?}");
+            if within(&saved, &usable) {
+                prop_assert_eq!(placed, saved);
+            }
+            prop_assert_eq!(place(placed, &all), Some(placed));
+        }
+
+        #[test]
+        fn an_opened_window_is_on_its_openers_screen(
+            opener in (-8000i32..8000, -4000i32..4000, 1i32..4000, 1i32..3000),
+            size in (1i32..3000, 1i32..3000),
+            screens in layout(),
+        ) {
+            let opener = frame(opener.0.into(), opener.1.into(), opener.2.into(), opener.3.into());
+            let size = (f64::from(size.0), f64::from(size.1));
+            let opened = over(opener, size, &screens);
+            prop_assert!(!opened.is_empty());
+            prop_assert!(within(&opened, &screens), "{opened:?} on {screens:?}");
+            prop_assert_eq!(whole_point((opened.x, opened.y)), (opened.x, opened.y));
+        }
+
+        #[test]
+        fn a_popup_has_room_and_stays_on_a_screen(
+            opener in (-8000i32..8000, -4000i32..4000, 300i32..4000, 300i32..3000),
+            content in (-50i32..4000, -50i32..4000),
+            asked in prop::option::of((-20_000i32..20_000, -20_000i32..20_000)),
+            screens in layout(),
+        ) {
+            let opener = frame(opener.0.into(), opener.1.into(), opener.2.into(), opener.3.into());
+            let content = (f64::from(content.0), f64::from(content.1));
+            let asked = asked.map(|(x, y)| (f64::from(x), f64::from(y)));
+            let popped = popup(opener, content, asked, &screens);
+            prop_assert!(!popped.is_empty());
+            prop_assert!(within(&popped, &screens), "{popped:?} on {screens:?}");
+        }
+
+        #[test]
+        fn a_little_window_opens_on_the_pointers_screen(
+            pointer in (-8000i32..8000, -4000i32..4000),
+            size in (1i32..3000, 1i32..3000),
+            screens in layout(),
+        ) {
+            let pointer = (f64::from(pointer.0), f64::from(pointer.1));
+            let size = (f64::from(size.0), f64::from(size.1));
+            let pointed = screens.iter().find(|screen| screen.holds(pointer.0, pointer.1));
+            let opened = on_screen_of(pointer, size, &screens);
+            prop_assert_eq!(opened.is_some(), pointed.is_some());
+            if let (Some(opened), Some(screen)) = (opened, pointed) {
+                prop_assert_eq!((opened.width, opened.height), size);
+                if size.0 <= screen.width && size.1 <= screen.height {
+                    prop_assert!(opened.y >= screen.y && opened.y + opened.height <= screen.y + screen.height + 1.);
+                }
+            }
+        }
     }
 }

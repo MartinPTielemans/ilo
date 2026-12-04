@@ -64,21 +64,11 @@ impl Sites {
 }
 
 pub fn site(url: &str) -> Option<String> {
-    let (scheme, rest) = url.split_once("://")?;
+    let (scheme, _) = url.split_once("://")?;
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
         return None;
     }
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let host = authority
-        .rsplit_once('@')
-        .map_or(authority, |(_, host)| host);
-    let host = match host.rfind(':') {
-        Some(at) if !host[at..].contains(']') => &host[..at],
-        _ => host,
-    };
-    let host = host.to_ascii_lowercase();
-    let host = host.strip_prefix("www.").unwrap_or(&host);
-    (!host.is_empty()).then(|| host.to_string())
+    crate::agents::fence::host_of(url)
 }
 
 #[cfg(test)]
@@ -98,6 +88,18 @@ mod tests {
         assert_eq!(site("https://[::1]:443/").as_deref(), Some("[::1]"));
         assert_eq!(site("file:///tmp/a.html"), None);
         assert_eq!(site("about:blank"), None);
+        assert_eq!(
+            site("https://work.example\\@personal.example/").as_deref(),
+            Some("work.example")
+        );
+        assert_eq!(
+            site("https://WWW.Example.COM.:8443/").as_deref(),
+            Some("example.com")
+        );
+        assert_eq!(
+            site("https://Bücher.example/").as_deref(),
+            Some("xn--bcher-kva.example")
+        );
     }
 
     #[test]
@@ -121,5 +123,87 @@ mod tests {
         assert!(renamed.keep_profiles(&["Default"]));
         assert_eq!(renamed.profile("https://news.example/"), None);
         assert_eq!(renamed.profile("https://example.com/"), Some("Default"));
+    }
+
+    use proptest::prelude::*;
+
+    const PIECES: &[&str] = &[
+        "https://",
+        "HTTP://",
+        "http://",
+        "file://",
+        "chrome://",
+        "javascript:",
+        "://",
+        "www.",
+        "WWW.",
+        "example",
+        "Example",
+        "com",
+        ".",
+        "..",
+        ":",
+        ":8443",
+        "@",
+        "user:pass@",
+        "\\",
+        "/",
+        "?",
+        "#",
+        "[::1]",
+        "[",
+        "]",
+        "ü",
+        "例え",
+        " ",
+        "\t",
+        "%40",
+        "%2F",
+    ];
+
+    fn url() -> impl Strategy<Value = String> {
+        prop_oneof![
+            4 => prop::collection::vec(prop::sample::select(PIECES), 0..12)
+                .prop_map(|pieces| pieces.concat()),
+            1 => any::<String>(),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(2048))]
+
+        #[test]
+        fn a_site_is_the_host_a_browser_goes_to(url in url()) {
+            let Some(found) = site(&url) else {
+                return Ok(());
+            };
+            let parsed = url::Url::parse(url.trim()).expect("a site comes from an address");
+            prop_assert!(matches!(parsed.scheme(), "http" | "https"));
+            let host = parsed.host_str().expect("an http address has a host");
+            let host = host.trim_end_matches('.');
+            prop_assert_eq!(host.strip_prefix("www.").unwrap_or(host), found.as_str());
+            prop_assert!(!found.is_empty() && found == found.to_lowercase() && found.is_ascii());
+            if !found.starts_with("www.") {
+                prop_assert_eq!(site(&format!("https://{found}/")), Some(found.clone()));
+            }
+        }
+
+        #[test]
+        fn the_sites_text_reads_back_as_it_was(
+            pairs in prop::collection::vec(("[a-vx-z][a-z]{0,7}\\.[a-z]{2,4}", "[A-Za-z ]{1,10}"), 0..8),
+        ) {
+            let mut sites = Sites::default();
+            for (host, profile) in &pairs {
+                sites.remember(&format!("https://{host}/"), profile);
+            }
+            let read = Sites::parse(&sites.to_text());
+            prop_assert_eq!(&read, &sites);
+            for (host, _) in &pairs {
+                let last = pairs.iter().rev().find(|(each, _)| each == host).map(|(_, profile)| profile.as_str());
+                prop_assert_eq!(read.profile(&format!("http://WWW.{host}:80/x")), last);
+            }
+            let hosts: std::collections::HashSet<&String> = sites.sites.iter().map(|(host, _)| host).collect();
+            prop_assert_eq!(hosts.len(), sites.sites.len());
+        }
     }
 }

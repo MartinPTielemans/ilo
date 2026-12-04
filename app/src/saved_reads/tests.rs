@@ -970,3 +970,127 @@ fn text_is_one_plain_line_clipped() {
     assert_eq!(super::text("a\u{200B}b\n\n c\u{2800}d", 40), "ab c d");
     assert_eq!(super::text("abcdef", 3), "abc…");
 }
+
+mod properties {
+    use proptest::prelude::*;
+    use serde_json::json;
+    use url::Url;
+
+    use super::super::definition::{Definition, safe_pattern};
+    use super::{params, stays};
+
+    const PATTERN_PIECES: &[&str] = &[
+        "a", "Z", "0", "-", "_", "~", "\\.", "\\-", "\\d", "\\w", "\\s", "\\S", "\\/", "\\",
+        "[a-z]", "[0-9.]", "[A-Z_~-]", "[a-\\d]", "[9-0]", "[^a]", "[", "]", "(", ")", "(?:",
+        "(?i)", "|", "+", "*", "?", "{1,3}", "{2}", "{1,}", "{,3}", "{999}", "{", "}", ".", "%",
+        "/", "#", "é", "^", "$",
+    ];
+
+    fn pattern() -> impl Strategy<Value = String> {
+        prop_oneof![
+            5 => prop::collection::vec(prop::sample::select(PATTERN_PIECES), 1..10)
+                .prop_map(|pieces| pieces.concat()),
+            1 => any::<String>(),
+        ]
+    }
+
+    const VALUE_PIECES: &[&str] = &[
+        "A", "z", "1", "-", "_", "~", ".", "..", "/", "\\", "%2F", "%2e", "%", "?", "#", "@", ":",
+        " ", "é", "١", "\u{200B}", "\n",
+    ];
+
+    fn value() -> impl Strategy<Value = String> {
+        prop_oneof![
+            5 => prop::collection::vec(prop::sample::select(VALUE_PIECES), 0..8)
+                .prop_map(|pieces| pieces.concat()),
+            1 => any::<String>(),
+        ]
+    }
+
+    const SITE_PIECES: &[&str] = &[
+        "https://",
+        "HTTP://",
+        "http://",
+        "ftp://",
+        "javascript:",
+        "shop.example",
+        "SHOP.Example",
+        "Bücher.example",
+        ".",
+        ":",
+        ":443",
+        ":80",
+        ":8443",
+        "@",
+        "user@",
+        "\\",
+        "/",
+        "/x",
+        "?",
+        "#",
+        "[::1]",
+        " ",
+        "%2F",
+    ];
+
+    fn site() -> impl Strategy<Value = String> {
+        prop::collection::vec(prop::sample::select(SITE_PIECES), 1..6)
+            .prop_map(|pieces| pieces.concat())
+    }
+
+    fn read_with(pattern: &str) -> Option<Definition> {
+        Definition::parse(&json!({
+            "name": "item",
+            "site": super::SITE,
+            "kind": "json",
+            "url": "/items/{id}",
+            "params": { "id": { "type": "text", "pattern": pattern } },
+            "columns": [{ "name": "name", "type": "text", "from": "name" }],
+        }))
+        .ok()
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(1024))]
+
+        #[test]
+        fn an_allowed_pattern_lets_no_value_off_its_path(pattern in pattern(), values in prop::collection::vec(value(), 1..6)) {
+            let allowed = safe_pattern(&pattern).is_ok();
+            let read = read_with(&pattern);
+            prop_assert_eq!(read.is_some(), allowed);
+            let Some(read) = read else {
+                return Ok(());
+            };
+            let whole = fancy_regex::Regex::new(&format!("^(?:{pattern})$")).unwrap();
+            for bad in ["/", "?", "#", "\\", "%2F", "a b", "a/b"] {
+                prop_assert!(!whole.is_match(bad).unwrap_or(false), "{pattern} matched {bad:?}");
+            }
+            for value in values {
+                if let Ok(url) = super::super::address(&read, &params(&[("id", json!(value))])) {
+                    prop_assert!(stays(&url), "{value:?} went to {url} under {pattern}");
+                }
+            }
+        }
+
+        #[test]
+        fn a_site_is_one_origin_written_one_way(site in site()) {
+            let mut value = super::item().to_json();
+            value["site"] = json!(site);
+            let Ok(read) = Definition::parse(&value) else {
+                return Ok(());
+            };
+            let parsed = Url::parse(&site).expect("a kept site is an address");
+            prop_assert!(matches!(parsed.scheme(), "http" | "https"));
+            prop_assert_eq!(parsed.path(), "/");
+            prop_assert!(parsed.query().is_none() && parsed.fragment().is_none());
+            prop_assert!(parsed.username().is_empty() && parsed.password().is_none());
+            prop_assert!(!read.site.contains(['\\', '@', ' ', '?', '#']));
+            prop_assert_eq!(&read.site, &parsed.origin().ascii_serialization());
+            prop_assert!(read.site.is_ascii() && !read.site.ends_with('/'));
+            prop_assert_eq!(Definition::parse(&read.to_json()), Ok(read.clone()));
+            let mut again = read.to_json();
+            again["site"] = json!(read.site.clone());
+            prop_assert_eq!(Definition::parse(&again).map(|read| read.site), Ok(read.site.clone()));
+        }
+    }
+}

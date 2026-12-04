@@ -433,4 +433,45 @@ mod tests {
         let kept = fs::read_to_string(ilo.join(crate::agents::SAVED)).unwrap();
         assert_eq!(kept, saved.to_string(), "the old profile's agents changed");
     }
+
+    use proptest::prelude::*;
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(1024))]
+
+        #[test]
+        fn a_lock_is_held_only_by_this_computer_and_a_live_process(
+            host in prop_oneof!["[a-zA-Z0-9.-]{0,20}", any::<String>()],
+            other in prop_oneof!["[a-zA-Z0-9.-]{0,20}", any::<String>()],
+            pid in 1i32..=i32::MAX,
+            lock in any::<String>(),
+        ) {
+            let lock_of = format!("{host}-{pid}");
+            prop_assert!(held(&lock_of, &host, |each| each == pid));
+            prop_assert!(!held(&lock_of, &host, |_| false));
+            prop_assert_eq!(held(&lock_of, &other, |_| true), other == host);
+            if held(&lock, &host, |_| true) {
+                let (named, number) = lock.rsplit_once('-').unwrap();
+                prop_assert_eq!(named, host.as_str());
+                prop_assert!(number.parse::<i32>().is_ok_and(|number| number > 0));
+            }
+            let (zero, negative) = (format!("{host}-0"), format!("{host}--{pid}"));
+            prop_assert!(!held(&zero, &host, |_| true));
+            prop_assert!(!held(&negative, &host, |_| true));
+        }
+
+        #[test]
+        fn the_landing_is_beside_the_profile_and_never_it(
+            parts in prop::collection::vec("[^/\\x00]{1,12}", 1..5),
+        ) {
+            prop_assume!(parts.iter().all(|part| part != "." && part != ".."));
+            let to: PathBuf = std::iter::once("/tmp".to_string()).chain(parts).collect();
+            let landing = landing(&to).unwrap();
+            prop_assert_eq!(landing.parent(), to.parent());
+            prop_assert_ne!(&landing, &to);
+            let mut name = to.file_name().unwrap().to_os_string();
+            name.push(UNFINISHED);
+            prop_assert_eq!(landing.file_name(), Some(name.as_os_str()));
+        }
+    }
 }

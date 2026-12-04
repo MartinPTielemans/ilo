@@ -15,11 +15,9 @@ pub(crate) struct Video {
     pub(crate) pixels: Vec<u8>,
 }
 
-impl Drop for Engine {
+impl Drop for Video {
     fn drop(&mut self) {
-        for (_, video) in self.videos.take() {
-            unsafe { platform::host_video_close(video.player) };
-        }
+        unsafe { platform::host_video_close(self.player) };
     }
 }
 
@@ -277,8 +275,13 @@ impl Browser for Engine {
     }
 
     fn show_drop_targets(&self, shown: bool, cx: &mut App) {
+        let window = self.window;
         let ui_view = self.ui_view;
-        cx.defer(move |cx| drop_targets::show(shown, ui_view, cx));
+        cx.defer(move |cx| {
+            if WINDOWS.with_borrow(|windows| windows.iter().any(|w| w.id == window)) {
+                drop_targets::show(shown, ui_view, cx);
+            }
+        });
     }
 
     fn pointer(&self, _: &mut App) -> Option<Point<Pixels>> {
@@ -533,9 +536,7 @@ impl Browser for Engine {
     }
 
     fn close_video(&self, id: u64, _: &mut App) {
-        if let Some(video) = self.videos.borrow_mut().remove(&id) {
-            unsafe { platform::host_video_close(video.player) };
-        }
+        self.videos.borrow_mut().remove(&id);
     }
 
     fn list_captures(&self, cx: &mut App) {

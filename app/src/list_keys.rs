@@ -458,4 +458,67 @@ mod tests {
             );
         }
     }
+
+    proptest::proptest! {
+        #[test]
+        fn a_key_only_ever_lands_inside_the_list(
+            vertical in proptest::bool::ANY,
+            wrap in proptest::bool::ANY,
+            follows in proptest::bool::ANY,
+            at in proptest::option::of(0usize..12),
+            count in 0usize..10,
+            keys in proptest::sample::select(vec![
+                "up", "down", "left", "right", "alt-up", "alt-down", "home", "end",
+                "pageup", "pagedown", "enter", "space", "a", "shift-down", "cmd-up",
+            ]),
+        ) {
+            let list = ListKeys {
+                axis: if vertical { Axis::Vertical } else { Axis::Horizontal },
+                ends: if wrap { Ends::Wrap } else { Ends::Stop },
+                follows,
+                types: true,
+            };
+            match list.step(&press(keys), at, count) {
+                Some(Step::To(to) | Step::Choose(to)) => proptest::prop_assert!(to < count),
+                Some(Step::Type(_)) | None => {}
+            }
+        }
+
+        #[test]
+        fn a_wrapping_list_comes_round_to_where_it_started(count in 1usize..10, from in 0usize..10) {
+            let from = from % count;
+            let on = walk(RING, Some(from), count, &vec!["down"; count]);
+            proptest::prop_assert_eq!(on, Some(from));
+            let back = walk(RING, Some(from), count, &vec!["up"; count]);
+            proptest::prop_assert_eq!(back, Some(from));
+        }
+
+        #[test]
+        fn the_keyboard_goes_to_a_row_still_there(
+            before in proptest::collection::vec(0u8..12, 0..10),
+            keep in proptest::collection::vec(proptest::bool::ANY, 10),
+            keyed in 0u8..12,
+        ) {
+            let now: Vec<u8> = (before.iter().zip(&keep)).filter(|(_, kept)| **kept).map(|(row, _)| *row).collect();
+            match took_place(&keyed, &before, &now) {
+                Some(row) => proptest::prop_assert!(now.contains(&row)),
+                None => proptest::prop_assert!(!now.contains(&keyed) && (!before.contains(&keyed) || now.iter().all(|row| !before.contains(row)))),
+            }
+        }
+
+        #[test]
+        fn type_ahead_finds_only_a_title_it_names(
+            typed in "\\PC{1,3}",
+            titles in proptest::collection::vec("\\PC{0,6}", 0..8),
+            at in proptest::option::of(0usize..10),
+        ) {
+            let mut ahead = TypeAhead::default();
+            let now = Instant::now();
+            for c in typed.chars() {
+                if let Some(found) = ahead.find(c, now, at, &titles) {
+                    proptest::prop_assert!(found < titles.len());
+                }
+            }
+        }
+    }
 }

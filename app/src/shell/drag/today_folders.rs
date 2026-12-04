@@ -12,11 +12,6 @@ fn today_folder(open: bool) -> Folders {
     }
 }
 
-#[test]
-fn this_header_makes_todays_folders() {
-    const { assert!(cfg!(today_folders)) };
-}
-
 #[gpui::test]
 fn a_todays_folder_is_a_line_above_its_tabs(cx: &mut TestAppContext) {
     let (shell, _) = shell_with(cx, &[1], &[4, 5, 6, 7], today_folder(true));

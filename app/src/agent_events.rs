@@ -123,7 +123,6 @@ pub(crate) unsafe extern "C" fn tab_text(
     agents_core::update(move |agents, cx| agents.text_read(request, text, cx));
 }
 
-#[cfg(header_held_page)]
 pub(crate) unsafe extern "C" fn held_page(
     _: *mut c_void,
     tab: bc::bc_id,
@@ -139,7 +138,6 @@ pub(crate) unsafe extern "C" fn held_page(
     update_app_later(move |cx| browser::agents::held_page(tab, page, cx));
 }
 
-#[cfg(header_held_files)]
 pub(crate) unsafe extern "C" fn held_files_chosen(_: *mut c_void, tab: bc::bc_id) {
     update_app_later(move |cx| browser::agents::held_files_chosen(tab, cx));
 }

@@ -28,7 +28,6 @@ fn call<T>(core: impl FnOnce() -> T) -> T {
 
 struct Core;
 
-#[cfg(header_space_private)]
 fn private_space_for(agent: &str, agent_name: &str, like: u64) -> u64 {
     let (Ok(id), Ok(named)) = (CString::new(agent), CString::new(agent_name)) else {
         return 0;
@@ -40,24 +39,12 @@ fn private_space_for(agent: &str, agent_name: &str, like: u64) -> u64 {
     space
 }
 
-#[cfg(not(header_space_private))]
-fn private_space_for(agent: &str, _: &str, like: u64) -> u64 {
-    log!("browser: no off-the-record space for agent {agent} from space {like}");
-    0
-}
-
-#[cfg(header_agent_pause_media)]
 fn pause_media_of(agent: &str) {
     let Ok(id) = CString::new(agent) else {
         return;
     };
     log!("browser: task {agent} pauses its media");
     unsafe { bc::bc_agent_pause_media(id.as_ptr()) };
-}
-
-#[cfg(not(header_agent_pause_media))]
-fn pause_media_of(agent: &str) {
-    log!("browser: no media pause for task {agent}");
 }
 
 fn profile_search_url() -> Option<crate::bc_api::ProfileSearchUrl> {

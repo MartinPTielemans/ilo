@@ -2,6 +2,7 @@ use super::found::{Node, Tab, opens_here};
 use super::read::{folder_name, pinned};
 
 const DOCTYPE: &str = "<!doctype netscape-bookmark-file-1>";
+const DEEPEST: usize = 64;
 
 pub fn bookmarks(html: &str) -> Result<Vec<Node>, String> {
     let start = html.trim_start_matches('\u{feff}').trim_start();
@@ -13,6 +14,7 @@ pub fn bookmarks(html: &str) -> Result<Vec<Node>, String> {
     }
     let mut heading = String::new();
     let mut open: Vec<Folder> = Vec::new();
+    let mut folded = 0usize;
     let mut named: Option<(String, bool)> = None;
     let mut bar: Option<(String, Vec<Node>)> = None;
     let mut top: Option<Vec<Node>> = None;
@@ -45,12 +47,17 @@ pub fn bookmarks(html: &str) -> Result<Vec<Node>, String> {
             }
             "dl" => {
                 let (name, bar) = named.take().unwrap_or_default();
+                if open.len() > DEEPEST {
+                    folded += 1;
+                    continue;
+                }
                 open.push(Folder {
                     name,
                     bar,
                     children: Vec::new(),
                 });
             }
+            "/dl" if folded > 0 => folded -= 1,
             "/dl" => close(&mut open, &mut bar, &mut top),
             _ => {}
         }
@@ -170,8 +177,13 @@ fn attribute(attributes: &str, name: &str) -> Option<String> {
 
 fn text(rest: &mut &str, name: &str) -> String {
     let closing = format!("</{name}");
-    let lower = rest.to_ascii_lowercase();
-    let end = lower.find(&closing).unwrap_or(rest.len());
+    let end = (rest.match_indices("</"))
+        .map(|(at, _)| at)
+        .find(|&at| {
+            (rest.as_bytes().get(at..at + closing.len()))
+                .is_some_and(|tag| tag.eq_ignore_ascii_case(closing.as_bytes()))
+        })
+        .unwrap_or(rest.len());
     let said = unescape(&rest[..end]);
     *rest = &rest[end..];
     said.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -216,4 +228,86 @@ fn unescape(text: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn deepest(nodes: &[Node]) -> usize {
+        let mut deepest = 0;
+        let mut nodes = nodes;
+        while let Some(children) = nodes.iter().find_map(|node| match node {
+            Node::Folder { children, .. } => Some(children),
+            _ => None,
+        }) {
+            deepest += 1;
+            nodes = children;
+        }
+        deepest
+    }
+
+    #[test]
+    fn a_file_folded_deeper_than_any_browser_keeps_reading() {
+        let levels = 100_000;
+        let html = format!(
+            "{DOCTYPE}<DL><p>{}<DT><A HREF=\"https://example.com/\">Deep</A>",
+            "<DT><H3>Deep</H3><DL><p>".repeat(levels)
+        );
+        let pinned = bookmarks(&html).unwrap();
+        assert!((1..100).contains(&deepest(&pinned)), "{}", deepest(&pinned));
+    }
+
+    fn markup() -> impl proptest::strategy::Strategy<Value = String> {
+        use proptest::prelude::*;
+        let piece = prop_oneof![
+            Just("<DL><p>".to_string()),
+            Just("</DL>".to_string()),
+            Just("<DT><H3 PERSONAL_TOOLBAR_FOLDER=\"true\">".to_string()),
+            Just("<H3>".to_string()),
+            Just("</H3>".to_string()),
+            Just("<A HREF=\"https://example.com/\">".to_string()),
+            Just("<a href='http://x.example'>".to_string()),
+            Just("</A>".to_string()),
+            Just("<!--".to_string()),
+            Just("-->".to_string()),
+            Just("&amp;".to_string()),
+            Just("&#x1F600;".to_string()),
+            Just("&#99999999999;".to_string()),
+            "[<>&;#\"'= ]",
+            "\\PC{1,4}",
+        ];
+        proptest::collection::vec(piece, 0..40).prop_map(|pieces| pieces.concat())
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn any_file_reads_into_pages_that_open_here(
+            body in markup(),
+            head in proptest::prop_oneof![
+                proptest::strategy::Just(DOCTYPE.to_string()),
+                proptest::strategy::Just("\u{feff} <!DOCTYPE NETSCAPE-Bookmark-file-1>".to_string()),
+                "\\PC{0,40}",
+            ],
+        ) {
+            fn tabs(nodes: &[Node]) -> Vec<&Tab> {
+                nodes.iter().flat_map(|node| match node {
+                    Node::Tab(tab) => vec![tab],
+                    Node::Folder { children, .. } => tabs(children),
+                    Node::Split(split) => split.tabs.iter().collect(),
+                }).collect()
+            }
+            if let Ok(pinned) = bookmarks(&format!("{head}{body}")) {
+                for tab in tabs(&pinned) {
+                    proptest::prop_assert!(opens_here(&tab.url), "{}", tab.url);
+                }
+            }
+        }
+
+        #[test]
+        fn text_without_references_unescapes_to_itself(text in "[^&]{0,40}", any in "\\PC{0,40}") {
+            proptest::prop_assert_eq!(unescape(&text), text);
+            let _ = unescape(&any);
+        }
+    }
 }

@@ -741,6 +741,7 @@ dependencies = [
  "libc",
  "lyon",
  "plist",
+ "proptest",
  "pulldown-cmark",
  "raw-window-handle",
  "rusqlite",
