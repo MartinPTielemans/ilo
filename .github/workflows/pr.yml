@@ -37,7 +37,6 @@ jobs:
       app_windows: ${{ steps.proven.outputs.app_windows }}
       mac_syntax: ${{ steps.detect.outputs.mac_syntax }}
       check_scripts: ${{ steps.detect.outputs.check_scripts }}
-      mobile_ios: ${{ steps.proven.outputs.mobile_ios }}
       site: ${{ steps.detect.outputs.site }}
       abi_breaking: ${{ steps.detect.outputs.abi_breaking }}
       queued_heads: ${{ steps.detect.outputs.queued_heads }}
@@ -69,15 +68,13 @@ jobs:
           APP_LINUX: ${{ steps.detect.outputs.app_linux }}
           APP_MAC: ${{ steps.detect.outputs.app_mac }}
           APP_WINDOWS: ${{ steps.detect.outputs.app_windows }}
-          MOBILE_IOS: ${{ steps.detect.outputs.mobile_ios }}
         run: |
-          for job in core_linux app_linux app_mac app_windows mobile_ios; do
+          for job in core_linux app_linux app_mac app_windows; do
             case $job in
               core_linux) needed=$CORE_LINUX proofs=ci-core_linux ;;
               app_linux) needed=$APP_LINUX proofs='app-linux-fmt app-linux-test' ;;
               app_mac) needed=$APP_MAC proofs=ci-app_mac ;;
               app_windows) needed=$APP_WINDOWS proofs=app-windows-test ;;
-              mobile_ios) needed=$MOBILE_IOS proofs=ci-mobile_ios ;;
             esac
             if [ "$MAIN" = true ] && [ "$needed" = true ]; then
               needed=false
@@ -1307,15 +1304,8 @@ jobs:
       - name: The quarantine lists' format
         run: sh app/check/quarantine.sh lint --format
 
-  mobile_ios:
-    name: ilo for iPhone
-    needs: changes
-    if: needs.changes.outputs.mobile_ios == 'true'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/extras.yml
-    with:
-      ios: true
+  # iPhone CI is paused on PR/push while desktop Woven 2.0 is the active focus;
+  # run .github/workflows/extras.yml manually (workflow_dispatch, job=ios) when needed.
 
   site:
     name: Site
@@ -1449,7 +1439,7 @@ jobs:
   check:
     name: Check
     if: always() && github.event.action != 'destroyed'
-    needs: [changes, changes-tests, core_linux, core_linux-mac, app_linux-fmt, app_linux, app_linux-check, app_mac, app_windows, mac_syntax, mac_syntax-update-order, check_scripts, check_scripts-lints, mobile_ios, site]
+    needs: [changes, changes-tests, core_linux, core_linux-mac, app_linux-fmt, app_linux, app_linux-check, app_mac, app_windows, mac_syntax, mac_syntax-update-order, check_scripts, check_scripts-lints, site]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
