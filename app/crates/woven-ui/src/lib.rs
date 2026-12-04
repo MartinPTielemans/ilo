@@ -3,6 +3,8 @@ pub mod chrome;
 pub mod glass;
 pub mod layout;
 pub mod model;
+pub mod settings;
+pub mod stage;
 pub mod tokens;
 pub mod view;
 
