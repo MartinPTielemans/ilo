@@ -1,0 +1,634 @@
+use std::cell::RefCell;
+use std::ffi::c_void;
+use std::rc::Rc;
+
+use browser::command_bar::{Host as BarHost, Suggestion as Row};
+use browser::log;
+use browser::navigator::Navigator;
+use browser::shell::{Browser, Command};
+use gpui::{
+    App, Bounds, Context, Entity, Focusable, IntoElement, Render, SharedString, TitlebarOptions,
+    Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, div,
+    point, prelude::*, px, size,
+};
+use woven_ui::field::{
+    self, Composer, ComposerState, Effort, FieldAction, FieldAnchor, FieldHost, FieldMode,
+    ModelChoice, OneField, Placement, SUGGESTIONS, Submit, Suggestion, TREFOIL, TREFOIL_GAP,
+};
+use woven_ui::layout::Rect;
+use woven_ui::stage::{Command as StageCommand, Stage, StageHost, StageView};
+use woven_ui::tokens::{size as sizes, space};
+use woven_ui::{AgentSummary, Snapshot};
+
+use super::pill::SHADOW;
+use crate::{Bar, COMMAND_BAR, bc, ns_view, platform, update_app};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Shown {
+    Field {
+        window: bc::bc_id,
+        placement: Placement,
+        tab: u64,
+    },
+    Stage {
+        window: bc::bc_id,
+    },
+}
+
+impl Shown {
+    fn window(self) -> bc::bc_id {
+        match self {
+            Shown::Field { window, .. } | Shown::Stage { window } => window,
+        }
+    }
+}
+
+pub(super) fn knot_room(placement: Placement) -> f32 {
+    match placement {
+        Placement::EmptySpace => TREFOIL + TREFOIL_GAP,
+        Placement::NewTab | Placement::Address => 0.,
+    }
+}
+
+pub(super) fn field_height(
+    placement: Placement,
+    mode: FieldMode,
+    suggestions: usize,
+    menu: Option<usize>,
+    chips: usize,
+) -> f32 {
+    let list = |rows: usize, row: f32| {
+        let rows = rows as f32;
+        space::DETACHED + 2. * space::PILL_PAD + rows * row + (rows - 1.).max(0.) * space::LIST_GAP
+    };
+    let mut height = sizes::FIELD;
+    if placement.anchor() == FieldAnchor::Top && suggestions > 0 {
+        height += list(suggestions.min(SUGGESTIONS), sizes::CELL);
+    }
+    if mode == FieldMode::Ask {
+        height += space::DETACHED + sizes::COMPOSER;
+        if let Some(rows) = menu {
+            height += list(rows, sizes::CELL - 4.);
+        }
+    }
+    if placement == Placement::EmptySpace && chips > 0 {
+        let rows = chips.min(field::CHIPS).div_ceil(3) as f32;
+        height += space::SHEET_SECTION + rows * sizes::CELL + (rows - 1.) * space::DETACHED;
+    }
+    height + knot_room(placement)
+}
+
+pub(super) fn field_window(
+    placement: Placement,
+    viewport_width: f32,
+    viewport_height: f32,
+    height: f32,
+) -> Rect {
+    let pill_top = woven_ui::capsule::pill_top(0.);
+    let bar = field::frame(
+        placement.anchor(),
+        viewport_width,
+        viewport_height,
+        0.,
+        pill_top,
+    );
+    let top = (bar.y - knot_room(placement) - SHADOW).max(0.);
+    Rect {
+        x: (bar.x - SHADOW).max(0.),
+        y: top,
+        width: bar.width + 2. * SHADOW,
+        height: (height + 2. * SHADOW).min(viewport_height - top),
+    }
+}
+
+pub(super) fn effort_name(effort: Effort) -> &'static str {
+    match effort {
+        Effort::Low => "low",
+        Effort::Medium => "medium",
+        Effort::High => "high",
+    }
+}
+
+pub(super) fn suggestions(rows: &[Row]) -> Vec<Suggestion> {
+    (rows.iter())
+        .filter(|row| !row.url.is_empty())
+        .take(SUGGESTIONS)
+        .map(|row| Suggestion {
+            title: match row.text.is_empty() {
+                true => row.url.as_str().into(),
+                false => row.text.as_ref().into(),
+            },
+            url: row.url.as_str().into(),
+        })
+        .collect()
+}
+
+fn models(cx: &App) -> Vec<ModelChoice> {
+    let Some(agents) = browser::agents::global(cx) else {
+        return Vec::new();
+    };
+    let offered = browser::model_menu::offered(agents.read(cx));
+    (offered.agents.into_iter())
+        .flat_map(|agent| {
+            let listed = match agent.models.is_empty() {
+                true => vec![(
+                    agent.model_id.clone(),
+                    (agent.model.clone()).map_or_else(|| agent.name.to_string(), |m| m.to_string()),
+                )],
+                false => agent.models.clone(),
+            };
+            (listed.into_iter()).map(move |(id, label)| ModelChoice {
+                provider: agent.id.as_ref().into(),
+                id: id.into(),
+                label: label.into(),
+            })
+        })
+        .collect()
+}
+
+fn agent_named<'a>(agents: &'a [AgentSummary], name: &str) -> Option<&'a AgentSummary> {
+    (agents.iter()).find(|agent| agent.name.as_ref() == name || agent.id.as_ref() == name)
+}
+
+pub(crate) struct Modal {
+    field: Entity<OneField>,
+    stage: Option<Entity<StageView>>,
+    shown: Option<Shown>,
+    typed: String,
+    suggested: usize,
+    chips: usize,
+    viewport: (f32, f32),
+    ui_view: *mut c_void,
+}
+
+impl Modal {
+    fn fit(&mut self, cx: &mut Context<Self>) {
+        let Some(Shown::Field { placement, .. }) = self.shown else {
+            return;
+        };
+        let field = self.field.read(cx);
+        let menu = (field.composer().menu).map(|pill| field.composer().options(pill).len());
+        let height = field_height(placement, field.mode(), self.suggested, menu, self.chips);
+        let (width, viewport_height) = self.viewport;
+        let shown = field_window(placement, width, viewport_height, height);
+        unsafe { platform::host_set_overlay_height(COMMAND_BAR, shown.height.into()) };
+    }
+
+    fn typed(&mut self, cx: &mut Context<Self>) {
+        let Some(Shown::Field { .. }) = self.shown else {
+            return;
+        };
+        let field = self.field.read(cx);
+        let typed = field.input().read(cx).text().to_string();
+        if typed == self.typed {
+            return;
+        }
+        self.typed = typed;
+        if field.mode() == FieldMode::Search && !self.typed.trim().is_empty() {
+            BarHost::suggest(&Bar, None, &self.typed, false);
+        } else {
+            self.suggested = 0;
+            self.field
+                .update(cx, |field, cx| field.set_suggestions(Vec::new(), cx));
+            self.fit(cx);
+        }
+    }
+
+    fn hide(&mut self, cx: &mut Context<Self>) {
+        let Some(shown) = self.shown.take() else {
+            return;
+        };
+        self.stage = None;
+        self.suggested = 0;
+        self.typed.clear();
+        self.field
+            .update(cx, |field, cx| field.set_suggestions(Vec::new(), cx));
+        unsafe {
+            platform::host_hide_overlay(COMMAND_BAR);
+            bc::bc_window_focus_page(shown.window());
+        }
+        cx.notify();
+    }
+}
+
+impl Render for Modal {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let root = div().id("woven-modal").size_full();
+        match (self.shown, &self.stage) {
+            (Some(Shown::Stage { .. }), Some(stage)) => root.child(stage.clone()),
+            (Some(Shown::Field { placement, .. }), _) => root
+                .p(px(SHADOW))
+                .pt(px(SHADOW + knot_room(placement)))
+                .child(self.field.clone()),
+            _ => root,
+        }
+    }
+}
+
+thread_local! {
+    static MODAL: RefCell<Option<WindowHandle<Modal>>> = const { RefCell::new(None) };
+}
+
+fn modal() -> Option<WindowHandle<Modal>> {
+    MODAL.with_borrow(|modal| *modal)
+}
+
+struct FieldGlue;
+
+impl FieldHost for FieldGlue {
+    fn field(&self, action: FieldAction, cx: &mut App) {
+        let Some(modal) = modal() else {
+            return;
+        };
+        let shown = modal.read_with(cx, |modal, _| modal.shown).ok().flatten();
+        let Some(Shown::Field {
+            window,
+            placement,
+            tab,
+        }) = shown
+        else {
+            return;
+        };
+        match action {
+            FieldAction::Submit(Submit::Search(typed)) => {
+                let url = (Bar.typed_url(&typed)).or_else(|| Bar.search_url(None, &typed));
+                let Some(url) = url else {
+                    return;
+                };
+                log!("browser: ui2 field opens {placement:?}");
+                match placement {
+                    Placement::Address if tab != 0 => Bar.navigate(tab, &url, &typed),
+                    _ => Bar.open_tab(&url, &typed, false),
+                }
+            }
+            FieldAction::Submit(Submit::Ask {
+                prompt,
+                model,
+                effort,
+                tier,
+            }) => {
+                log!("browser: ui2 field asks {}", model.provider);
+                Bar.run_task_at_rest(
+                    &model.provider,
+                    &prompt,
+                    tier,
+                    Some(model.id.to_string()),
+                    Some(effort_name(effort)),
+                    Default::default(),
+                    Default::default(),
+                    Vec::new(),
+                    cx,
+                );
+            }
+            FieldAction::OpenPinned(pinned) => {
+                if let Some((_, engine, _)) = super::live(window) {
+                    Navigator::select_tab(engine.as_ref(), pinned, cx);
+                }
+            }
+            FieldAction::Dismiss => {}
+        }
+        _ = modal.update(cx, |modal, _, cx| modal.hide(cx));
+    }
+}
+
+struct StageGlue {
+    window: bc::bc_id,
+}
+
+impl StageHost for StageGlue {
+    fn stage(&self, command: StageCommand, cx: &mut App) {
+        let Some((shell, engine, _)) = super::live(self.window) else {
+            return;
+        };
+        log!("browser: ui2 stage {command:?}");
+        let leaves = match command {
+            StageCommand::Enter(space) => {
+                Navigator::select_space(engine.as_ref(), space, cx);
+                true
+            }
+            StageCommand::Leave => true,
+            StageCommand::NewSpace => {
+                shell.update(cx, |shell, cx| shell.run(Command::NewSpace, "ui2", cx));
+                true
+            }
+            StageCommand::Rename(space, name) => {
+                engine.rename_space(space, &name, cx);
+                false
+            }
+            StageCommand::Delete(space) => {
+                engine.delete_space(space, cx);
+                false
+            }
+            StageCommand::Restore(space, _) => {
+                engine.undo_delete_space(space.id, cx);
+                false
+            }
+            StageCommand::OpenAgent(name) => {
+                let agents = (super::snapshot_of(self.window, cx)).map(|s| s.agents);
+                if let Some(agent) = agents.as_deref().and_then(|all| agent_named(all, &name)) {
+                    super::show_task(&agent.id, cx);
+                }
+                true
+            }
+        };
+        if leaves && let Some(modal) = modal() {
+            _ = modal.update(cx, |modal, _, cx| modal.hide(cx));
+        }
+    }
+}
+
+pub(crate) fn open_modal(cx: &mut App) -> Option<*mut c_void> {
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+            point(px(0.), px(0.)),
+            size(px(sizes::FIELD_WIDTH), px(sizes::FIELD)),
+        ))),
+        titlebar: Some(TitlebarOptions {
+            title: None,
+            appears_transparent: true,
+            traffic_light_position: None,
+        }),
+        kind: WindowKind::Floating,
+        show: false,
+        focus: false,
+        is_movable: false,
+        is_resizable: false,
+        is_minimizable: false,
+        window_background: WindowBackgroundAppearance::Transparent,
+        ..Default::default()
+    };
+    let opened = cx.open_window(options, |window, cx| {
+        cx.new(|cx| {
+            let composer = ComposerState::new(Vec::new(), Composer::default());
+            let field =
+                cx.new(|cx| OneField::new(Rc::new(FieldGlue), Placement::NewTab, composer, cx));
+            cx.observe_in(&field, window, |modal: &mut Modal, _, _, cx| modal.fit(cx))
+                .detach();
+            let input = field.read(cx).input().clone();
+            cx.observe(&input, |modal: &mut Modal, _, cx| modal.typed(cx))
+                .detach();
+            Modal {
+                field,
+                stage: None,
+                shown: None,
+                typed: String::new(),
+                suggested: 0,
+                chips: 0,
+                viewport: (0., 0.),
+                ui_view: std::ptr::null_mut(),
+            }
+        })
+    });
+    let modal = match opened {
+        Ok(modal) => modal,
+        Err(error) => {
+            log!("browser: ui2 field couldn't open: {error}");
+            return None;
+        }
+    };
+    let view = modal.update(cx, |_, window, _| ns_view(window)).ok()?;
+    MODAL.set(Some(modal));
+    unsafe {
+        platform::host_add_overlay(COMMAND_BAR, view, 0., modal_dismissed);
+        platform::host_set_overlay_elevation(COMMAND_BAR, 0., 0., 0., 0., 0.);
+    }
+    log!("browser: ui2 field opened");
+    Some(view)
+}
+
+fn show(ui_view: *mut c_void, shown: Rect) {
+    unsafe {
+        platform::host_set_overlay_radius(COMMAND_BAR, 0.);
+        platform::host_set_overlay_height(COMMAND_BAR, shown.height.into());
+        platform::host_show_overlay(
+            COMMAND_BAR,
+            ui_view,
+            false,
+            shown.x.into(),
+            shown.y.into(),
+            shown.width.into(),
+        );
+        #[cfg(target_os = "macos")]
+        platform::host_take_overlay_keyboard(COMMAND_BAR);
+    }
+}
+
+fn viewport(snapshot: &Snapshot, cx: &App, window: bc::bc_id) -> (f32, f32) {
+    let height = (super::live(window)).map_or(0., |(shell, ..)| {
+        shell.read(cx).at_page_corner(0., 0., 0.).1.height.into()
+    });
+    (snapshot.window_width, height)
+}
+
+pub(crate) fn field(window: bc::bc_id, editing: Option<(u64, SharedString)>, cx: &mut App) {
+    let (Some(modal), Some((_, _, ui_view)), Some(snapshot)) =
+        (modal(), super::live(window), super::snapshot_of(window, cx))
+    else {
+        return;
+    };
+    let placement = match (&editing, snapshot.tabs.is_empty()) {
+        (Some(_), _) => Placement::Address,
+        (None, true) => Placement::EmptySpace,
+        (None, false) => Placement::NewTab,
+    };
+    log!("browser: ui2 field shown {placement:?}");
+    let pinned: Vec<_> = snapshot.pinned().cloned().collect();
+    let viewport = viewport(&snapshot, cx, window);
+    let models = models(cx);
+    _ = modal.update(cx, |modal, window_of, cx| {
+        modal.shown = Some(Shown::Field {
+            window,
+            placement,
+            tab: editing.as_ref().map_or(0, |(tab, _)| *tab),
+        });
+        modal.stage = None;
+        modal.viewport = viewport;
+        modal.ui_view = ui_view;
+        modal.chips = pinned.len();
+        modal.suggested = 0;
+        modal.typed.clear();
+        modal.field.update(cx, |field, cx| {
+            field.set_pinned(pinned, snapshot.surface, cx);
+            field.set_models(models, cx);
+            field.set_suggestions(Vec::new(), cx);
+            field.show(placement, FieldMode::Search, window_of, cx);
+        });
+        if let Some((_, url)) = editing {
+            let input = modal.field.read(cx).input().clone();
+            input.update(cx, |input, cx| {
+                input.set_text(url.clone(), url.len(), window_of, cx)
+            });
+        }
+        let height = field_height(placement, FieldMode::Search, 0, None, modal.chips);
+        show(
+            ui_view,
+            field_window(placement, viewport.0, viewport.1, height),
+        );
+        cx.notify();
+    });
+}
+
+pub(crate) fn suggested(text: String, rows: Vec<Row>, cx: &mut App) {
+    let Some(modal) = modal() else {
+        return;
+    };
+    _ = modal.update(cx, |modal, _, cx| {
+        if !matches!(modal.shown, Some(Shown::Field { .. })) || text != modal.typed {
+            return;
+        }
+        let rows = suggestions(&rows);
+        modal.suggested = rows.len();
+        modal
+            .field
+            .update(cx, |field, cx| field.set_suggestions(rows, cx));
+        modal.fit(cx);
+    });
+}
+
+pub(super) fn stage(window: bc::bc_id, cx: &mut App) {
+    let (Some(modal), Some((_, _, ui_view)), Some(snapshot)) =
+        (modal(), super::live(window), super::snapshot_of(window, cx))
+    else {
+        return;
+    };
+    log!("browser: ui2 stage shown");
+    let viewport = viewport(&snapshot, cx, window);
+    let stage = Stage::new(snapshot.spaces, snapshot.space_id, snapshot.agents);
+    _ = modal.update(cx, |modal, window_of, cx| {
+        let view = cx.new(|cx| StageView::new(Rc::new(StageGlue { window }), stage, cx));
+        window_of.focus(&view.focus_handle(cx), cx);
+        modal.stage = Some(view);
+        modal.shown = Some(Shown::Stage { window });
+        modal.viewport = viewport;
+        modal.ui_view = ui_view;
+        let (width, height) = viewport;
+        show(
+            ui_view,
+            Rect {
+                x: 0.,
+                y: 0.,
+                width,
+                height,
+            },
+        );
+        cx.notify();
+    });
+}
+
+pub(super) fn feed(window: bc::bc_id, snapshot: &Snapshot, cx: &mut App) {
+    let Some(modal) = modal() else {
+        return;
+    };
+    _ = modal.update(cx, |modal, _, cx| {
+        if modal.shown != Some(Shown::Stage { window }) {
+            return;
+        }
+        if let Some(stage) = &modal.stage {
+            let (spaces, agents) = (snapshot.spaces.clone(), snapshot.agents.clone());
+            stage.update(cx, |stage, cx| stage.set_spaces(spaces, agents, cx));
+        }
+    });
+}
+
+pub(crate) extern "C" fn modal_dismissed() {
+    update_app(|cx| {
+        if let Some(modal) = modal() {
+            _ = modal.update(cx, |modal, _, cx| {
+                if modal.shown.take().is_some() {
+                    modal.stage = None;
+                    modal.typed.clear();
+                    cx.notify();
+                }
+            });
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_tab_opens_dead_centre_and_the_address_opens_from_the_pill() {
+        let height = field_height(Placement::NewTab, FieldMode::Search, 0, None, 0);
+        assert_eq!(height, sizes::FIELD);
+        let centre = field_window(Placement::NewTab, 1200., 800., height);
+        assert_eq!(centre.y + SHADOW + sizes::FIELD / 2., 400.);
+        assert_eq!(centre.x + centre.width / 2., 600.);
+        let empty = field_window(
+            Placement::EmptySpace,
+            1200.,
+            800.,
+            field_height(Placement::EmptySpace, FieldMode::Search, 0, None, 0),
+        );
+        assert_eq!(
+            empty.y + SHADOW + TREFOIL + TREFOIL_GAP,
+            centre.y + SHADOW,
+            "the bar sits at the Empty Space height, the knot above it"
+        );
+        let top = field_window(Placement::Address, 1200., 800., height);
+        assert_eq!(top.y + SHADOW, woven_ui::capsule::pill_top(0.));
+    }
+
+    #[test]
+    fn the_window_grows_with_suggestions_composer_menu_and_chips() {
+        let bare = field_height(Placement::Address, FieldMode::Search, 0, None, 0);
+        let listed = field_height(Placement::Address, FieldMode::Search, 3, None, 0);
+        assert_eq!(
+            listed - bare,
+            space::DETACHED + 2. * space::PILL_PAD + 3. * sizes::CELL + 2. * space::LIST_GAP
+        );
+        let centred = field_height(Placement::NewTab, FieldMode::Search, 3, None, 0);
+        assert_eq!(centred, bare, "a centred field never lists suggestions");
+        let asking = field_height(Placement::NewTab, FieldMode::Ask, 0, None, 0);
+        assert_eq!(asking - bare, space::DETACHED + sizes::COMPOSER);
+        let menu = field_height(Placement::NewTab, FieldMode::Ask, 0, Some(3), 0);
+        assert!(menu > asking);
+        let chips = field_height(Placement::EmptySpace, FieldMode::Search, 0, None, 4);
+        let none = field_height(Placement::EmptySpace, FieldMode::Search, 0, None, 0);
+        assert_eq!(
+            chips - none,
+            space::SHEET_SECTION + 2. * sizes::CELL + space::DETACHED
+        );
+    }
+
+    #[test]
+    fn engine_suggestions_become_field_rows() {
+        let row = |url: &str, text: &str| Row {
+            url: url.into(),
+            text: SharedString::from(text.to_string()),
+            ..Row::default()
+        };
+        let rows = suggestions(&[
+            row("https://a.example/", "A"),
+            row("", "search for a"),
+            row("https://b.example/", ""),
+        ]);
+        let shown: Vec<(&str, &str)> = rows.iter().map(|r| (&*r.title, &*r.url)).collect();
+        assert_eq!(
+            shown,
+            [
+                ("A", "https://a.example/"),
+                ("https://b.example/", "https://b.example/")
+            ]
+        );
+        assert_eq!(
+            Effort::ALL.map(effort_name),
+            ["low", "medium", "high"],
+            "efforts use the CLI's names"
+        );
+    }
+
+    #[test]
+    fn the_stage_finds_an_agent_by_its_name() {
+        let agents = [
+            AgentSummary::new("task-1", "Research", woven_ui::AgentState::Working),
+            AgentSummary::new("task-2", "Inbox", woven_ui::AgentState::Waiting),
+        ];
+        assert_eq!(
+            agent_named(&agents, "Inbox").map(|a| &*a.id),
+            Some("task-2")
+        );
+        assert!(agent_named(&agents, "Nobody").is_none());
+    }
+}

@@ -480,12 +480,12 @@ pub(crate) fn with_overlays(show: impl FnOnce(&mut App) + 'static, cx: &mut App)
     }
 }
 
-fn navigator(
+fn engine(
     id: bc::bc_id,
     ui_view: *mut c_void,
     window: WindowHandle<Shell>,
     cx: &mut App,
-) -> Rc<dyn browser::navigator::Navigator> {
+) -> Rc<Engine> {
     let view = (window.update(cx, |_, window, _| ns_view(window))).unwrap_or(std::ptr::null_mut());
     Rc::new(Engine {
         window: id,
@@ -525,33 +525,42 @@ pub(crate) fn finish_opening(
         let selected = shell.read(cx).selected();
         offer::tab_shown(id, selected, cx);
     }
-    let children: Vec<AnyWindowHandle> = [
-        find_bar::open(
+    let woven: Vec<AnyWindowHandle> = match woven_ui::enabled() {
+        true => woven2::open(
             id,
+            shell.clone(),
+            engine(id, ui_view, window, cx),
             ui_view,
-            {
-                let shell = shell.downgrade();
-                move |cx, right, top, width| {
-                    let shell = shell.upgrade()?;
-                    Some(shell.read(cx).at_page_corner(right, top, width))
-                }
-            },
             cx,
         ),
+        false => Vec::new(),
+    };
+    let children: Vec<AnyWindowHandle> = [
+        (!woven_ui::enabled())
+            .then(|| {
+                find_bar::open(
+                    id,
+                    ui_view,
+                    {
+                        let shell = shell.downgrade();
+                        move |cx, right, top, width| {
+                            let shell = shell.upgrade()?;
+                            Some(shell.read(cx).at_page_corner(right, top, width))
+                        }
+                    },
+                    cx,
+                )
+            })
+            .flatten(),
         prompt.map(Into::into),
-        match woven_ui::enabled() {
-            true => woven2::open(
-                shell.clone(),
-                navigator(id, ui_view, window, cx),
-                ui_view,
-                cx,
-            ),
-            false => reveal::open(shell.clone(), ui_view, cx),
-        },
+        (!woven_ui::enabled())
+            .then(|| reveal::open(shell.clone(), ui_view, cx))
+            .flatten(),
         edge_knot::open(shell.clone(), ui_view, cx),
     ]
     .into_iter()
     .flatten()
+    .chain(woven)
     .collect();
     WINDOWS.with_borrow_mut(|windows| {
         if let Some(window) = windows.iter_mut().find(|window| window.id == id) {
@@ -609,7 +618,11 @@ pub(crate) fn finish_opening(
     };
     #[cfg(target_os = "linux")]
     reduce_motion::watch(cx);
-    if let Some(bar) = command_bar::open(Rc::new(Bar), cx)
+    if woven_ui::enabled() {
+        if let Some(view) = woven2::open_modal(cx) {
+            make_room(view, command_bar::ROOM);
+        }
+    } else if let Some(bar) = command_bar::open(Rc::new(Bar), cx)
         && let Ok(view) = bar.update(cx, |_, window, _| ns_view(window))
     {
         let radius = command_bar::RADIUS.into();
@@ -913,6 +926,7 @@ pub(crate) unsafe extern "C" fn window_closed(_: *mut c_void, id: bc::bc_id) {
             save_little_size(window.ui_view);
         }
         unsafe { platform::host_forget_window(window.ui_view) };
+        woven2::closed(id);
         update_app(|cx| {
             find_bar::window_closed(id, cx);
             offer::window_closed(id, cx);

@@ -573,5 +573,8 @@ pub(crate) unsafe extern "C" fn window_suggestions(
         })
         .collect();
     let text = string(text);
-    update_app(|cx| command_bar::suggested(text, rows, cx));
+    update_app(|cx| match woven_ui::enabled() {
+        true => crate::woven2::suggested(text, rows, cx),
+        false => command_bar::suggested(text, rows, cx),
+    });
 }

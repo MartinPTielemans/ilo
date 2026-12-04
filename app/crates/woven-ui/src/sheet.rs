@@ -1,11 +1,13 @@
 use std::time::Instant;
 
 use gpui::{
-    Context, FontWeight, MouseMoveEvent, SharedString, Stateful, div, prelude::*, px, rgba,
+    Context, FontWeight, MouseButton, MouseMoveEvent, NavigationDirection, SharedString, Stateful,
+    div, prelude::*, px, rgba,
 };
 
 use crate::agents_row;
 use crate::button::icon_button;
+use crate::capsule::SpaceStep;
 use crate::cell::{Cell, LIST_WIDTH, Look, TILE_WIDTH};
 use crate::icon::Icon;
 use crate::layout::{Pt, Rect, Surface};
@@ -112,7 +114,21 @@ pub fn scrubber(count: usize, current: Option<usize>) -> Option<(f32, f32)> {
     })
 }
 
+const BACK: MouseButton = MouseButton::Navigate(NavigationDirection::Back);
+const FORWARD: MouseButton = MouseButton::Navigate(NavigationDirection::Forward);
+
 impl WovenShell {
+    pub fn step_space(&mut self, step: SpaceStep, cx: &mut Context<Self>) {
+        let (before, after) = self.snapshot().neighbours();
+        let to = match step {
+            SpaceStep::Previous => before,
+            SpaceStep::Next => after,
+        };
+        if let Some(id) = to.map(|space| space.id) {
+            self.act(SheetAction::SwitchSpace(id), cx);
+        }
+    }
+
     fn header_row(
         &self,
         theme: &'static Theme,
@@ -128,6 +144,15 @@ impl WovenShell {
             .items_center()
             .justify_center()
             .gap(px(6.))
+            .id("woven-space-chip")
+            .on_mouse_down(
+                BACK,
+                cx.listener(|shell, _, _, cx| shell.step_space(SpaceStep::Previous, cx)),
+            )
+            .on_mouse_down(
+                FORWARD,
+                cx.listener(|shell, _, _, cx| shell.step_space(SpaceStep::Next, cx)),
+            )
             .children(parts.into_iter().enumerate().map(move |(at, part)| {
                 let id = part.id;
                 let entry = div()

@@ -414,8 +414,11 @@ impl Browser for Engine {
         url: SharedString,
         link: Point<Pixels>,
         page: (Bounds<Pixels>, f32),
-        _: &mut App,
+        cx: &mut App,
     ) {
+        if woven_ui::enabled() {
+            crate::woven2::peeked(self.window, Some(url.clone()), cx);
+        }
         open_preview_in(self.window, over, url, link, page, None);
     }
 
@@ -1913,8 +1916,13 @@ impl Browser for Engine {
         field: Option<Bounds<Pixels>>,
         cx: &mut App,
     ) {
+        let window = self.window;
         with_overlays(
-            move |cx| command_bar::show(editing, shown, tabs, field, cx),
+            move |cx| match woven_ui::enabled() && crate::woven2::field(window, editing.clone(), cx)
+            {
+                true => {}
+                false => command_bar::show(editing, shown, tabs, field, cx),
+            },
             cx,
         );
     }
@@ -2012,6 +2020,10 @@ impl Browser for Engine {
 
     fn find(&self, tab: u64, cx: &mut App) {
         let window = self.window;
+        if woven_ui::enabled() && crate::woven2::finds(window) {
+            unsafe { bc::bc_tab_find_open(tab, std::ptr::null_mut(), 0) };
+            return crate::woven2::find(window, tab, cx);
+        }
         with_overlays(move |cx| find_bar::show(window, tab, cx), cx);
     }
 

@@ -4,28 +4,82 @@ use std::rc::Rc;
 use browser::log;
 use browser::navigator::{Navigator, Security, SpaceState, TabState, Tabs};
 use gpui::{
-    App, AppContext, Bounds, TitlebarOptions, WeakEntity, WindowBounds, WindowOptions, point, px,
-    size,
+    AnyView, App, AppContext, Bounds, Context, Entity, IntoElement, Render, TitlebarOptions,
+    WeakEntity, Window, WindowBounds, WindowOptions, div, point, prelude::*, px, size,
 };
+use woven_ui::capsule::{CapsuleAction, CapsuleHost, CapsuleView};
+use woven_ui::field::{
+    self, Composer, ComposerState, FieldAction, FieldAnchor, FieldHost, FieldMode, ModelChoice,
+    OneField, Placement,
+};
+use woven_ui::layout::Rect;
+use woven_ui::model::{Archived, Download, Folder, Media};
+use woven_ui::onboarding::{
+    HostOs, OnboardingAction, OnboardingConfig, OnboardingHost, OnboardingState, OnboardingView,
+};
+use woven_ui::peek::{Peek, PeekAction, PeekHost, PeekKind, PeekView};
+use woven_ui::settings::{
+    AboutInfo, Change, Profile, Request, SettingsHost, SettingsState, SettingsView,
+};
+use woven_ui::stage::{Command as StageCommand, Stage as Overview, StageHost, StageView};
+use woven_ui::thread::{Message, Speaker, Thread, ThreadAction, ThreadHost, ThreadWorkspace, Tile};
 use woven_ui::{
-    ActivityEntry as LogLine, AgentState, AgentSummary as Agent, Answer, Handover, Move,
-    SheetAction, WovenShell,
+    ActivityEntry as LogLine, AgentState, AgentSummary as Agent, Answer, Handover, Move, PageState,
+    SecurityVerdict, SheetAction, Snapshot, SpaceSummary, TabInfo, WovenShell,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Scene {
-    Rail,
-    Agents,
+    Shell,
+    Sheet,
     Handoff,
+    Pill,
+    Field,
+    Peek,
+    Thread,
+    TileFocus,
+    Settings,
+    Onboarding,
+    Stage,
 }
 
 impl Scene {
+    #[cfg(test)]
+    pub(crate) const ALL: [Scene; 11] = [
+        Scene::Shell,
+        Scene::Sheet,
+        Scene::Handoff,
+        Scene::Pill,
+        Scene::Field,
+        Scene::Peek,
+        Scene::Thread,
+        Scene::TileFocus,
+        Scene::Settings,
+        Scene::Onboarding,
+        Scene::Stage,
+    ];
+
+    pub(crate) fn named(name: &str) -> Option<Scene> {
+        Some(match name {
+            "" | "shell" | "rail" => Scene::Shell,
+            "sheet" | "agents" => Scene::Sheet,
+            "handoff" => Scene::Handoff,
+            "pill" => Scene::Pill,
+            "field" => Scene::Field,
+            "peek" => Scene::Peek,
+            "thread" => Scene::Thread,
+            "tile-focus" => Scene::TileFocus,
+            "settings" => Scene::Settings,
+            "onboarding" => Scene::Onboarding,
+            "stage" => Scene::Stage,
+            _ => return None,
+        })
+    }
+
     pub(crate) fn asked() -> Option<Scene> {
         std::env::args().find_map(|arg| match arg.as_str() {
-            "--ui2" | "--ui2=rail" => Some(Scene::Rail),
-            "--ui2=agents" => Some(Scene::Agents),
-            "--ui2=handoff" => Some(Scene::Handoff),
-            _ => None,
+            "--ui2" => Some(Scene::Shell),
+            arg => Scene::named(arg.strip_prefix("--ui2=")?),
         })
     }
 
@@ -33,6 +87,7 @@ impl Scene {
         let working = Agent {
             doing: "Comparing three flights".into(),
             tab: Some(13),
+            site: "flights.example".into(),
             log: vec![LogLine {
                 action: "Read the page".into(),
                 site: "flights.example".into(),
@@ -41,27 +96,27 @@ impl Scene {
             }],
             ..Agent::new("research", "Research", AgentState::Working)
         };
+        let handing = Agent {
+            doing: "Paying for the order".into(),
+            tab: Some(14),
+            handover: Some(Handover {
+                tab: 14,
+                line: "Sign in, then hand the tab back.".into(),
+            }),
+            ..Agent::new("checkout", "Checkout", AgentState::Handoff)
+        };
         match self {
-            Scene::Rail => Vec::new(),
-            Scene::Agents => vec![
+            Scene::Shell | Scene::Pill | Scene::Field | Scene::Peek | Scene::Onboarding => {
+                Vec::new()
+            }
+            Scene::Sheet | Scene::Settings | Scene::Stage => vec![
                 working,
                 Agent {
                     doing: "Waiting for a reply".into(),
                     ..Agent::new("inbox", "Inbox", AgentState::Waiting)
                 },
             ],
-            Scene::Handoff => vec![
-                working,
-                Agent {
-                    doing: "Paying for the order".into(),
-                    tab: Some(14),
-                    handover: Some(Handover {
-                        tab: 14,
-                        line: "Sign in, then hand the tab back.".into(),
-                    }),
-                    ..Agent::new("checkout", "Checkout", AgentState::Handoff)
-                },
-            ],
+            Scene::Handoff | Scene::Thread | Scene::TileFocus => vec![working, handing],
         }
     }
 }
@@ -124,6 +179,7 @@ impl Still {
         self.done.borrow_mut().push(what);
     }
 
+    #[cfg(test)]
     pub(crate) fn take(&self) -> Vec<String> {
         self.done.take()
     }
@@ -225,25 +281,103 @@ impl Navigator for Still {
     }
 }
 
-pub(crate) struct Stage {
+pub(crate) fn spaces(tabs: &Tabs) -> Vec<SpaceSummary> {
+    (tabs.spaces.iter())
+        .map(|space| SpaceSummary {
+            id: space.id,
+            name: space.name.as_str().into(),
+            profile: "Personal".into(),
+            tabs: (space.tabs.iter())
+                .map(|tab| TabInfo {
+                    id: tab.id,
+                    title: tab.title.as_str().into(),
+                    url: tab.url.as_str().into(),
+                    pinned: tab.pinned,
+                })
+                .collect(),
+            selected: match space.id == tabs.space {
+                true => tabs.selected,
+                false => space.tabs.first().map_or(0, |tab| tab.id),
+            },
+        })
+        .collect()
+}
+
+fn page_of(url: &str) -> PageState {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    PageState {
+        host: rest.split('/').next().unwrap_or(rest).into(),
+        security: match Security::of(url) {
+            Security::Secure => SecurityVerdict::Secure,
+            Security::NotSecure => SecurityVerdict::NotSecure,
+            Security::Internal => SecurityVerdict::Internal,
+        },
+        extensions: vec!["Reader".into()],
+        ..PageState::default()
+    }
+}
+
+pub(crate) struct Showroom {
     navigator: Rc<Still>,
     agents: Vec<Agent>,
     shell: RefCell<WeakEntity<WovenShell>>,
 }
 
-impl Stage {
-    pub(crate) fn new(scene: Scene) -> Rc<Stage> {
-        Rc::new(Stage {
+impl Showroom {
+    pub(crate) fn new(scene: Scene) -> Rc<Showroom> {
+        Rc::new(Showroom {
             navigator: Rc::new(Still::new(tabs())),
             agents: scene.agents(),
             shell: RefCell::new(WeakEntity::new_invalid()),
         })
     }
 
-    pub(crate) fn snapshot(&self, cx: &App) -> woven_ui::Snapshot {
-        (self.navigator.snapshot_tabs_and_spaces(cx)).woven(self.agents.clone())
+    pub(crate) fn snapshot(&self, cx: &App) -> Snapshot {
+        let tabs = self.navigator.snapshot_tabs_and_spaces(cx);
+        let url = (tabs.tab(tabs.selected)).map_or(String::new(), |tab| tab.url.clone());
+        Snapshot {
+            space_id: tabs.space,
+            spaces: spaces(&tabs),
+            folders: vec![Folder {
+                id: 40,
+                name: "Trip".into(),
+                tabs: vec![13],
+                open: true,
+            }],
+            page: page_of(&url),
+            downloads: vec![
+                Download {
+                    id: 7,
+                    name: "boarding-pass.pdf".into(),
+                    progress: Some(0.62),
+                },
+                Download {
+                    id: 8,
+                    name: "itinerary.png".into(),
+                    progress: None,
+                },
+            ],
+            media: Some(Media {
+                tab: 12,
+                title: "Morning news".into(),
+                playing: true,
+            }),
+            archive: (1..=3)
+                .map(|at| Archived {
+                    tab: 100 + at,
+                    space: tabs.space,
+                    at: at as usize,
+                    title: format!("Closed page {at}"),
+                    url: format!("https://closed.example/{at}"),
+                    closed: 0,
+                })
+                .collect(),
+            window_width: WIDTH as f32,
+            ..tabs.woven(self.agents.clone())
+        }
     }
 
+    #[cfg(test)]
     pub(crate) fn navigator(&self) -> &Still {
         &self.navigator
     }
@@ -255,16 +389,47 @@ impl Stage {
         }
     }
 
-    pub(crate) fn shell(self: &Rc<Self>, cx: &mut App) -> gpui::Entity<WovenShell> {
+    pub(crate) fn shell(self: &Rc<Self>, cx: &mut App) -> Entity<WovenShell> {
         let first = self.snapshot(cx);
         let host: Rc<dyn woven_ui::Host> = self.clone();
         let shell = cx.new(|_| WovenShell::new(host, first));
         self.shell.replace(shell.downgrade());
         shell
     }
+
+    fn thread(&self, scene: Scene) -> Thread {
+        let agent = (scene.agents().into_iter())
+            .find(|agent| agent.state == AgentState::Handoff)
+            .unwrap_or_default();
+        Thread {
+            agent,
+            messages: vec![
+                Message {
+                    from: Speaker::You,
+                    text: "Book the cheapest flight to Lisbon on Friday.".into(),
+                },
+                Message {
+                    from: Speaker::Agent,
+                    text: "Found three fares. The checkout asks you to sign in.".into(),
+                },
+            ],
+            tiles: vec![
+                Tile {
+                    tab: 13,
+                    title: "Flights to Lisbon".into(),
+                    host: "flights.example".into(),
+                },
+                Tile {
+                    tab: 14,
+                    title: "Checkout".into(),
+                    host: "shop.example".into(),
+                },
+            ],
+        }
+    }
 }
 
-impl woven_ui::Host for Stage {
+impl woven_ui::Host for Showroom {
     fn select(&self, tab: u64, cx: &mut App) {
         self.navigator.select_tab(tab, cx);
         self.refresh(cx);
@@ -282,8 +447,14 @@ impl woven_ui::Host for Stage {
         log!("preview: ui2 workspace {agent:?}");
     }
 
-    fn sheet(&self, action: SheetAction, _: &mut App) {
+    fn sheet(&self, action: SheetAction, cx: &mut App) {
         log!("preview: ui2 sheet {action:?}");
+        match action {
+            SheetAction::SwitchSpace(space) => self.navigator.select_space(space, cx),
+            SheetAction::NewTab => self.navigator.new_tab(cx),
+            _ => return,
+        }
+        self.refresh(cx);
     }
 
     fn handoff(&self, agent: &str, tab: u64, step: Move, _: &mut App) {
@@ -299,14 +470,194 @@ impl woven_ui::Host for Stage {
     }
 }
 
+struct Said;
+
+impl CapsuleHost for Said {
+    fn capsule(&self, action: CapsuleAction, _: &mut App) {
+        log!("preview: ui2 pill {action:?}");
+    }
+}
+
+impl FieldHost for Said {
+    fn field(&self, action: FieldAction, _: &mut App) {
+        log!("preview: ui2 field {action:?}");
+    }
+}
+
+impl PeekHost for Said {
+    fn peek(&self, action: PeekAction, _: &Peek, _: &mut App) {
+        log!("preview: ui2 peek {action:?}");
+    }
+}
+
+impl ThreadHost for Said {
+    fn thread(&self, agent: &str, action: ThreadAction, _: &mut App) {
+        log!("preview: ui2 thread {agent} {action:?}");
+    }
+}
+
+impl StageHost for Said {
+    fn stage(&self, command: StageCommand, _: &mut App) {
+        log!("preview: ui2 stage {command:?}");
+    }
+}
+
+impl SettingsHost for Said {
+    fn changed(&self, change: &Change, _: &SettingsState, _: &mut App) {
+        log!("preview: ui2 settings {change:?}");
+    }
+
+    fn request(&self, request: Request, _: &mut App) {
+        log!("preview: ui2 settings asks {request:?}");
+    }
+}
+
+impl OnboardingHost for Said {
+    fn act(&self, action: &OnboardingAction, _: &OnboardingState, _: &mut App) {
+        log!("preview: ui2 onboarding {action:?}");
+    }
+}
+
+const WIDTH: f64 = 1280.;
+const HEIGHT: f64 = 800.;
+
+pub(crate) struct Showcase {
+    surface: AnyView,
+    frame: Option<Rect>,
+}
+
+impl Render for Showcase {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let surface = self.surface.clone();
+        let root = div().id("ui2-showcase").size_full().relative();
+        match self.frame {
+            Some(frame) => root.child(
+                div()
+                    .absolute()
+                    .left(px(frame.x))
+                    .top(px(frame.y))
+                    .w(px(frame.width))
+                    .h(px(frame.height))
+                    .child(surface),
+            ),
+            None => root.child(surface),
+        }
+    }
+}
+
+fn composer() -> ComposerState {
+    let model = |provider: &str, id: &str, label: &str| ModelChoice {
+        provider: provider.into(),
+        id: id.into(),
+        label: label.into(),
+    };
+    ComposerState::new(
+        vec![
+            model("claude", "claude-opus-5-5", "Opus 5.5"),
+            model("codex", "gpt-6", "GPT-6"),
+        ],
+        Composer::default(),
+    )
+}
+
+pub(crate) fn showcase(scene: Scene, window: &mut Window, cx: &mut App) -> Showcase {
+    let room = Showroom::new(scene);
+    let snapshot = room.snapshot(cx);
+    let said = Rc::new(Said);
+    let (width, height) = (WIDTH as f32, HEIGHT as f32);
+    let (surface, frame): (AnyView, Option<Rect>) = match scene {
+        Scene::Shell | Scene::Sheet | Scene::Handoff => {
+            let shell = room.shell(cx);
+            if scene != Scene::Shell {
+                shell.update(cx, |shell, cx| shell.toggle_pinned(cx));
+            }
+            (shell.into(), None)
+        }
+        Scene::Pill => {
+            let page = snapshot.page.clone();
+            let pill = cx.new(|cx| {
+                let mut pill = CapsuleView::new(said, snapshot.space.clone(), page, cx);
+                pill.hover(true, cx);
+                pill
+            });
+            (pill.into(), None)
+        }
+        Scene::Field => {
+            let pinned: Vec<TabInfo> = snapshot.pinned().cloned().collect();
+            let field = cx.new(|cx| {
+                let mut field = OneField::new(said, Placement::EmptySpace, composer(), cx);
+                field.set_pinned(pinned, snapshot.surface, cx);
+                field.show(Placement::EmptySpace, FieldMode::Search, window, cx);
+                field
+            });
+            let bar = field::frame(FieldAnchor::Center, width, height, 0., 0.);
+            let frame = Rect {
+                height: height - bar.y,
+                ..bar
+            };
+            (field.into(), Some(frame))
+        }
+        Scene::Peek => {
+            let peek = Peek {
+                kind: PeekKind::Link,
+                host: "docs.example".into(),
+                url: "https://docs.example/guide".into(),
+            };
+            (cx.new(|cx| PeekView::new(said, peek, cx)).into(), None)
+        }
+        Scene::Thread | Scene::TileFocus => {
+            let thread = room.thread(scene);
+            let view = cx.new(|cx| ThreadWorkspace::new(said, thread, composer(), cx));
+            if scene == Scene::TileFocus {
+                view.update(cx, |view, cx| view.focus_tile(13, cx));
+            }
+            (view.into(), None)
+        }
+        Scene::Settings => {
+            let profiles = vec![Profile {
+                name: "Personal".into(),
+                prefs: Default::default(),
+            }];
+            let about = AboutInfo {
+                version: browser::build_info::version().into(),
+            };
+            let state =
+                SettingsState::new(snapshot.spaces.clone(), profiles, snapshot.space_id, about);
+            (cx.new(|cx| SettingsView::new(said, state, cx)).into(), None)
+        }
+        Scene::Onboarding => {
+            let config = OnboardingConfig {
+                os: match cfg!(target_os = "macos") {
+                    true => HostOs::MacOs,
+                    false => HostOs::Linux,
+                },
+                version: browser::build_info::version().into(),
+            };
+            (
+                cx.new(|cx| OnboardingView::new(said, config, window, cx))
+                    .into(),
+                None,
+            )
+        }
+        Scene::Stage => {
+            let stage = Overview::new(
+                snapshot.spaces.clone(),
+                snapshot.space_id,
+                snapshot.agents.clone(),
+            );
+            (cx.new(|cx| StageView::new(said, stage, cx)).into(), None)
+        }
+    };
+    Showcase { surface, frame }
+}
+
 pub(crate) fn open(scene: Scene, cx: &mut App) {
-    let (width, height) = (1280., 800.);
     let (mut x, mut y) = (0., 0.);
-    unsafe { super::host_centered(width, height, &mut x, &mut y) };
+    unsafe { super::host_centered(WIDTH, HEIGHT, &mut x, &mut y) };
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
             point(px(x as f32), px(y as f32)),
-            size(px(width as f32), px(height as f32)),
+            size(px(WIDTH as f32), px(HEIGHT as f32)),
         ))),
         titlebar: Some(TitlebarOptions {
             title: None,
@@ -315,8 +666,10 @@ pub(crate) fn open(scene: Scene, cx: &mut App) {
         }),
         ..Default::default()
     };
-    let stage = Stage::new(scene);
-    match cx.open_window(options, |_, cx| stage.shell(cx)) {
+    match cx.open_window(options, |window, cx| {
+        let shown = showcase(scene, window, cx);
+        cx.new(|_| shown)
+    }) {
         Ok(_) => log!("preview: ui2 {scene:?} shown"),
         Err(error) => log!("preview: ui2 {scene:?} couldn't open: {error}"),
     }
@@ -361,21 +714,50 @@ mod tests {
         );
     }
 
+    #[test]
+    fn every_scene_has_a_flag_and_old_flags_still_work() {
+        for scene in Scene::ALL {
+            let flag = match scene {
+                Scene::TileFocus => "tile-focus".to_string(),
+                scene => format!("{scene:?}").to_lowercase(),
+            };
+            assert_eq!(Scene::named(&flag), Some(scene), "{flag}");
+        }
+        assert_eq!(Scene::named("rail"), Some(Scene::Shell));
+        assert_eq!(Scene::named("agents"), Some(Scene::Sheet));
+        assert_eq!(Scene::named("nope"), None);
+    }
+
     #[gpui::test]
-    fn every_scene_draws_its_shell_from_the_navigator(cx: &mut TestAppContext) {
-        for scene in [Scene::Rail, Scene::Agents, Scene::Handoff] {
-            let stage = Stage::new(scene);
-            let shell = cx.update(|cx| stage.shell(cx));
+    fn the_sheet_scenes_draw_their_shell_from_the_navigator(cx: &mut TestAppContext) {
+        for scene in [Scene::Shell, Scene::Sheet, Scene::Handoff] {
+            let room = Showroom::new(scene);
+            let shell = cx.update(|cx| room.shell(cx));
             shell.read_with(cx, |shell, _| {
                 let snapshot = shell.snapshot();
                 assert_eq!(snapshot.space.as_ref(), "Home");
                 assert_eq!(snapshot.tabs.len(), 5);
                 assert_eq!(snapshot.selected, 12);
+                assert_eq!(snapshot.spaces.len(), 2);
+                assert_eq!(snapshot.page.security, SecurityVerdict::Secure);
+                assert!(snapshot.active_download().is_some());
                 assert_eq!(snapshot.agents.len(), scene.agents().len());
             });
-            cx.update(|cx| woven_ui::Host::select(stage.as_ref(), 13, cx));
+            cx.update(|cx| woven_ui::Host::select(room.as_ref(), 13, cx));
             shell.read_with(cx, |shell, _| assert_eq!(shell.snapshot().selected, 13));
-            assert_eq!(stage.navigator().take(), ["select 13"]);
+            cx.update(|cx| woven_ui::Host::sheet(room.as_ref(), SheetAction::SwitchSpace(2), cx));
+            shell.read_with(cx, |shell, _| assert_eq!(shell.snapshot().space_id, 2));
+            assert_eq!(room.navigator().take(), ["select 13", "space 2"]);
+        }
+    }
+
+    #[gpui::test]
+    fn every_scene_builds_its_real_surface(cx: &mut TestAppContext) {
+        for scene in Scene::ALL {
+            let (view, cx) = cx.add_window_view(|window, cx| showcase(scene, window, cx));
+            cx.run_until_parked();
+            let framed = view.read_with(cx, |shown, _| shown.frame.is_some());
+            assert_eq!(framed, scene == Scene::Field, "{scene:?}");
         }
     }
 }

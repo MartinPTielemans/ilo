@@ -440,7 +440,7 @@ impl WovenShell {
 
 fn ambient(snapshot: &Snapshot) -> Ambient {
     Ambient {
-        leak: (snapshot.agents.iter()).any(|agent| agent.state.needs_you()),
+        leak: (snapshot.agents.iter()).any(|agent| agent.state.amber()),
         pill: snapshot.active_download().is_some(),
     }
 }

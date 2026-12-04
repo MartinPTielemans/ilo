@@ -1,3 +1,8 @@
+mod live;
+mod modal;
+mod peek;
+mod pill;
+
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::rc::Rc;
@@ -5,7 +10,6 @@ use std::rc::Rc;
 use browser::agents::task::{Card, Dot, TaskAction, Wait};
 use browser::agents::{self, Agents, Step};
 use browser::log;
-use browser::navigator::Navigator;
 use browser::shell::{Command, Shell};
 use gpui::{
     AnyWindowHandle, App, Bounds, Entity, TitlebarOptions, WeakEntity, WindowBackgroundAppearance,
@@ -16,22 +20,76 @@ use woven_ui::{
     SheetAction, Snapshot, WovenShell,
 };
 
-use crate::{CX, ns_view, platform};
+use crate::engine::Engine;
+use crate::{CX, bc, ns_view, platform};
+
+pub(crate) use modal::{open_modal, suggested};
+pub(crate) use peek::peeked;
+pub(crate) use pill::{find, found};
+
+struct Live {
+    window: bc::bc_id,
+    ui_view: *mut c_void,
+    shell: WeakEntity<Shell>,
+    engine: Rc<Engine>,
+    woven: WeakEntity<WovenShell>,
+}
 
 thread_local! {
-    static SHELLS: RefCell<Vec<(*mut c_void, WeakEntity<WovenShell>)>> =
-        const { RefCell::new(Vec::new()) };
+    static LIVE: RefCell<Vec<Live>> = const { RefCell::new(Vec::new()) };
+}
+
+fn live(window: bc::bc_id) -> Option<(Entity<Shell>, Rc<Engine>, *mut c_void)> {
+    LIVE.with_borrow(|all| {
+        let live = all.iter().find(|live| live.window == window)?;
+        Some((live.shell.upgrade()?, live.engine.clone(), live.ui_view))
+    })
+}
+
+fn woven_of(window: bc::bc_id) -> Option<Entity<WovenShell>> {
+    LIVE.with_borrow(|all| {
+        (all.iter().find(|live| live.window == window))?
+            .woven
+            .upgrade()
+    })
+}
+
+fn snapshot_of(window: bc::bc_id, cx: &App) -> Option<Snapshot> {
+    let woven = woven_of(window)?;
+    Some(woven.read(cx).snapshot().clone())
+}
+
+pub(crate) fn field(
+    window: bc::bc_id,
+    editing: Option<(u64, gpui::SharedString)>,
+    cx: &mut App,
+) -> bool {
+    if live(window).is_none() {
+        return false;
+    }
+    modal::field(window, editing, cx);
+    true
+}
+
+pub(crate) fn finds(window: bc::bc_id) -> bool {
+    live(window).is_some()
+}
+
+pub(crate) fn closed(window: bc::bc_id) {
+    LIVE.with_borrow_mut(|all| all.retain(|live| live.window != window));
+    pill::closed(window);
 }
 
 struct Glue {
+    window: bc::bc_id,
     shell: WeakEntity<Shell>,
-    navigator: Rc<dyn Navigator>,
+    engine: Rc<Engine>,
     ui_view: *mut c_void,
 }
 
 impl woven_ui::Host for Glue {
     fn select(&self, tab: u64, cx: &mut App) {
-        self.navigator.select_tab(tab, cx);
+        browser::navigator::Navigator::select_tab(self.engine.as_ref(), tab, cx);
     }
 
     fn place(&self, panel_width: f32, _: &mut App) {
@@ -59,8 +117,12 @@ impl woven_ui::Host for Glue {
 
     fn sheet(&self, action: SheetAction, cx: &mut App) {
         log!("browser: ui2 sheet {action:?}");
-        if action == SheetAction::Settings {
-            crate::settings::woven2::open(cx);
+        let Some(shell) = self.shell.upgrade() else {
+            return;
+        };
+        match action {
+            SheetAction::FindSpace | SheetAction::StageOverview => modal::stage(self.window, cx),
+            action => live::act(&shell, self.engine.as_ref(), action, cx),
         }
     }
 
@@ -98,7 +160,7 @@ fn with_agents(cx: &mut App, change: impl FnOnce(&mut Agents, &mut gpui::Context
     }
 }
 
-fn show_task(agent: &str, cx: &mut App) {
+pub(crate) fn show_task(agent: &str, cx: &mut App) {
     with_agents(cx, |agents, cx| {
         agents.task_shown(agent, cx);
         cx.notify();
@@ -205,8 +267,25 @@ fn live_agents(cx: &App) -> Vec<Agent> {
     live
 }
 
-fn snapshot(navigator: &dyn Navigator, cx: &App) -> Snapshot {
-    (navigator.snapshot_tabs_and_spaces(cx)).woven(live_agents(cx))
+fn snapshot(shell: &Entity<Shell>, engine: &Engine, cx: &App) -> Snapshot {
+    live::snapshot(shell, engine, live_agents(cx), cx)
+}
+
+fn refresh(window: bc::bc_id, woven: &mut WovenShell, cx: &mut gpui::Context<WovenShell>) {
+    let Some((shell, engine, _)) = live(window) else {
+        return;
+    };
+    if !shell.read(cx).script_sidebar_hidden() {
+        shell.update(cx, |shell, cx| shell.run(Command::ToggleSidebar, "ui2", cx));
+        woven.toggle_pinned(cx);
+    }
+    let next = snapshot(&shell, engine.as_ref(), cx);
+    let feed = next.clone();
+    woven.set_snapshot(next, cx);
+    cx.defer(move |cx| {
+        pill::feed(window, &feed, cx);
+        modal::feed(window, &feed, cx);
+    });
 }
 
 #[cfg(target_os = "macos")]
@@ -227,22 +306,24 @@ fn tell_glass(window: &gpui::Window, plate: woven_ui::glass::Plate) -> bool {
 }
 
 pub fn open(
+    window: bc::bc_id,
     shell: Entity<Shell>,
-    navigator: Rc<dyn Navigator>,
+    engine: Rc<Engine>,
     ui_view: *mut c_void,
     cx: &mut App,
-) -> Option<AnyWindowHandle> {
+) -> Vec<AnyWindowHandle> {
     #[cfg(target_os = "macos")]
     woven_ui::glass::set_host(tell_glass);
     if !shell.read(cx).script_sidebar_hidden() {
         shell.update(cx, |shell, cx| shell.run(Command::ToggleSidebar, "ui2", cx));
     }
     let glue: Rc<dyn woven_ui::Host> = Rc::new(Glue {
+        window,
         shell: shell.downgrade(),
-        navigator: navigator.clone(),
+        engine: engine.clone(),
         ui_view,
     });
-    let first = snapshot(navigator.as_ref(), cx);
+    let first = snapshot(&shell, engine.as_ref(), cx);
     let width = woven_ui::layout::SHEET_PANEL;
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -263,50 +344,63 @@ pub fn open(
         window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
-    let window = cx.open_window(options, |_, cx| {
+    let sheet = cx.open_window(options, |_, cx| {
         cx.new(|cx| {
-            let watched = navigator.clone();
             cx.observe(&shell, move |woven: &mut WovenShell, _, cx| {
-                woven.set_snapshot(snapshot(watched.as_ref(), cx), cx);
+                refresh(window, woven, cx)
             })
             .detach();
             if let Some(agents) = agents::global(cx) {
-                let watched = navigator.clone();
                 cx.observe(&agents, move |woven: &mut WovenShell, _, cx| {
-                    woven.set_snapshot(snapshot(watched.as_ref(), cx), cx);
+                    refresh(window, woven, cx)
                 })
                 .detach();
             }
-            WovenShell::new(glue, first)
+            WovenShell::new(glue, first.clone())
         })
     });
-    let window = match window {
-        Ok(window) => window,
+    let sheet = match sheet {
+        Ok(sheet) => sheet,
         Err(error) => {
             log!("browser: ui2 shell couldn't open: {error}");
-            return None;
+            return Vec::new();
         }
     };
-    let view = window.update(cx, |_, window, _| ns_view(window)).ok()?;
-    let woven = window.entity(cx).ok()?;
+    let (Ok(view), Ok(woven)) = (
+        sheet.update(cx, |_, window, _| ns_view(window)),
+        sheet.entity(cx),
+    ) else {
+        return Vec::new();
+    };
     let width = woven.read(cx).panel_width();
-    SHELLS.with_borrow_mut(|all| {
-        all.retain(|(each, shell)| *each != ui_view && shell.upgrade().is_some());
-        all.push((ui_view, woven.downgrade()));
+    LIVE.with_borrow_mut(|all| {
+        all.retain(|live| live.window != window && live.woven.upgrade().is_some());
+        all.push(Live {
+            window,
+            ui_view,
+            shell: shell.downgrade(),
+            engine: engine.clone(),
+            woven: woven.downgrade(),
+        });
     });
     unsafe {
         platform::host_add_reveal(ui_view, view, pointer_moved);
         platform::host_show_reveal(ui_view, width.into());
     }
+    let pill = pill::open_pill(window, ui_view, shell.clone(), engine, cx);
+    pill::feed(window, &first, cx);
+    if let Some(title) = shell.read(cx).sign_in_title() {
+        peek::oauth(window, &first.page.host, title, cx);
+    }
     log!("browser: ui2 shell opened");
-    Some(window.into())
+    [Some(sheet.into()), pill].into_iter().flatten().collect()
 }
 
 extern "C" fn pointer_moved(ui_view: *mut c_void, x: f64) {
-    let woven = SHELLS.with_borrow(|all| {
+    let woven = LIVE.with_borrow(|all| {
         (all.iter())
-            .find(|(each, _)| *each == ui_view)
-            .and_then(|(_, shell)| shell.upgrade())
+            .find(|live| live.ui_view == ui_view)
+            .and_then(|live| live.woven.upgrade())
     });
     let (Some(woven), Some(cx)) = (woven, CX.with_borrow(Clone::clone)) else {
         return;

@@ -553,7 +553,12 @@ pub(crate) unsafe extern "C" fn tab_find_changed(
         matches: state.matches,
         selected: state.selected,
     };
-    update_app(|cx| find_bar::changed(tab, find, cx));
+    update_app(|cx| {
+        if woven_ui::enabled() {
+            crate::woven2::found(tab, &find, cx);
+        }
+        find_bar::changed(tab, find, cx)
+    });
 }
 
 pub(crate) unsafe extern "C" fn tab_fullscreen_changed(

@@ -1323,6 +1323,14 @@ impl Shell {
         self.set_library(false, cx);
     }
 
+    pub fn downloads(&self) -> &[Download] {
+        &self.downloads
+    }
+
+    pub fn archive(&self) -> &[Archived] {
+        &self.archive
+    }
+
     pub fn archived_at(&self, url: &str) -> Option<(u64, f64)> {
         self.archive_by_url.get(url).copied()
     }
