@@ -1332,6 +1332,8 @@ BC_EXPORT bool bc_warn_before_quitting(void);
 BC_EXPORT void bc_set_warn_before_quitting(bool warn);
 BC_EXPORT bool bc_restore_windows(void);
 BC_EXPORT void bc_set_restore_windows(bool restore);
+BC_EXPORT bool bc_restore_pinned_urls(void);
+BC_EXPORT void bc_set_restore_pinned_urls(bool restore);
 BC_EXPORT bool bc_link_previews(void);
 BC_EXPORT void bc_set_link_previews(bool previews);
 BC_EXPORT bool bc_option_reveals_sidebar(void);

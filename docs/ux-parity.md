@@ -36,6 +36,7 @@ Open parity items not yet built or verified. For shipped behavior, the code (`ap
 | [ ] | Inactive, Reduce Transparency, Increase Contrast | MVP | Built: AppKit material follows active state and accessibility settings. Inactive and Reduce Transparency measured on VM. To tick: verify Increase Contrast via System Settings switch on a Mac VM | Dia 1.50.1 cap |
 | [ ] | No gap switching loaded tabs | MVP | `./check.sh switch-frames` passes on Mac and Windows; fails on Linux under X11 where Space switches still blank (#1438) | Arc 1.171 RE |
 | [ ] | ⌘W's note for an archived tab | MVP | Not shown; unverified whether Arc shows one | Arc 1.170 rec |
+| [ ] | Pinned tabs restore to their pinned URL | MVP | Settings › Tabs & Sidebar › Always restore pinned tabs, off (ours; the owner's call pending, no issue yet: Arc had none): on, a launch brings every pinned tab back to the URL it was pinned at, not the page it was left on, without loading it, so a tab away from its pinned URL comes home and its row loses the return mark; off, it comes back at the page it was left on, away as it was; it follows the account, as the other Tabs & Sidebar rows do. Built: `core/session.cc`'s restore repoints the home page and keeps its title; `app/src/settings.rs`'s row. To tick: `./check.sh pinned`, which relaunches with the tab brought home | ours |
 
 ## Phase 4
 

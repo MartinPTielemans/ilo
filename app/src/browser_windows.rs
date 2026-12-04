@@ -184,6 +184,16 @@ pub(crate) fn update_shells(change: impl Fn(&mut Shell, &mut Context<Shell>)) {
     cx.update(|cx| update_shells_in(cx, change));
 }
 
+pub(crate) fn update_shells_later(change: impl Fn(&mut Shell, &mut Context<Shell>) + 'static) {
+    if let Some(cx) = CX.with_borrow(Clone::clone) {
+        if gpui::AsyncApp::is_updating(&cx) {
+            update_app_later(move |cx| update_shells_in(cx, change));
+            return;
+        }
+    }
+    update_shells(change);
+}
+
 pub(crate) fn update_shells_in(cx: &mut App, change: impl Fn(&mut Shell, &mut Context<Shell>)) {
     let shells: Vec<_> =
         WINDOWS.with_borrow(|windows| windows.iter().map(|window| window.shell.clone()).collect());

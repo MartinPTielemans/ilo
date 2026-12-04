@@ -266,6 +266,15 @@ void bc_set_ask_where_to_save(bool ask) {
   browser_core::SessionChanged();
 }
 
+bool bc_restore_pinned_urls(void) {
+  return browser_core::UserSettings().restore_pinned_urls;
+}
+
+void bc_set_restore_pinned_urls(bool restore) {
+  browser_core::UserSettings().restore_pinned_urls = restore;
+  browser_core::SessionChanged();
+}
+
 double bc_page_zoom(void) {
   return browser_core::UserSettings().page_zoom;
 }
