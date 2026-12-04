@@ -286,10 +286,11 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ilo-ios-xctest-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ilo-ios-xctest-${{ github.run_id }}
           path: ${{ runner.temp }}/dd/Build/Products
           retention-days: 1
           compression-level: 1
+          overwrite: true
 
   ios-app:
     needs: ios-build
@@ -314,7 +315,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: ilo-ios-xctest-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ilo-ios-xctest-${{ github.run_id }}
           path: ${{ runner.temp }}/dd/Build/Products
 
       - id: simulator
