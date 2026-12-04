@@ -727,6 +727,7 @@ fn read(bytes: &[u8]) -> Option<Engine> {
 
 #[derive(Default)]
 pub struct Blocker {
+    engine: std::sync::RwLock<Option<Arc<Engine>>>,
     state: Mutex<State>,
     ready: Condvar,
     #[cfg(test)]
@@ -747,6 +748,7 @@ const FIRST_WAIT: Duration = Duration::from_secs(5);
 impl Blocker {
     pub fn new() -> Self {
         Self {
+            engine: std::sync::RwLock::new(None),
             state: Mutex::new(State {
                 waits: true,
                 ..Default::default()
@@ -792,7 +794,9 @@ impl Blocker {
         let mut state = self.state.lock().unwrap();
         let wanted = state.wanted.as_ref() == Some(setup);
         if wanted {
-            state.engine = Some(Arc::new(engine));
+            let engine = Arc::new(engine);
+            *self.engine.write().unwrap() = Some(engine.clone());
+            state.engine = Some(engine);
             state.waits = true;
             self.ready.notify_all();
         }
@@ -800,10 +804,13 @@ impl Blocker {
     }
 
     pub fn loaded(&self) -> Option<Arc<Engine>> {
-        self.state.lock().unwrap().engine.clone()
+        self.engine.read().unwrap().clone()
     }
 
     pub fn engine(&self) -> Option<Arc<Engine>> {
+        if let Some(engine) = self.engine.read().unwrap().clone() {
+            return Some(engine);
+        }
         let mut state = self.state.lock().unwrap();
         let deadline = Instant::now() + FIRST_WAIT;
         while state.engine.is_none() && state.waits {

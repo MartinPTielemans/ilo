@@ -176,6 +176,20 @@ use crate::tokens::text;
 const HEADINGS: [&str; 2] = ["Today", "Yesterday"];
 const NOW: &str = "Now";
 
+fn contains_folded(text: &str, folded_query: &str) -> bool {
+    if folded_query.is_empty() {
+        return true;
+    }
+    if folded_query.is_ascii() {
+        let needle = folded_query.as_bytes();
+        return text
+            .as_bytes()
+            .windows(needle.len())
+            .any(|window| window.eq_ignore_ascii_case(needle));
+    }
+    text.to_lowercase().contains(folded_query)
+}
+
 fn comes_now(download: &Download) -> bool {
     download.held
         || matches!(
@@ -555,11 +569,17 @@ impl Shell {
         {
             self.closed_task = None;
         }
+        self.archive_by_url.clear();
+        for tab in &archive {
+            self.archive_by_url
+                .entry(tab.url.clone())
+                .or_insert((tab.id, tab.archived));
+        }
         self.archive = archive;
-        let archive = &self.archive;
+        let archive_by_url = &self.archive_by_url;
         let visited = self.library.as_ref().map(|library| &library.history.pages);
         self.page_favicons.retain(|url, _| {
-            archive.iter().any(|tab| tab.url == *url)
+            archive_by_url.contains_key(url)
                 || visited.is_some_and(|pages| pages.iter().any(|visit| visit.page.url == *url))
         });
         if self.section == Section::Archive {
@@ -1051,10 +1071,10 @@ impl Shell {
     }
 
     pub(super) fn filter(&mut self, changed: bool, cx: &mut Context<Self>) {
-        if self.section == Section::Agents && self.library.is_some() {
+        if changed && self.section == Section::Agents && self.library.is_some() {
             self.read_agent_history();
         }
-        if self.section == Section::Boosts && self.library.is_some() {
+        if changed && self.section == Section::Boosts && self.library.is_some() {
             self.read_boosts(cx);
         }
         if changed && self.section == Section::Boards && self.library.is_some() {
@@ -1133,7 +1153,7 @@ impl Shell {
                 None => library.opened = None,
             }
         }
-        let found = |text: &SharedString| text.to_lowercase().contains(&query);
+        let found = |text: &str| contains_folded(text, &query);
         let only = if filtered { library.only } else { Only::All };
         let starts = self.browser.day_starts();
         library.starts = starts;
@@ -1166,12 +1186,10 @@ impl Shell {
                     })
                 };
                 library.named = little(true) && little(false);
-                let closed: std::collections::HashSet<&str> =
-                    self.archive.iter().map(|tab| tab.url.as_ref()).collect();
                 let searched = query.is_empty() || history.found(&query);
                 let visits = (history.pages.iter().enumerate())
                     .filter(|_| matches!(only, Only::All | Only::Visited))
-                    .filter(|(_, visit)| !closed.contains(visit.page.url.as_ref()))
+                    .filter(|(_, visit)| !self.archive_by_url.contains_key(&visit.page.url))
                     .filter(|(_, visit)| {
                         searched || found(&visit.page.title) || found(&visit.page.url)
                     })
@@ -1184,7 +1202,7 @@ impl Shell {
                 .filter(|(_, past)| {
                     query.is_empty()
                         || found(&past_titled(&self.past_stand_ins, past))
-                        || found(&past.agent.clone().into())
+                        || found(&past.agent)
                 })
                 .map(|(index, past)| (Item::Past(index), past.ended as f64 * 1000.))
                 .collect(),
@@ -1193,7 +1211,7 @@ impl Shell {
                 .map(|(index, _)| (Item::Boost(index), 0.))
                 .collect(),
             Section::Boards => (self.board_list.iter().enumerate())
-                .filter(|(_, board)| query.is_empty() || found(&board.name.clone().into()))
+                .filter(|(_, board)| query.is_empty() || found(&board.name))
                 .map(|(index, board)| (Item::Board(index), board.changed))
                 .collect(),
             Section::Downloads => {
@@ -1306,9 +1324,7 @@ impl Shell {
     }
 
     pub fn archived_at(&self, url: &str) -> Option<(u64, f64)> {
-        (self.archive.iter())
-            .find(|tab| *tab.url == *url)
-            .map(|tab| (tab.id, tab.archived))
+        self.archive_by_url.get(url).copied()
     }
 
     pub fn reopen_archived(&mut self, id: u64, cx: &mut Context<Self>) -> bool {
@@ -4344,6 +4360,7 @@ mod task_tests;
 
 #[cfg(test)]
 mod tests {
+    use super::contains_folded;
     use super::{
         ARCHIVE_LEAST, ARCHIVE_TOP, ARCHIVE_WIDTH, ARCHIVED_LEFT, ARCHIVED_PITCH, Archived,
         CARD_WIDTH, COLUMN_WIDTH, Captured, DOWNLOAD_BUTTON, DOWNLOAD_BUTTON_GAP, DOWNLOAD_PITCH,
@@ -5511,5 +5528,27 @@ mod tests {
             }])
         };
         assert_eq!(held(0), held(gigabyte / 4));
+    }
+
+    #[test]
+    fn folded_search_agrees_with_lowercasing() {
+        for (text, query) in [
+            ("Hello World", "world"),
+            ("https://Example.COM/Path", "example.com"),
+            ("Rust GPUI Browser", ""),
+            ("", "a"),
+            ("abc", "abcd"),
+            ("Café Müller", "café"),
+            ("Café Müller", "müller"),
+            ("日本語テキスト", "テキスト"),
+            ("MixedCase123", "case123"),
+        ] {
+            let folded = query.to_lowercase();
+            assert_eq!(
+                contains_folded(text, &folded),
+                text.to_lowercase().contains(&folded),
+                "{text:?} vs {query:?}"
+            );
+        }
     }
 }

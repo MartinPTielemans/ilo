@@ -119,12 +119,25 @@ pub(super) fn conversation(steps: usize) -> Conversation {
 }
 
 fn picture_request(shell: &Entity<Shell>, tab: u64, cx: &mut VisualTestContext) -> u64 {
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     view.read_with(cx, |view, _| {
         let held = view.pictures.iter().find(|(each, ..)| *each == tab);
         held.map(|(_, request, _)| *request)
             .expect("the view asked for no picture of the tab")
     })
+}
+
+fn talk_view(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<super::TalkView> {
+    shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone())
+}
+
+fn show_talk(
+    shell: &Entity<Shell>,
+    talk: Conversation,
+    cx: &mut VisualTestContext,
+) -> Entity<super::TalkView> {
+    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
+    talk_view(shell, cx)
 }
 
 pub(super) fn shown(
@@ -285,10 +298,7 @@ fn a_picture_that_comes_is_judged_for_its_card_without_reading_the_shell(cx: &mu
 #[gpui::test]
 fn pictures_taken_again_are_judged_for_the_card_without_reading_the_shell(cx: &mut TestAppContext) {
     let (shell, host, cx) = kept_card_shown(cx);
-    shell.update(cx, |shell, cx| {
-        shell.set_conversation(Some(conversation(1)), cx)
-    });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, conversation(1), cx);
     view.update(cx, |view, _| view.stale = true);
     host.reads_shell(shell.downgrade());
     host.take();
@@ -384,10 +394,7 @@ fn the_card_shows_its_conversation(cx: &mut TestAppContext) {
 #[gpui::test]
 fn return_committing_japanese_in_the_reply_field_sends_nothing(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
-    shell.update(cx, |shell, cx| {
-        shell.set_conversation(Some(conversation(1)), cx)
-    });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, conversation(1), cx);
     let reply = view.read_with(cx, |view, _| view.reply.clone());
     host.take();
     cx.update(|window, cx| {
@@ -437,11 +444,9 @@ fn a_sessions_conversation_has_no_reply_field(cx: &mut TestAppContext) {
         ],
         ..conversation(0)
     };
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, talk, cx);
     for _ in 0..2 {
-        view.update(cx, |_, cx| cx.notify());
-        cx.run_until_parked();
+        repaint(&view, cx);
     }
     let (reply, window) = cx.update(|window, cx| {
         let reply = view.read(cx).reply.focus_handle(cx).is_focused(window);
@@ -541,7 +546,7 @@ fn two_pages_stand_in_the_rail_beside_the_conversation(cx: &mut TestAppContext) 
     shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
     shell.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let tiles: Vec<u64> = view.read_with(cx, |view, _| {
         view.drawn.borrow().iter().map(|(tab, _)| *tab).collect()
     });
@@ -590,7 +595,7 @@ fn a_tiles_menu_keeps_its_page_as_the_users(cx: &mut TestAppContext) {
     use crate::tokens::shell::SPACE_MORE;
     use crate::tokens::shell::task::{RAIL_HEAD, RAIL_HEAD_X};
     let keep = super::KEEP_AS_MY_TAB;
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let pictures = view.read_with(cx, |view, _| view.drawn.borrow().clone());
     let picture = pictures[0].1;
     let more = point(
@@ -645,13 +650,11 @@ fn one_view_at_every_width(cx: &mut TestAppContext) {
         (31, "seatmap.example".into()),
         (32, "stalls.example".into()),
     ];
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, talk, cx);
     let draw = |wide: f32, cx: &mut VisualTestContext| {
         cx.simulate_resize(size(px(wide), px(900.)));
         for _ in 0..2 {
-            view.update(cx, |_, cx| cx.notify());
-            cx.run_until_parked();
+            repaint(&view, cx);
         }
         let tiles = view.read_with(cx, |view, _| view.drawn.borrow().clone());
         let area = view.read_with(cx, |view, _| view.drawn_at.get()).unwrap();
@@ -715,8 +718,7 @@ fn stage_at(
         true => vec![(30, "tickets.example".into()), (31, "seats.example".into())],
         false => Vec::new(),
     };
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, talk, cx);
     stage_drawn(area, &shell, &view, cx)
 }
 
@@ -790,8 +792,7 @@ fn a_resize_moves_the_column_with_no_slide(cx: &mut TestAppContext) {
     cx.update(|_, cx| cx.set_reduce_motion(false));
     let mut talk = conversation(1);
     talk.tabs = vec![(30, "tickets.example".into())];
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, talk, cx);
     for area in [1572., RAIL_BREAKPOINT - 100., 1100., 1572.] {
         stage_drawn(area, &shell, &view, cx);
         let slide = view.read_with(cx, |view, _| view.rail_slide.get());
@@ -809,8 +810,7 @@ fn a_working_tasks_pages_all_say_working_where_each_is_read(cx: &mut TestAppCont
     let mut talk = conversation(1);
     talk.tabs = vec![(30, "tickets.example".into()), (31, "seats.example".into())];
     shell.update(cx, |shell, cx| {
-        let folders = Folders::default();
-        shell.set_tabs(3, Vec::new(), vec![30, 31], Vec::new(), folders, cx);
+        set_task_tabs(shell, cx);
         for (tab, url) in [
             (30, "https://tickets.example/"),
             (31, "https://seats.example/"),
@@ -824,7 +824,7 @@ fn a_working_tasks_pages_all_say_working_where_each_is_read(cx: &mut TestAppCont
         }
         shell.set_conversation(Some(talk), cx)
     });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     for _ in 0..2 {
         view.update(cx, |_, cx| cx.notify());
         shell.update(cx, |_, cx| cx.notify());
@@ -838,7 +838,6 @@ fn a_working_tasks_pages_all_say_working_where_each_is_read(cx: &mut TestAppCont
 
 #[gpui::test]
 fn a_tile_turning_to_needs_you_comes_into_sight_once(cx: &mut TestAppContext) {
-    use crate::agents::Status;
     use crate::tokens::shell::task::RAIL_BREAKPOINT;
     use gpui::{point, size};
     let waiting = Card {
@@ -856,12 +855,11 @@ fn a_tile_turning_to_needs_you_comes_into_sight_once(cx: &mut TestAppContext) {
         shell.set_tabs(3, Vec::new(), tabs, Vec::new(), Folders::default(), cx);
         shell.set_conversation(Some(talk), cx)
     });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     cx.simulate_resize(size(px(RAIL_BREAKPOINT - 100.), px(900.)));
     let draw = |cx: &mut VisualTestContext| {
         for _ in 0..2 {
-            view.update(cx, |_, cx| cx.notify());
-            cx.run_until_parked();
+            repaint(&view, cx);
         }
         view.read_with(cx, |view, _| view.rail_scroll.offset().x)
     };
@@ -871,14 +869,7 @@ fn a_tile_turning_to_needs_you_comes_into_sight_once(cx: &mut TestAppContext) {
     assert_eq!(order, [30, 31, 32, 33, 34, 35]);
 
     host.take();
-    let held = Status {
-        agent: "task-1".into(),
-        name: "Claude".into(),
-        space: 3,
-        doing: "".into(),
-        held: vec![(35, "Sign in".into())],
-    };
-    shell.update(cx, |shell, cx| shell.set_agent_status(vec![held], cx));
+    hold_page(&shell, 35, cx);
     assert!(
         draw(cx) < px(0.),
         "the tile that needs the user stayed out of sight"
@@ -909,7 +900,6 @@ fn a_tile_turning_to_needs_you_comes_into_sight_once(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_needs_you_page_opens_once_the_page_left_is_back(cx: &mut TestAppContext) {
-    use crate::agents::Status;
     let waiting = Card {
         dot: Dot::Waiting,
         word: Word::NeedsYou,
@@ -926,11 +916,10 @@ fn a_needs_you_page_opens_once_the_page_left_is_back(cx: &mut TestAppContext) {
         shell.set_tabs(3, Vec::new(), tabs, Vec::new(), Folders::default(), cx);
         shell.set_conversation(Some(talk), cx)
     });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let draw = |cx: &mut VisualTestContext| {
         for _ in 0..2 {
-            view.update(cx, |_, cx| cx.notify());
-            cx.run_until_parked();
+            repaint(&view, cx);
         }
     };
     draw(cx);
@@ -946,14 +935,7 @@ fn a_needs_you_page_opens_once_the_page_left_is_back(cx: &mut TestAppContext) {
     draw(cx);
     host.take();
 
-    let held = Status {
-        agent: "task-1".into(),
-        name: "Claude".into(),
-        space: 3,
-        doing: "".into(),
-        held: vec![(31, "Sign in".into())],
-    };
-    shell.update(cx, |shell, cx| shell.set_agent_status(vec![held], cx));
+    hold_page(&shell, 31, cx);
     draw(cx);
     assert!(
         shell.read_with(cx, |shell, _| shell.task_page_going_back()),
@@ -1003,7 +985,6 @@ fn needs_you_beside_typing(
     type_in: impl FnOnce(&mut TextInput, &mut gpui::Window, &mut gpui::Context<TextInput>),
     cx: &mut TestAppContext,
 ) -> String {
-    use crate::agents::Status;
     let waiting = Card {
         dot: Dot::Waiting,
         word: Word::NeedsYou,
@@ -1016,37 +997,21 @@ fn needs_you_beside_typing(
         (31, "tickets.example".into()),
     ];
     shell.update(cx, |shell, cx| {
-        shell.set_tabs(
-            3,
-            Vec::new(),
-            vec![30, 31],
-            Vec::new(),
-            Folders::default(),
-            cx,
-        );
+        set_task_tabs(shell, cx);
         shell.set_conversation(Some(talk), cx)
     });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let reply = view.read_with(cx, |view, _| view.reply.clone());
     cx.update(|window, cx| {
         reply.update(cx, |reply, cx| type_in(reply, window, cx));
         let handle = reply.read(cx).focus_handle(cx);
         window.focus(&handle, cx);
     });
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    repaint(&view, cx);
     host.take();
-    let held = Status {
-        agent: "task-1".into(),
-        name: "Claude".into(),
-        space: 3,
-        doing: "".into(),
-        held: vec![(31, "Sign in".into())],
-    };
-    shell.update(cx, |shell, cx| shell.set_agent_status(vec![held], cx));
+    hold_page(&shell, 31, cx);
     for _ in 0..2 {
-        view.update(cx, |_, cx| cx.notify());
-        cx.run_until_parked();
+        repaint(&view, cx);
     }
     assert_eq!(
         shell.read_with(cx, |shell, _| shell.watched_task_page().map(|(_, tab)| tab)),
@@ -1072,9 +1037,8 @@ fn a_picture_shows_its_page(cx: &mut TestAppContext) {
     let request = picture_request(&shell, 30, cx);
     let picture = PagePicture::from_bgra(vec![255; 4 * 4], 2, 2);
     shell.update(cx, |shell, cx| shell.page_pictured(request, picture, cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    let view = talk_view(&shell, cx);
+    repaint(&view, cx);
     let (tab, at) = view.read_with(cx, |view, _| view.drawn.borrow()[0]);
     assert_eq!(tab, 30);
     host.take();
@@ -1119,14 +1083,7 @@ fn under_a_page_going_back_only_the_pictures_take_a_press(cx: &mut TestAppContex
         (31, "seatmap.example".into()),
     ];
     shell.update(cx, |shell, cx| {
-        shell.set_tabs(
-            3,
-            Vec::new(),
-            vec![30, 31],
-            Vec::new(),
-            Folders::default(),
-            cx,
-        );
+        set_task_tabs(shell, cx);
         shell.set_conversation(Some(talk), cx);
     });
     let playing = Page {
@@ -1137,7 +1094,7 @@ fn under_a_page_going_back_only_the_pictures_take_a_press(cx: &mut TestAppContex
     shell.update(cx, |shell, cx| shell.set_page(31, playing, cx));
     shell.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let picture = |tab: u64, cx: &mut VisualTestContext| {
         view.read_with(cx, |view, _| {
             let drawn = view.drawn.borrow();
@@ -1209,10 +1166,7 @@ fn under_a_page_going_back_only_the_pictures_take_a_press(cx: &mut TestAppContex
 #[gpui::test]
 fn a_trace_is_open_while_it_works_unless_the_user_says_otherwise(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
-    shell.update(cx, |shell, cx| {
-        shell.set_conversation(Some(conversation(2)), cx)
-    });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, conversation(2), cx);
     let open = |cx: &mut VisualTestContext, running| {
         view.read_with(cx, |view, _| view.is_open(Fold::Trace(0), running))
     };
@@ -1257,11 +1211,9 @@ fn a_step_on_many_tabs_opens_to_each_tabs_line(cx: &mut TestAppContext) {
         started: None,
         items,
     })];
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, talk, cx);
     let draw = |cx: &mut VisualTestContext| {
-        view.update(cx, |_, cx| cx.notify());
-        cx.run_until_parked();
+        repaint(&view, cx);
     };
     let height = |fold, cx: &mut VisualTestContext| {
         view.read_with(cx, |view, _| {
@@ -1319,7 +1271,7 @@ fn a_sent_reply_thinks_until_the_first_step(cx: &mut TestAppContext) {
         cx.run_until_parked();
     };
     draw(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let moving =
         |still, cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.moving(still));
     assert!(
@@ -1393,7 +1345,7 @@ fn the_newest_line_stays_in_view_at_the_end(cx: &mut TestAppContext) {
     };
     shell.update(cx, |shell, cx| shell.set_conversation(Some(talk(80)), cx));
     draw(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let scrolled = |cx: &mut VisualTestContext| {
         view.read_with(cx, |view, _| {
             (view.scroll.offset().y, view.scroll.max_offset().y)
@@ -1481,11 +1433,9 @@ fn the_shimmer_draws_on_the_loading_dots_clock(cx: &mut TestAppContext) {
             vec![TraceItem::Step(step(0, "Waiting on you", true))],
         );
     }
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, talk, cx);
     for _ in 0..2 {
-        view.update(cx, |_, cx| cx.notify());
-        cx.run_until_parked();
+        repaint(&view, cx);
     }
     assert!(
         view.read_with(cx, |view, _| view.moving(false)),
@@ -1593,10 +1543,8 @@ pub(super) fn stopped_at_order(
         })],
         ..conversation(0)
     };
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    let view = show_talk(&shell, talk, cx);
+    repaint(&view, cx);
     (shell, host, view, cx)
 }
 
@@ -1619,10 +1567,8 @@ fn an_agents_text_never_draws_an_ilo_lines_buttons(cx: &mut TestAppContext) {
         )],
         ..conversation(0)
     };
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    let view = show_talk(&shell, talk, cx);
+    repaint(&view, cx);
     assert!(
         view.read_with(cx, |view, _| view.ilo_drawn.borrow().is_empty()),
         "the agent's text drew an ilo line's button"
@@ -1752,10 +1698,8 @@ fn the_users_stop_says_its_pages_by_their_count_alone(cx: &mut TestAppContext) {
         })],
         ..conversation(0)
     };
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    let view = show_talk(&shell, talk, cx);
+    repaint(&view, cx);
     let (_, laid, _) = ilo_words(&view, cx);
     assert_eq!(laid.text(), format!("{PRODUCT} · You stopped it · 3 pages"));
     assert!(
@@ -1778,10 +1722,8 @@ fn the_stopped_lines_hand_back_takes_no_press_until_it_has_stood(cx: &mut TestAp
         })],
         ..conversation(0)
     };
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    let view = show_talk(&shell, talk, cx);
+    repaint(&view, cx);
     let back = (7, IloButton::PagesBack);
     let (at, _) = ilo_button(&view, back, cx).expect("Hand Back wasn't drawn");
     assert_eq!(super::words::button(IloButton::PagesBack), "Hand Back");
@@ -1831,10 +1773,8 @@ fn the_focus_keys_press_hand_back_only_once_it_has_stood(cx: &mut TestAppContext
         })],
         ..conversation(0)
     };
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    let view = show_talk(&shell, talk, cx);
+    repaint(&view, cx);
     let pressed = |host: &Rc<Recorder>| -> Vec<String> {
         (host.take().into_iter())
             .filter(|line| line.contains("PagesBack"))
@@ -2141,10 +2081,8 @@ fn a_fences_refusal_links_to_off_limits_and_changes_nothing(cx: &mut TestAppCont
         lines: vec![line(7, Why::Fenced), line(8, Why::Order)],
         ..conversation(0)
     };
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    let view = show_talk(&shell, talk, cx);
+    repaint(&view, cx);
     let links = view.read_with(cx, |view, _| view.ilo_links.borrow().clone());
     assert_eq!(links.keys().copied().collect::<Vec<_>>(), [7], "{links:?}");
     host.take();
@@ -2312,7 +2250,6 @@ fn the_focus_command_beside_a_page_watched_keys_the_panels_line(cx: &mut TestApp
 
 #[gpui::test]
 fn the_focus_command_never_leaves_a_page_the_user_has(cx: &mut TestAppContext) {
-    use crate::agents::Status;
     let (shell, host, _, cx) = stopped_at_order(cx);
     watch_page(&shell, cx);
     let stays = |why: &str, cx: &mut VisualTestContext| {
@@ -2327,14 +2264,7 @@ fn the_focus_command_never_leaves_a_page_the_user_has(cx: &mut TestAppContext) {
     host.page_keys.set(Some(true));
     stays("the page has the keyboard", cx);
     host.page_keys.set(Some(false));
-    let held = Status {
-        agent: "task-1".into(),
-        name: "Claude".into(),
-        space: 3,
-        doing: "".into(),
-        held: vec![(30, "Sign in".into())],
-    };
-    shell.update(cx, |shell, cx| shell.set_agent_status(vec![held], cx));
+    hold_page(&shell, 30, cx);
     cx.run_until_parked();
     stays("the user holds the page", cx);
 }
@@ -2625,7 +2555,7 @@ fn the_reply_fields_caret_stands_before_its_placeholder(cx: &mut TestAppContext)
 #[gpui::test]
 fn a_task_that_takes_no_reply_offers_start_again_in_its_fields_place(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     assert!(view.read_with(cx, |view, _| view.takes_reply()));
     let talk = Conversation {
         lines: vec![
@@ -2641,8 +2571,7 @@ fn a_task_that_takes_no_reply_offers_start_again_in_its_fields_place(cx: &mut Te
         ..conversation(0)
     };
     shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    repaint(&view, cx);
     assert!(
         !view.read_with(cx, |view, _| view.takes_reply()),
         "the reply field stayed beside ilo's line"
@@ -2698,8 +2627,7 @@ pub(super) fn ilo_words(
     gpui::TextLayout,
     gpui::Bounds<gpui::Pixels>,
 ) {
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    repaint(&view, cx);
     view.read_with(cx, |view, _| {
         let (words, laid) =
             (view.ilo_words_drawn.borrow().get(&7).cloned()).expect("ilo's line wasn't drawn");
@@ -2726,7 +2654,7 @@ fn narrowest(view: &Entity<super::TalkView>, cx: &mut VisualTestContext) {
 #[gpui::test]
 fn ilos_line_wraps_its_whole_sentence_in_the_narrowest_conversation(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let show = |kind: IloKind, cx: &mut VisualTestContext| {
         shell.update(cx, |shell, cx| {
             shell.set_conversation(Some(ended(kind)), cx)
@@ -2765,7 +2693,7 @@ fn ilos_line_wraps_its_whole_sentence_in_the_narrowest_conversation(cx: &mut Tes
 #[gpui::test]
 fn ilos_wrapped_line_and_its_buttons_start_under_its_mark(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let stopped = IloKind::Stopped {
         tab: 30,
         at: "Place the order for both of the seats".into(),
@@ -2815,12 +2743,11 @@ fn ilos_wrapped_line_and_its_buttons_start_under_its_mark(cx: &mut TestAppContex
 
 fn level_chip_with(kind: IloKind, cx: &mut TestAppContext) -> bool {
     let (shell, _host, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     shell.update(cx, |shell, cx| {
         shell.set_conversation(Some(ended(kind)), cx);
     });
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    repaint(&view, cx);
     view.read_with(cx, |view, _| view.level_drawn.get().is_some())
 }
 
@@ -2828,7 +2755,7 @@ fn level_chip_with(kind: IloKind, cx: &mut TestAppContext) -> bool {
 fn a_model_that_cant_change_opens_nothing(cx: &mut TestAppContext) {
     type Shown = Rc<RefCell<Option<(Vec<MenuEntry>, crate::text_input::Chosen)>>>;
     let (shell, _, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let shown_menu: Shown = Rc::default();
     let into = shown_menu.clone();
     cx.update(|_, cx| {
@@ -2848,8 +2775,7 @@ fn a_model_that_cant_change_opens_nothing(cx: &mut TestAppContext) {
         };
         shell.set_conversation(Some(talk), cx);
     });
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    repaint(&view, cx);
     let words = view.read_with(cx, |view, _| view.model_drawn.get());
     let words = words.expect("the model's words drawn");
     cx.simulate_click(words.center(), Modifiers::none());
@@ -2862,7 +2788,7 @@ fn a_model_that_cant_change_opens_nothing(cx: &mut TestAppContext) {
 fn the_level_trigger_says_the_threads_level_and_opens_the_bars_menu(cx: &mut TestAppContext) {
     type Shown = Rc<RefCell<Option<(Vec<MenuEntry>, crate::text_input::Chosen)>>>;
     let (shell, host, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let shown_menu: Shown = Rc::default();
     let into = shown_menu.clone();
     cx.update(|_, cx| {
@@ -2880,8 +2806,7 @@ fn the_level_trigger_says_the_threads_level_and_opens_the_bars_menu(cx: &mut Tes
                 cx,
             );
         });
-        view.update(cx, |_, cx| cx.notify());
-        cx.run_until_parked();
+        repaint(&view, cx);
         let trigger = view.read_with(cx, |view, _| view.level_drawn.get());
         let trigger = trigger.expect("the level trigger drawn");
         cx.simulate_click(trigger.center(), Modifiers::none());
@@ -2943,7 +2868,7 @@ fn the_threads_effort_is_the_composers_own(cx: &mut TestAppContext) {
         images_in: true,
     };
     let (shell, host, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let shown_menu: Shown = Rc::default();
     let into = shown_menu.clone();
     cx.update(|_, cx| {
@@ -2959,8 +2884,7 @@ fn the_threads_effort_is_the_composers_own(cx: &mut TestAppContext) {
             };
             shell.set_conversation(Some(talk), cx);
         });
-        view.update(cx, |_, cx| cx.notify());
-        cx.run_until_parked();
+        repaint(&view, cx);
     };
     show(None, &shell, cx);
     assert!(
@@ -3065,7 +2989,7 @@ fn the_threads_effort_is_the_composers_own(cx: &mut TestAppContext) {
 #[gpui::test]
 fn shift_enter_in_the_threads_composer_starts_a_line(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let reply = view.read_with(cx, |view, _| view.reply.clone());
     cx.update(|window, cx| window.focus(&reply.focus_handle(cx), cx));
     host.take();
@@ -3083,7 +3007,7 @@ fn shift_enter_in_the_threads_composer_starts_a_line(cx: &mut TestAppContext) {
 #[gpui::test]
 fn cmd_enter_sends_the_reply_the_other_way(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let reply = view.read_with(cx, |view, _| view.reply.clone());
     cx.update(|window, cx| window.focus(&reply.focus_handle(cx), cx));
     host.take();
@@ -3104,7 +3028,7 @@ fn a_double_click_on_send_doesnt_stop_what_it_sent(cx: &mut TestAppContext) {
         shell.set_conversation(Some(conversation(3)), cx)
     });
     cx.run_until_parked();
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let reply = view.read_with(cx, |view, _| view.reply.clone());
     cx.update(|window, cx| window.focus(&reply.focus_handle(cx), cx));
     cx.simulate_input("Ryanair");
@@ -3188,7 +3112,7 @@ fn a_threads_draft_waits_while_another_thread_shows(cx: &mut TestAppContext) {
 fn cmd_period_stops_the_thread_from_its_composer(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
     cx.update(|_, cx| crate::shell::agent_bar::bind(cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let reply = view.read_with(cx, |view, _| view.reply.clone());
     cx.update(|window, cx| window.focus(&reply.focus_handle(cx), cx));
     cx.simulate_input("Ryanair");
@@ -3205,7 +3129,7 @@ fn cmd_period_stops_the_thread_from_its_composer(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_queued_message_has_its_row_above_the_field(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let place = |what: &'static str, at: usize, cx: &mut gpui::VisualTestContext| {
         view.read_with(cx, |view, _| {
             view.queued_drawn.borrow().get(&(what, at)).copied()
@@ -3219,8 +3143,7 @@ fn a_queued_message_has_its_row_above_the_field(cx: &mut TestAppContext) {
         };
         shell.set_conversation(Some(talk), cx);
     });
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    repaint(&view, cx);
     let (first, second) = (place("send", 0, cx).unwrap(), place("send", 1, cx).unwrap());
     let field = view
         .read_with(cx, |view, _| view.reply_drawn.get())
@@ -3475,13 +3398,9 @@ fn a_working_line_counts_the_tasks_helpers() {
 #[gpui::test]
 fn a_working_line_opens_to_a_line_for_each_helper(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
-    shell.update(cx, |shell, cx| {
-        shell.set_conversation(Some(with_helpers(4)), cx)
-    });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, with_helpers(4), cx);
     let draw = |cx: &mut VisualTestContext| {
-        view.update(cx, |_, cx| cx.notify());
-        cx.run_until_parked();
+        repaint(&view, cx);
     };
     let listed = |cx: &mut VisualTestContext| {
         view.read_with(cx, |view, _| {
@@ -3510,7 +3429,7 @@ fn a_working_line_opens_to_a_line_for_each_helper(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_stage_has_no_page_row_over_its_composer(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let talk = conversation(3);
     assert!(super::under_way(&talk.lines).is_some(), "no step under way");
     assert_eq!(talk.on, Some(30), "the thread isn't on a page");
@@ -3552,7 +3471,7 @@ fn a_helpers_line_under_way_shimmers_unless_motion_is_reduced(cx: &mut TestAppCo
     shell.update(cx, |shell, cx| {
         shell.set_conversation(Some(talk.clone()), cx)
     });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let moving = |cx: &mut VisualTestContext| {
         cx.update(|_, cx| {
             let still = crate::motion::still(cx);
@@ -3576,13 +3495,9 @@ fn a_helpers_line_under_way_shimmers_unless_motion_is_reduced(cx: &mut TestAppCo
 fn its_pages_are_live_in_the_rail_and_end_as_it_goes(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
     host.shows_tiles.set(Some(true));
-    shell.update(cx, |shell, cx| {
-        shell.set_conversation(Some(conversation(1)), cx)
-    });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, conversation(1), cx);
     let draw = |cx: &mut VisualTestContext| {
-        view.update(cx, |_, cx| cx.notify());
-        cx.run_until_parked();
+        repaint(&view, cx);
         host.take()
     };
     let did = draw(cx);
@@ -3629,21 +3544,13 @@ fn standing_on_a_page_ends_the_conversations_other_tiles(cx: &mut TestAppContext
     let mut talk = conversation(1);
     talk.tabs = vec![(30, "tickets.example".into()), (31, "seats.example".into())];
     shell.update(cx, |shell, cx| {
-        shell.set_tabs(
-            3,
-            Vec::new(),
-            vec![30, 31],
-            Vec::new(),
-            Folders::default(),
-            cx,
-        );
+        set_task_tabs(shell, cx);
         shell.set_conversation(Some(talk), cx);
     });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let draw = |cx: &mut VisualTestContext| {
         shell.update(cx, |_, cx| cx.notify());
-        view.update(cx, |_, cx| cx.notify());
-        cx.run_until_parked();
+        repaint(&view, cx);
         host.take()
     };
     let shown = |did: &[String], tab: u64| {
@@ -3706,14 +3613,10 @@ fn a_refused_close_brings_the_watched_tile_back(cx: &mut TestAppContext) {
     use crate::shell::{DialogKind, PageDialog, PageReply};
     let (shell, host, cx) = shown(cx);
     host.shows_tiles.set(Some(true));
-    shell.update(cx, |shell, cx| {
-        shell.set_conversation(Some(conversation(1)), cx)
-    });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, conversation(1), cx);
     let draw = |cx: &mut VisualTestContext| {
         shell.update(cx, |_, cx| cx.notify());
-        view.update(cx, |_, cx| cx.notify());
-        cx.run_until_parked();
+        repaint(&view, cx);
         host.take()
     };
     draw(cx);
@@ -3775,12 +3678,10 @@ fn only_a_picture_wholly_in_the_rails_view_is_live(cx: &mut TestAppContext) {
     talk.tabs = (30..36)
         .map(|tab| (tab, "tickets.example".into()))
         .collect();
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, talk, cx);
     let live = |cx: &mut VisualTestContext| {
         for _ in 0..2 {
-            view.update(cx, |_, cx| cx.notify());
-            cx.run_until_parked();
+            repaint(&view, cx);
         }
         let did = host.take();
         let shown = |tab: u64| {
@@ -3808,13 +3709,9 @@ fn only_a_picture_wholly_in_the_rails_view_is_live(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_watch_from_any_door_is_a_tile_and_a_handoff_leaves_the_reply_field(cx: &mut TestAppContext) {
-    use crate::agents::Status;
     let (shell, host, cx) = shown(cx);
     host.shows_tiles.set(Some(true));
-    shell.update(cx, |shell, cx| {
-        shell.set_conversation(Some(conversation(1)), cx)
-    });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, conversation(1), cx);
     let draw = |cx: &mut VisualTestContext| {
         view.update(cx, |_, cx| cx.notify());
         shell.update(cx, |_, cx| cx.notify());
@@ -3840,14 +3737,7 @@ fn a_watch_from_any_door_is_a_tile_and_a_handoff_leaves_the_reply_field(cx: &mut
     cx.update(|window, cx| window.focus(&reply, cx));
     cx.simulate_input("Ryanair");
     draw(cx);
-    let held = Status {
-        agent: "task-1".into(),
-        name: "Claude".into(),
-        space: 3,
-        doing: "".into(),
-        held: vec![(30, "Sign in".into())],
-    };
-    shell.update(cx, |shell, cx| shell.set_agent_status(vec![held], cx));
+    hold_page(&shell, 30, cx);
     let mut did = draw(cx);
     shell.update(cx, |shell, _| shell.age_watch_press());
     did.extend(draw(cx));
@@ -3878,8 +3768,7 @@ fn standing_on_page_30(
         lines,
         ..conversation(1)
     };
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, talk, cx);
     assert!(shell.update(cx, |shell, cx| {
         shell.watch_task_page(30, Default::default(), None, false, cx)
     }));
@@ -3978,12 +3867,11 @@ fn folder_chip_with(
     &mut VisualTestContext,
 ) {
     let (shell, host, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     shell.update(cx, |shell, cx| {
         shell.set_conversation(Some(talk), cx);
     });
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    repaint(&view, cx);
     let drawn = view.read_with(cx, |view, _| view.folder_drawn.get());
     (drawn, host, cx)
 }
@@ -4031,13 +3919,9 @@ fn page_in(trouble: Trouble) -> Page {
 fn a_rail_tile_whose_page_died_has_the_cards_glyph_until_it_loads_again(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
     host.shows_tiles.set(Some(true));
-    shell.update(cx, |shell, cx| {
-        shell.set_conversation(Some(conversation(1)), cx)
-    });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, conversation(1), cx);
     let draw = |cx: &mut VisualTestContext| {
-        view.update(cx, |_, cx| cx.notify());
-        cx.run_until_parked();
+        repaint(&view, cx);
         host.take()
     };
     let glyph = |cx: &mut VisualTestContext| {
@@ -4111,11 +3995,10 @@ fn a_dead_pages_tile_leaves_its_word_out_until_it_loads_again(cx: &mut TestAppCo
     let mut talk = conversation(1);
     talk.tabs = vec![(30, "tickets.example".into()), (31, "seats.example".into())];
     shell.update(cx, |shell, cx| {
-        let folders = Folders::default();
-        shell.set_tabs(3, Vec::new(), vec![30, 31], Vec::new(), folders, cx);
+        set_task_tabs(shell, cx);
         shell.set_conversation(Some(talk), cx)
     });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let mut says = |trouble: Option<Trouble>, cx: &mut VisualTestContext| {
         if let Some(trouble) = trouble {
             shell.update(cx, |shell, cx| shell.set_page(30, page_in(trouble), cx));
@@ -4146,15 +4029,11 @@ fn a_dead_pages_tile_leaves_its_word_out_until_it_loads_again(cx: &mut TestAppCo
 fn an_empty_picture_at_a_dead_tiles_end_leaves_the_one_the_rail_had(cx: &mut TestAppContext) {
     let (shell, host, cx) = shown(cx);
     host.shows_tiles.set(Some(true));
-    shell.update(cx, |shell, cx| {
-        shell.set_conversation(Some(conversation(1)), cx)
-    });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, conversation(1), cx);
     let request = picture_request(&shell, 30, cx);
     let picture = PagePicture::from_bgra(vec![255; 4 * 4], 2, 2);
     shell.update(cx, |shell, cx| shell.page_pictured(request, picture, cx));
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    repaint(&view, cx);
     let held = |cx: &mut VisualTestContext| {
         view.read_with(cx, |view, _| {
             let held = view.pictures.iter().find(|(tab, ..)| *tab == 30);
@@ -4207,11 +4086,9 @@ fn a_stretch_at_work_stands_open_with_its_steps_flat(cx: &mut TestAppContext) {
             on(4, Some(30), "b.example", false, true),
         ],
     })];
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, talk, cx);
     let draw = |cx: &mut VisualTestContext| {
-        view.update(cx, |_, cx| cx.notify());
-        cx.run_until_parked();
+        repaint(&view, cx);
     };
     let height = |cx: &mut VisualTestContext| {
         view.read_with(cx, |view, _| {
@@ -4303,8 +4180,7 @@ fn the_copy_button_copies_the_answers_markdown(cx: &mut TestAppContext) {
         "**Two** shows at [MAAT](https://maat.pt)".into(),
     ));
     talk.finished = vec![(1, "18:00".into())];
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, talk, cx);
     view.update(cx, |view, cx| view.copy_answer(1, cx));
     let copied = cx.read(|cx| cx.read_from_clipboard().and_then(|item| item.text()));
     assert_eq!(
@@ -4470,7 +4346,7 @@ fn the_answers_links_go_only_to_the_threads_pages() {
 #[gpui::test]
 fn the_panels_page_row_names_the_step_under_way_on_the_page_shown(cx: &mut TestAppContext) {
     let (shell, _host, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let case = |talk: Conversation, cx: &mut VisualTestContext| {
         shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
         watch_page(&shell, cx);
@@ -4666,7 +4542,7 @@ fn standing_with(
         shell.set_space(3, cx);
         shell.set_selected(30, cx);
     });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     redraw(&shell, &view, cx);
     assert!(shell.read_with(cx, |shell, _| shell.task_standing()));
     (shell, host, view, cx)
@@ -4679,16 +4555,7 @@ fn the_panel_heads_button_of_its_other_page_stands_on_it(cx: &mut TestAppContext
         ..conversation(3)
     };
     let (shell, host, view, cx) = standing_with(card(), talk, cx);
-    shell.update(cx, |shell, cx| {
-        shell.set_tabs(
-            3,
-            Vec::new(),
-            vec![30, 31],
-            Vec::new(),
-            Folders::default(),
-            cx,
-        )
-    });
+    shell.update(cx, |shell, cx| set_task_tabs(shell, cx));
     redraw(&shell, &view, cx);
     host.take();
     view.update(cx, |view, cx| view.stand(31, cx));
@@ -4698,6 +4565,33 @@ fn the_panel_heads_button_of_its_other_page_stands_on_it(cx: &mut TestAppContext
         Some((3, Some(31)))
     );
     assert!(host.take().contains(&"select 31".to_string()));
+}
+
+fn set_task_tabs(shell: &mut Shell, cx: &mut gpui::Context<Shell>) {
+    shell.set_tabs(
+        3,
+        Vec::new(),
+        vec![30, 31],
+        Vec::new(),
+        Folders::default(),
+        cx,
+    );
+}
+
+fn hold_page(shell: &Entity<Shell>, tab: u64, cx: &mut VisualTestContext) {
+    let held = Status {
+        agent: "task-1".into(),
+        name: "Claude".into(),
+        space: 3,
+        doing: "".into(),
+        held: vec![(tab, "Sign in".into())],
+    };
+    shell.update(cx, |shell, cx| shell.set_agent_status(vec![held], cx));
+}
+
+fn repaint(view: &Entity<super::TalkView>, cx: &mut VisualTestContext) {
+    view.update(cx, |_, cx| cx.notify());
+    cx.run_until_parked();
 }
 
 fn redraw(shell: &Entity<Shell>, view: &Entity<super::TalkView>, cx: &mut VisualTestContext) {
@@ -5095,7 +4989,7 @@ fn from_the_page_the_commands_answer_and_return_and_space_press_nothing(cx: &mut
 fn the_page_row_holds_one_case_at_a_time(cx: &mut TestAppContext) {
     use super::{PageRow, RowCase};
     let (shell, _, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let row = |talk: Conversation, open: Option<&str>, cx: &mut VisualTestContext| {
         shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
         view.read_with(cx, |view, _| {
@@ -5272,8 +5166,7 @@ fn handed_and_opened(
         ..conversation(1)
     };
     shell.update(cx, |shell, cx| {
-        let folders = Folders::default();
-        shell.set_tabs(3, Vec::new(), vec![30, 31], Vec::new(), folders, cx);
+        set_task_tabs(shell, cx);
         for (tab, url) in [
             (30, "https://tickets.example/"),
             (31, "https://seats.example/"),
@@ -5287,7 +5180,7 @@ fn handed_and_opened(
         }
         shell.set_conversation(Some(talk), cx)
     });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     redraw(&shell, &view, cx);
     redraw(&shell, &view, cx);
     (shell, host, view, cx)
@@ -5472,7 +5365,7 @@ fn foot_scrolled(
 #[gpui::test]
 fn a_hand_off_keeps_a_conversation_at_its_foot(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     shell.update(cx, |shell, cx| {
         shell.set_conversation(Some(foot_talk(60, Vec::new())), cx)
     });
@@ -5504,7 +5397,7 @@ fn a_hand_off_keeps_a_conversation_at_its_foot(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_follow_under_way_at_a_hand_off_ends_at_the_foot(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     shell.update(cx, |shell, cx| {
         shell.set_conversation(Some(foot_talk(60, Vec::new())), cx)
     });
@@ -5551,7 +5444,7 @@ fn a_follow_under_way_at_a_hand_off_ends_at_the_foot(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_hand_off_leaves_lines_the_user_scrolled_up_where_they_are(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     shell.update(cx, |shell, cx| {
         shell.set_conversation(Some(foot_talk(60, Vec::new())), cx)
     });
@@ -5583,7 +5476,7 @@ fn a_hand_off_leaves_lines_the_user_scrolled_up_where_they_are(cx: &mut TestAppC
 #[gpui::test]
 fn back_from_a_handed_page_a_conversation_stays_at_its_foot(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     shell.update(cx, |shell, cx| {
         shell.set_conversation(Some(foot_talk(60, vec![handed(900)])), cx)
     });
@@ -5889,7 +5782,7 @@ fn sign_drawn(
 fn the_sign_says_working_waiting_or_nothing_from_the_threads_own_state(cx: &mut TestAppContext) {
     use super::Knot::{Waiting, Working};
     let (shell, _, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let mut talk = conversation(1);
     talk.lines
         .push(Line::Said("I'm waiting for you to sign in.".into()));
@@ -5921,7 +5814,7 @@ fn the_knot_stands_in_front_of_the_title_in_the_stage_and_beside_a_page(cx: &mut
     use crate::tokens::shell::FAVICON_DRAWN;
     use crate::tokens::shell::task_card::GLYPH_GAP;
     let (shell, _, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let mut talk = foot_talk(2, vec![handed(1)]);
     talk.live = Live::Handed;
     shell.update(cx, |shell, cx| {
@@ -5989,7 +5882,7 @@ fn a_moving_knot_breathes_from_full_strength() {
 #[gpui::test]
 fn the_working_sign_asks_for_frames_only_while_it_can_be_seen_moving(cx: &mut TestAppContext) {
     let (shell, _, cx) = shown(cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     shell.update(cx, |shell, cx| {
         shell.set_conversation(Some(working_alone()), cx)
     });
@@ -6035,7 +5928,7 @@ fn every_frame_of_the_headers_moving_knot_has_its_resting_outline(cx: &mut TestA
     let rest = crate::product::mark_path(crate::tokens::shell::FAVICON_DRAWN);
     let (shell, _, cx) = shown(cx);
     cx.update(|_, cx| cx.set_reduce_motion(false));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     shell.update(cx, |shell, cx| {
         shell.set_conversation(Some(working_alone()), cx)
     });
@@ -6080,7 +5973,7 @@ fn at_a_wait_the_sign_alone_moves(cx: &mut TestAppContext) {
     use super::Knot;
     let (shell, _, cx) = shown(cx);
     cx.update(|_, cx| cx.set_reduce_motion(false));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let pending =
         |cx: &mut VisualTestContext| shell.read_with(cx, |shell, _| shell.breath.pending());
     let show = |talk: &Conversation, cx: &mut VisualTestContext| {
@@ -6162,7 +6055,7 @@ fn the_sign_asks_for_frames_only_while_it_moves_where_it_can_be_seen(cx: &mut Te
         ..card()
     };
     let (shell, _, cx) = shown_with(waits, cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let mut talk = conversation(1);
     if let Line::Trace(trace) = &mut talk.lines[0] {
         trace.items = vec![TraceItem::Step(step(0, "Opened skyscanner.net", false))];
@@ -6235,13 +6128,11 @@ fn the_users_message_takes_its_share_of_the_column(cx: &mut TestAppContext) {
         on a cold evening by the river."
         .into();
     talk.lines.push(Line::you("Menswear"));
-    shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = show_talk(&shell, talk, cx);
     let drawn = |wide: f32, cx: &mut VisualTestContext| {
         cx.simulate_resize(gpui::size(px(wide), px(900.)));
         for _ in 0..2 {
-            view.update(cx, |_, cx| cx.notify());
-            cx.run_until_parked();
+            repaint(&view, cx);
         }
         view.read_with(cx, |view, _| view.plates_drawn.borrow().clone())
     };
@@ -6323,7 +6214,7 @@ fn a_running_stretch_lists_its_newest_steps_and_folds_the_earlier(cx: &mut TestA
     shell.update(cx, |shell, cx| {
         shell.set_conversation(Some(stepping(5, true)), cx)
     });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let lines = read_lines(&shell, &view, cx);
     let places: Vec<usize> = (0..5)
         .map(|key| at(&lines, &format!("Read page {key}")))
@@ -6419,7 +6310,7 @@ fn a_helpers_row_lists_its_newest_steps_and_folds_once_it_ends(cx: &mut TestAppC
     shell.update(cx, |shell, cx| {
         shell.set_conversation(Some(with_helper_steps(2, None)), cx)
     });
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let lines = read_lines(&shell, &view, cx);
     let row = at(&lines, "Hexa");
     let places: Vec<usize> = (0..3)
@@ -6510,7 +6401,7 @@ fn thinking_between_steps_and_the_heads_second(cx: &mut TestAppContext) {
         cx.run_until_parked();
     };
     draw(&talk, cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let moving =
         |still, cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.moving(still));
     assert!(moving(false, cx), "Thinking doesn't shimmer");
@@ -6551,7 +6442,7 @@ fn the_title_holds_its_place_as_the_name_lands(cx: &mut TestAppContext) {
             shell.set_conversation(Some(talk.clone()), cx)
         });
         cx.run_until_parked();
-        let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+        let view = talk_view(&shell, cx);
         view.read_with(cx, |view, _| view.title_drawn.get())
             .expect("the title")
     };
@@ -6574,15 +6465,14 @@ fn an_ended_threads_chip_is_under_its_last_line(cx: &mut TestAppContext) {
         ..card()
     };
     let (shell, host, cx) = shown_with(limit.clone(), cx);
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let talk = Conversation {
         stoppable: false,
         live: Default::default(),
         ..conversation(1)
     };
     shell.update(cx, |shell, cx| shell.set_conversation(Some(talk), cx));
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    repaint(&view, cx);
     let chip = |view: &Entity<super::TalkView>, cx: &mut VisualTestContext| {
         view.read_with(cx, |view, _| view.chip_drawn.get())
     };
@@ -6599,8 +6489,7 @@ fn an_ended_threads_chip_is_under_its_last_line(cx: &mut TestAppContext) {
         ..limit
     };
     shell.update(cx, |shell, cx| shell.set_task_cards(vec![done], cx));
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
+    repaint(&view, cx);
     assert_eq!(chip(&view, cx), None);
 }
 pub(in crate::shell) fn thread_focused(
@@ -6608,7 +6497,7 @@ pub(in crate::shell) fn thread_focused(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
 ) {
-    let view = shell.read_with(cx, |shell, _| shell.talk.as_ref().unwrap().view.clone());
+    let view = talk_view(&shell, cx);
     let focus = view.read_with(cx, |view, cx| match composer {
         true => view.reply.focus_handle(cx),
         false => view.selection.focus_handle().clone(),

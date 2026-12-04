@@ -1,4 +1,4 @@
-use std::{cell::RefCell, collections::HashMap, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
 use gpui::{Image, RenderImage};
 use image::{Frame, RgbaImage};
@@ -143,22 +143,58 @@ fn render_image(width: usize, height: usize, data: Vec<u8>) -> Arc<RenderImage> 
     Arc::new(RenderImage::new(vec![Frame::new(image)]))
 }
 
-pub(super) fn main_colour(favicon: &Image) -> Option<[f32; 3]> {
-    const MAIN_COLOURS: usize = 512;
-    thread_local! {
-        static FOUND: RefCell<HashMap<u64, Option<[f32; 3]>>> = RefCell::default();
-    }
-    FOUND.with_borrow_mut(|found| {
-        if found.len() >= MAIN_COLOURS {
-            found.clear();
+struct Decoded {
+    main: Option<[f32; 3]>,
+    plain: Option<Plain>,
+}
+
+struct Plain {
+    mean: [f32; 3],
+    width: usize,
+    height: usize,
+    alphas: Vec<u8>,
+}
+
+impl Decoded {
+    fn read(image: &RgbaImage) -> Decoded {
+        let icon = Icon::new(image);
+        let plain = (icon.colour())
+            .filter(|(_, distance)| *distance < COLOURFUL)
+            .map(|(mean, _)| Plain {
+                mean,
+                width: image.width() as usize,
+                height: image.height() as usize,
+                alphas: image.pixels().map(|pixel| pixel.0[3]).collect(),
+            });
+        Decoded {
+            main: icon.main_colour(),
+            plain,
         }
-        *found.entry(favicon.id).or_insert_with(|| {
-            #[cfg(test)]
-            MAIN_COLOURS_FOUND.set(MAIN_COLOURS_FOUND.get() + 1);
-            let decoded = image::load_from_memory(&favicon.bytes).ok()?.into_rgba8();
-            Icon::new(&decoded).main_colour()
-        })
+    }
+}
+
+fn decoded(favicon: &Image) -> Option<Rc<Decoded>> {
+    const DECODED: usize = 512;
+    thread_local! {
+        static READ: RefCell<HashMap<u64, Option<Rc<Decoded>>>> = RefCell::default();
+    }
+    READ.with_borrow_mut(|read| {
+        if read.len() >= DECODED {
+            read.clear();
+        }
+        (read.entry(favicon.id))
+            .or_insert_with(|| {
+                #[cfg(test)]
+                MAIN_COLOURS_FOUND.set(MAIN_COLOURS_FOUND.get() + 1);
+                let image = image::load_from_memory(&favicon.bytes).ok()?.into_rgba8();
+                Some(Rc::new(Decoded::read(&image)))
+            })
+            .clone()
     })
+}
+
+pub(super) fn main_colour(favicon: &Image) -> Option<[f32; 3]> {
+    decoded(favicon)?.main
 }
 
 #[cfg(test)]
@@ -182,11 +218,10 @@ pub(super) fn ink_copy(favicon: &Image, tone: Tone) -> Option<Arc<RenderImage>> 
 }
 
 fn make_ink_copy(favicon: &Image, tone: Tone) -> Option<Arc<RenderImage>> {
-    let decoded = image::load_from_memory(&favicon.bytes).ok()?.into_rgba8();
-    let (mean, distance) = Icon::new(&decoded).colour()?;
+    let decoded = decoded(favicon)?;
+    let plain = decoded.plain.as_ref()?;
     let ink = tone.ink();
-    (distance < COLOURFUL && faint(mean, tone))
-        .then(|| template(&decoded, [ink.r, ink.g, ink.b, ink.a]))
+    faint(plain.mean, tone).then(|| template(plain, [ink.r, ink.g, ink.b, ink.a]))
 }
 
 fn faint(colour: [f32; 3], tone: Tone) -> bool {
@@ -198,18 +233,13 @@ fn faint(colour: [f32; 3], tone: Tone) -> bool {
     contrast < LEGIBLE_ICON
 }
 
-fn template(image: &RgbaImage, [r, g, b, a]: [f32; 4]) -> Arc<RenderImage> {
+fn template(plain: &Plain, [r, g, b, a]: [f32; 4]) -> Arc<RenderImage> {
     let byte = |c: f32| (c * 255.).round() as u8;
-    let mut data = Vec::with_capacity(image.len());
-    for pixel in image.pixels() {
-        data.extend([
-            byte(b),
-            byte(g),
-            byte(r),
-            (pixel.0[3] as f32 * a).round() as u8,
-        ]);
+    let mut data = Vec::with_capacity(plain.alphas.len() * 4);
+    for &alpha in &plain.alphas {
+        data.extend([byte(b), byte(g), byte(r), (alpha as f32 * a).round() as u8]);
     }
-    render_image(image.width() as usize, image.height() as usize, data)
+    render_image(plain.width, plain.height, data)
 }
 
 #[cfg(test)]

@@ -306,8 +306,12 @@ impl account::Host for CoreAccount {
 
     fn recovery_words(&self) -> String {
         let mut words = [0u8; 256];
-        let length = unsafe { bc::bc_sync_recovery_words(words.as_mut_ptr().cast(), words.len()) };
-        String::from_utf8_lossy(&words[..length.min(words.len() - 1)]).into_owned()
+        unsafe { bc::bc_sync_recovery_words(words.as_mut_ptr().cast(), words.len()) };
+        let end = words
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(words.len());
+        String::from_utf8_lossy(&words[..end]).into_owned()
     }
 
     fn enter_recovery_words(&self, words: &str) -> bool {
@@ -2882,25 +2886,14 @@ impl Settings {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let items: Vec<MenuEntry> = (ARCHIVE_AFTER.iter().enumerate())
-            .map(|(index, &(title, _))| {
-                let on = Some(index) == chosen;
-                MenuEntry {
-                    checked: on,
-                    over: on,
-                    ..MenuEntry::new(title, true)
-                }
-            })
-            .collect();
-        let settings = cx.weak_entity();
-        let picked = Box::new(move |picked: Option<usize>, cx: &mut App| {
-            if let Some((title, seconds)) = picked.map(|index| ARCHIVE_AFTER[index]) {
-                log!("browser: profile {profile} archive tabs after {title}");
-                unsafe { bc::bc_profile_set_archive_after(profile, seconds) };
-            }
-            settings.update(cx, |settings, cx| settings.chose(cx)).ok();
-        });
-        self.pop_up(Popup::ArchiveAfter(profile), items, picked, window, cx);
+        let titles = (ARCHIVE_AFTER.iter()).map(|&(title, _)| MenuEntry::label(title));
+        let pick = move |index: usize, _: &mut App| {
+            let (title, seconds) = ARCHIVE_AFTER[index];
+            log!("browser: profile {profile} archive tabs after {title}");
+            unsafe { bc::bc_profile_set_archive_after(profile, seconds) };
+        };
+        let which = Popup::ArchiveAfter(profile);
+        self.choose(which, titles, chosen, pick, window, cx);
     }
 
     fn choose_little_archive_after(
@@ -2909,25 +2902,13 @@ impl Settings {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let items: Vec<MenuEntry> = (LITTLE_ARCHIVE_AFTER.iter().enumerate())
-            .map(|(index, &(title, _))| {
-                let on = Some(index) == chosen;
-                MenuEntry {
-                    checked: on,
-                    over: on,
-                    ..MenuEntry::new(title, true)
-                }
-            })
-            .collect();
-        let settings = cx.weak_entity();
-        let picked = Box::new(move |picked: Option<usize>, cx: &mut App| {
-            if let Some((title, seconds)) = picked.map(|index| LITTLE_ARCHIVE_AFTER[index]) {
-                log!("browser: little windows archive after {title}");
-                unsafe { bc::bc_set_little_archive_after(seconds) };
-            }
-            settings.update(cx, |settings, cx| settings.chose(cx)).ok();
-        });
-        self.pop_up(Popup::LittleArchiveAfter, items, picked, window, cx);
+        let titles = (LITTLE_ARCHIVE_AFTER.iter()).map(|&(title, _)| MenuEntry::label(title));
+        let pick = |index: usize, _: &mut App| {
+            let (title, seconds) = LITTLE_ARCHIVE_AFTER[index];
+            log!("browser: little windows archive after {title}");
+            unsafe { bc::bc_set_little_archive_after(seconds) };
+        };
+        self.choose(Popup::LittleArchiveAfter, titles, chosen, pick, window, cx);
     }
 
     fn choose_search_engine(
@@ -2938,50 +2919,48 @@ impl Settings {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let items: Vec<MenuEntry> = (engines.iter().enumerate())
-            .map(|(index, (keyword, name))| {
-                let on = Some(index) == chosen;
-                let name = match keyword.as_str() {
-                    FALLBACK_ENGINE => format!("{name} (default)").into(),
-                    _ => name.clone(),
-                };
-                MenuEntry {
-                    checked: on,
-                    over: on,
-                    ..MenuEntry::named(name, true)
-                }
+        let titles: Vec<SharedString> = (engines.iter())
+            .map(|(keyword, name)| match keyword.as_str() {
+                FALLBACK_ENGINE => format!("{name} (default)").into(),
+                _ => name.clone(),
             })
             .collect();
-        let settings = cx.weak_entity();
-        let picked = Box::new(move |picked: Option<usize>, cx: &mut App| {
-            if let Some((keyword, name)) = picked.and_then(|index| engines.get(index)) {
+        let pick = move |index: usize, _: &mut App| {
+            if let Some((keyword, name)) = engines.get(index) {
                 set_search_engine(profile, keyword, name);
             }
-            settings.update(cx, |settings, cx| settings.chose(cx)).ok();
-        });
-        self.pop_up(Popup::SearchEngine(profile), items, picked, window, cx);
+        };
+        let which = Popup::SearchEngine(profile);
+        self.choose(which, titles, chosen, pick, window, cx);
     }
 
     fn choose_page_zoom(&mut self, chosen: Option<usize>, window: &Window, cx: &mut Context<Self>) {
-        let items: Vec<MenuEntry> = (PAGE_ZOOM.iter().enumerate())
-            .map(|(index, &(title, _))| {
-                let on = Some(index) == chosen;
-                MenuEntry {
-                    checked: on,
-                    over: on,
-                    ..MenuEntry::new(title, true)
-                }
-            })
-            .collect();
+        let titles = PAGE_ZOOM.iter().map(|&(title, _)| MenuEntry::label(title));
+        let pick = |index: usize, _: &mut App| {
+            let (title, factor) = PAGE_ZOOM[index];
+            log!("browser: page zoom {title}");
+            unsafe { bc::bc_set_page_zoom(factor) };
+        };
+        self.choose(Popup::PageZoom, titles, chosen, pick, window, cx);
+    }
+
+    fn choose(
+        &mut self,
+        which: Popup,
+        titles: impl IntoIterator<Item = SharedString>,
+        chosen: Option<usize>,
+        pick: impl FnOnce(usize, &mut App) + 'static,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         let settings = cx.weak_entity();
         let picked = Box::new(move |picked: Option<usize>, cx: &mut App| {
-            if let Some((title, factor)) = picked.map(|index| PAGE_ZOOM[index]) {
-                log!("browser: page zoom {title}");
-                unsafe { bc::bc_set_page_zoom(factor) };
+            if let Some(index) = picked {
+                pick(index, cx);
             }
             settings.update(cx, |settings, cx| settings.chose(cx)).ok();
         });
-        self.pop_up(Popup::PageZoom, items, picked, window, cx);
+        self.pop_up(which, choices(titles, chosen), picked, window, cx);
     }
 
     fn pop_up(
@@ -3125,26 +3104,16 @@ impl Settings {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let items: Vec<MenuEntry> = (notes::SERVICES.iter().enumerate())
-            .map(|(index, &(_, title, _))| {
-                let on = index == chosen;
-                MenuEntry {
-                    checked: on,
-                    over: on,
-                    ..MenuEntry::named(title, true)
-                }
-            })
-            .collect();
-        let settings = cx.weak_entity();
-        let picked = Box::new(move |picked: Option<usize>, cx: &mut App| {
-            if let Some(&(name, title, _)) = picked.and_then(|index| notes::SERVICES.get(index)) {
+        let titles = notes::SERVICES.iter().map(|&(_, title, _)| title.into());
+        let pick = move |index: usize, _: &mut App| {
+            if let Some(&(name, title, _)) = notes::SERVICES.get(index) {
                 log!("browser: notes service {profile} {title}");
                 let name = CString::new(name).unwrap_or_default();
                 unsafe { bc::bc_profile_set_notes_service(profile, name.as_ptr()) };
             }
-            settings.update(cx, |settings, cx| settings.chose(cx)).ok();
-        });
-        self.pop_up(Popup::Notes(profile), items, picked, window, cx);
+        };
+        let which = Popup::Notes(profile);
+        self.choose(which, titles, Some(chosen), pick, window, cx);
     }
 
     fn rename(&mut self, profile: u64, name: SharedString, cx: &mut Context<Self>) {
@@ -3445,16 +3414,7 @@ impl Settings {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let items: Vec<MenuEntry> = (names.iter().enumerate())
-            .map(|(index, name)| {
-                let on = Some(index) == chosen;
-                MenuEntry {
-                    checked: on,
-                    over: on,
-                    ..MenuEntry::named(name.clone(), true)
-                }
-            })
-            .collect();
+        let items = choices(names, chosen);
         let settings = cx.weak_entity();
         let picked = Box::new(move |picked: Option<usize>, cx: &mut App| {
             settings
@@ -5622,6 +5582,22 @@ fn pictured(
         keys: None,
         nested: false,
     }
+}
+
+fn choices(
+    titles: impl IntoIterator<Item = SharedString>,
+    chosen: Option<usize>,
+) -> Vec<MenuEntry> {
+    (titles.into_iter().enumerate())
+        .map(|(index, title)| {
+            let on = Some(index) == chosen;
+            MenuEntry {
+                checked: on,
+                over: on,
+                ..MenuEntry::named(title, true)
+            }
+        })
+        .collect()
 }
 
 fn nested(row: Row) -> Row {

@@ -219,14 +219,15 @@ impl Shell {
         row: Row,
         content: gpui::Div,
         ghost: bool,
+        shape: RowShape,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
+        let folder = shape == RowShape::Folder;
         let selected = Some(row) == self.selected_row();
         let (id, slot) = match row {
             Row::NewTab => (("new-tab", 0), Slot::NewTab),
             Row::Tab(tab) => (("tab", tab), Slot::Tab(tab)),
         };
-        let folder = matches!(row, Row::Tab(tab) if self.is_folder_anywhere(tab));
         let dragging = self.dragging();
         let onto = self.drag.as_ref().and_then(|drag| drag.onto);
         let onto = onto.is_some_and(|(tab, _)| row == Row::Tab(tab));
@@ -324,7 +325,7 @@ impl Shell {
                 shell.folder_preview(row, *hovered, cx)
             }))
             .when(self.a11y && !ghost, |element| {
-                self.row_access(element, row, selected)
+                self.row_access(element, row, selected, shape)
             })
             .children((open_pane && !ghost).then(|| {
                 let Row::Tab(tab) = row else { unreachable!() };
@@ -339,6 +340,7 @@ impl Shell {
         element: gpui::Stateful<gpui::Div>,
         row: Row,
         selected: bool,
+        shape: RowShape,
     ) -> gpui::Stateful<gpui::Div> {
         match row {
             Row::NewTab => element
@@ -347,7 +349,7 @@ impl Shell {
                 .when(self.keyed == Some(sidebar_keys::NEW_TAB), |row| {
                     row.aria_active_descendant()
                 }),
-            Row::Tab(folder) if self.is_folder_anywhere(folder) => {
+            Row::Tab(folder) if shape == RowShape::Folder => {
                 let open = self.folder_open(folder);
                 element
                     .role(Role::Button)
@@ -364,7 +366,7 @@ impl Shell {
                         node.add_action(gpui::AccessibleAction::ShowContextMenu);
                     })
             }
-            Row::Tab(tab) if self.panes(tab).len() > 1 => element,
+            Row::Tab(_) if shape == RowShape::Split => element,
             Row::Tab(tab) => element
                 .role(Role::Tab)
                 .accessibility_id(Self::tab_access_id(tab))
@@ -555,7 +557,7 @@ impl Shell {
         let plate = plate(icon, label)
             .child(self.framed(folder, 0.))
             .children(self.drawn_for_picker(Subject::Folder(folder)));
-        self.row(Row::Tab(folder), plate, ghost, cx)
+        self.row(Row::Tab(folder), plate, ghost, RowShape::Folder, cx)
             .when(!renaming, |row| {
                 row.on_mouse_down(
                     MouseButton::Left,
@@ -1129,6 +1131,10 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let first = panes[0];
+        let shape = match panes.len() > 1 {
+            true => RowShape::Split,
+            false => RowShape::Single,
+        };
         let row_selected = self.selected_row() == Some(Row::Tab(first));
         let hovered = self.pointer_row() == Some(Row::Tab(first)) && drop.is_none();
         let pinned = self.pinned().contains(&first);
@@ -1200,7 +1206,7 @@ impl Shell {
         let renaming = renaming.is_some();
         let bounds = self.drawn_for_picker(Subject::Tab(first));
         let row = self
-            .row(Row::Tab(first), content, ghost, cx)
+            .row(Row::Tab(first), content, ghost, shape, cx)
             .children(bounds);
         row.when(!renaming, |row| {
             row.on_mouse_down(
@@ -1450,12 +1456,18 @@ impl Shell {
                 icon.opacity(SLEEPING_FAVICON)
             })
             .on_hover(cx.listener(move |shell, hovered: &bool, _, cx| {
+                let was = shell.hovered_favicon;
                 if *hovered {
                     shell.hovered_favicon = Some(tab);
-                } else if shell.hovered_favicon == Some(tab) {
+                } else if was == Some(tab) {
                     shell.hovered_favicon = None;
                 }
-                cx.notify();
+                let shown = shell.hovered_favicon;
+                let leads_back =
+                    |tab: Option<u64>| tab.is_some_and(|tab| shell.page(tab).away_from_pinned_url);
+                if shown != was && (leads_back(was) || leads_back(shown)) {
+                    cx.notify();
+                }
             }))
             .when(away, |icon| {
                 icon.on_click(cx.listener(move |shell, event: &ClickEvent, _, cx| {
@@ -1475,7 +1487,7 @@ impl Shell {
             .child(icon);
         let bounds = self.drawn_for_picker(Subject::Tab(tab));
         let plate = plate(icon.into_any_element(), label).child(self.framed(tab, 0.));
-        let row = self.row(Row::Tab(tab), plate, ghost, cx);
+        let row = self.row(Row::Tab(tab), plate, ghost, RowShape::Single, cx);
         row.children(bounds).when(!renaming, |row| {
             row.on_mouse_down(
                 MouseButton::Left,
@@ -1886,19 +1898,25 @@ impl Shell {
                 }),
             )
         });
-        self.row(Row::NewTab, plate(plus, label).children(line), false, cx)
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|shell, _, _, cx| shell.pressed_bar_target(cx)),
-            )
-            .on_click(cx.listener(|shell, event: &ClickEvent, _, cx| {
-                let command = if event.modifiers().alt {
-                    Command::AddSplit
-                } else {
-                    Command::NewTab
-                };
-                shell.clicked_bar_target(command, "sidebar", cx)
-            }))
+        self.row(
+            Row::NewTab,
+            plate(plus, label).children(line),
+            false,
+            RowShape::Single,
+            cx,
+        )
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|shell, _, _, cx| shell.pressed_bar_target(cx)),
+        )
+        .on_click(cx.listener(|shell, event: &ClickEvent, _, cx| {
+            let command = if event.modifiers().alt {
+                Command::AddSplit
+            } else {
+                Command::NewTab
+            };
+            shell.clicked_bar_target(command, "sidebar", cx)
+        }))
     }
 }
 
@@ -1912,6 +1930,13 @@ pub(super) fn speaker_glyph(muted: bool) -> &'static str {
 
 const LOADING_FRAME: Duration = Duration::from_millis(30);
 const LOADING_GAP: Duration = Duration::from_millis(200);
+
+#[derive(Clone, Copy, PartialEq)]
+enum RowShape {
+    Single,
+    Folder,
+    Split,
+}
 
 #[derive(Default)]
 pub(super) struct Breath {

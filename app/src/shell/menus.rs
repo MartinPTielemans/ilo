@@ -41,6 +41,16 @@ fn sentence_case(title: &str) -> String {
 
 pub(super) type MenuAction = Box<dyn FnOnce(&mut Shell, &mut Context<Shell>)>;
 
+pub(super) type NamedItem = (MenuEntry, &'static str, MenuAction);
+
+fn inert(entry: MenuEntry) -> (MenuEntry, MenuAction) {
+    (entry, Box::new(|_, _| {}))
+}
+
+fn inert_named(entry: MenuEntry) -> NamedItem {
+    (entry, "", Box::new(|_, _| {}))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MakerMark {
     pub path: &'static str,
@@ -288,7 +298,7 @@ impl Shell {
                 entry("Hard Reload", Command::ForceReload),
                 run(Command::ForceReload),
             ),
-            (MenuEntry::line(), Box::new(|_, _| {})),
+            inert(MenuEntry::line()),
             (
                 clear,
                 Box::new(|shell, cx| {
@@ -339,7 +349,7 @@ impl Shell {
             items.push(command(Command::SortIntoFolders));
         }
         items.push(command(Command::Clear));
-        items.push((MenuEntry::line(), Box::new(|_, _| {})));
+        items.push(inert(MenuEntry::line()));
         let after = items.len();
         items.extend((self.empty_space_items(self.space, cx).into_iter()).map(
             |(entry, action)| {
@@ -369,7 +379,7 @@ impl Shell {
                     shell.run(Command::NewFolder, "sidebar", cx)
                 }),
             ));
-            items.push((MenuEntry::line(), Box::new(|_, _| {})));
+            items.push(inert(MenuEntry::line()));
             let after = items.len();
             items.extend(
                 self.space_items(space, false, cx)
@@ -401,11 +411,11 @@ impl Shell {
             ));
         }
         let at = items.len();
-        items.push((MenuEntry::new("Set Profile", true), Box::new(|_, _| {})));
+        items.push(inert(MenuEntry::new("Set Profile", true)));
         let mut profiles = self.profile_items(space);
         let deletes = self.delete_profile_items();
         if !deletes.is_empty() {
-            profiles.push((MenuEntry::line(), Box::new(|_, _| {})));
+            profiles.push(inert(MenuEntry::line()));
         }
         profiles.extend(deletes);
         items.extend(
@@ -413,7 +423,7 @@ impl Shell {
                 .into_iter()
                 .map(|(entry, action)| (entry.under(at), action)),
         );
-        items.push((MenuEntry::line(), Box::new(|_, _| {})));
+        items.push(inert(MenuEntry::line()));
         if new_folder {
             let entry =
                 MenuEntry::new("New Folder…", true).shortcut(Command::NewFolder, user_keys(cx));
@@ -428,7 +438,7 @@ impl Shell {
         let live = self.offers_live_folders(space);
         if live {
             let at = items.len();
-            items.push((MenuEntry::new("Live Folders", true), Box::new(|_, _| {})));
+            items.push(inert(MenuEntry::new("Live Folders", true)));
             for source in LiveSource::ALL {
                 let has = self.live_folder_of(space, source).is_some();
                 items.push((
@@ -443,7 +453,7 @@ impl Shell {
             }
         }
         if new_folder || live {
-            items.push((MenuEntry::line(), Box::new(|_, _| {})));
+            items.push(inert(MenuEntry::line()));
         }
         let targets = self.folder_targets(space);
         if targets.iter().any(|&(_, _, can)| can) {
@@ -455,7 +465,7 @@ impl Shell {
                 "Folder"
             };
             let title = format!("Export “{name}” into {folder}");
-            items.push((MenuEntry::named(title, true), Box::new(|_, _| {})));
+            items.push(inert(MenuEntry::named(title, true)));
             for (into, name, can) in targets {
                 items.push((
                     self.space_entry(into, name, can).under(at),
@@ -473,7 +483,7 @@ impl Shell {
                 shell.export_space(space, cx)
             }),
         ));
-        items.push((MenuEntry::line(), Box::new(|_, _| {})));
+        items.push(inert(MenuEntry::line()));
         items.push((
             MenuEntry::new("Manage Spaces…", true),
             Box::new(|shell, cx| {
@@ -481,7 +491,7 @@ impl Shell {
                 shell.manage_spaces(cx)
             }),
         ));
-        items.push((MenuEntry::line(), Box::new(|_, _| {})));
+        items.push(inert(MenuEntry::line()));
         items.push((
             MenuEntry::new("Delete Space", self.spaces.len() > 1).destructive(),
             Box::new(move |shell, cx| shell.delete_space(space, cx)),
@@ -586,7 +596,7 @@ impl Shell {
                 Box::new(move |shell, cx| shell.browser.set_space_profile(space, profile, cx)),
             ));
         }
-        items.push((MenuEntry::line(), Box::new(|_, _| {})));
+        items.push(inert(MenuEntry::line()));
         items.push((
             MenuEntry::new("New Profile", new),
             Box::new(move |shell, cx| shell.new_profile(space, cx)),
@@ -594,21 +604,27 @@ impl Shell {
         items
     }
 
-    pub(super) fn profile_choices(&self, space: u64) -> Option<(Vec<ProfileChoice>, bool)> {
+    pub(super) fn profile_choices_iter(
+        &self,
+        space: u64,
+    ) -> Option<(impl Iterator<Item = ProfileChoice> + '_, bool)> {
         let entry = self.spaces.iter().find(|each| each.id == space)?;
         let (current, empty) = (
             entry.profile,
             entry.pinned.is_empty() && entry.today.is_empty(),
         );
-        let choices = (self.profiles.iter())
-            .map(|(profile, name)| ProfileChoice {
-                profile: *profile,
-                name: name.clone(),
-                enabled: empty || *profile == current,
-                checked: *profile == current,
-            })
-            .collect();
+        let choices = (self.profiles.iter()).map(move |(profile, name)| ProfileChoice {
+            profile: *profile,
+            name: name.clone(),
+            enabled: empty || *profile == current,
+            checked: *profile == current,
+        });
         Some((choices, empty))
+    }
+
+    pub(super) fn profile_choices(&self, space: u64) -> Option<(Vec<ProfileChoice>, bool)> {
+        let (choices, empty) = self.profile_choices_iter(space)?;
+        Some((choices.collect(), empty))
     }
 
     pub(super) fn change_profile(&mut self, profile: Option<u64>, cx: &mut Context<Self>) {
@@ -814,13 +830,9 @@ impl Shell {
         cx.notify();
     }
 
-    fn favorite_menu(
-        &self,
-        keys: &UserKeys,
-        tab: u64,
-    ) -> Vec<(MenuEntry, &'static str, MenuAction)> {
+    fn favorite_menu(&self, keys: &UserKeys, tab: u64) -> Vec<NamedItem> {
         let page = self.page(tab);
-        let mut items: Vec<(MenuEntry, &'static str, MenuAction)> = vec![
+        let mut items: Vec<NamedItem> = vec![
             (
                 MenuEntry::new("Back to Favorite URL", page.away_from_pinned_url)
                     .shortcut(Command::BackToPinnedUrl, keys),
@@ -863,7 +875,7 @@ impl Shell {
         if has_icon(&page.icon) {
             items.push(remove_icon(tab));
         }
-        items.push((MenuEntry::line(), "", Box::new(|_, _| {})));
+        items.push(inert_named(MenuEntry::line()));
         let split = self.favorite_split(tab).is_some();
         let open = self
             .panes(tab)
@@ -877,21 +889,19 @@ impl Shell {
         items
     }
 
-    fn chosen_menu(&self, keys: &UserKeys) -> Vec<(MenuEntry, &'static str, MenuAction)> {
+    fn chosen_menu(&self, keys: &UserKeys) -> Vec<NamedItem> {
         let tabs = !self.chosen_tabs().is_empty();
-        let close: (MenuEntry, &'static str, MenuAction) = (
+        let close: NamedItem = (
             MenuEntry::new("Close Tabs", tabs).shortcut(Command::CloseTab, keys),
             "close-tab",
             Box::new(|shell, cx| shell.close_chosen(cx)),
         );
-        let copy: (MenuEntry, &'static str, MenuAction) = (
+        let copy: NamedItem = (
             MenuEntry::new("Copy URLs", true).shortcut(Command::CopyUrl, keys),
             "copy-url",
             Box::new(|shell, cx| shell.copy_chosen(cx)),
         );
-        let line = || -> (MenuEntry, &'static str, MenuAction) {
-            (MenuEntry::line(), "", Box::new(|_, _| {}))
-        };
+        let line = || inert_named(MenuEntry::line());
         if self.one_space() {
             return vec![copy, line(), close];
         }
@@ -900,38 +910,27 @@ impl Shell {
         } else {
             "Unpin Tabs"
         };
-        let mut items: Vec<(MenuEntry, &'static str, MenuAction)> = vec![(
+        let mut items: Vec<NamedItem> = vec![(
             MenuEntry::new(pin, tabs).shortcut(Command::TogglePin, keys),
             "toggle-pin",
             Box::new(|shell, cx| shell.pin_chosen(cx)),
         )];
         self.push_add_to_folder(self.chosen_in_order(), &mut items);
-        let others = self.spaces_for_chosen();
-        let move_to = items.len();
-        items.push((
-            MenuEntry::new("Move to Space", !others.is_empty()),
-            "",
-            Box::new(|_, _| {}),
-        ));
-        for (space, name, _) in others {
-            items.push((
-                self.space_entry(space, name, true).under(move_to),
-                "move-to-space",
-                Box::new(move |shell, cx| shell.move_chosen_to_space(space, cx)),
-            ));
-        }
+        self.push_move_to_space(&mut items, self.spaces_for_chosen(), |shell, space, cx| {
+            shell.move_chosen_to_space(space, cx)
+        });
         items.extend([line(), copy, line(), close]);
         items
     }
 
-    fn live_folder_menu(&self, folder: u64) -> Vec<(MenuEntry, &'static str, MenuAction)> {
+    fn live_folder_menu(&self, folder: u64) -> Vec<NamedItem> {
         vec![
             (
                 MenuEntry::new("Refresh", true),
                 "refresh-live-folder",
                 Box::new(move |shell, cx| shell.refresh_live_folder(folder, cx)),
             ),
-            (MenuEntry::line(), "", Box::new(|_, _| {})),
+            inert_named(MenuEntry::line()),
             (
                 MenuEntry::new("Rename Folder", true),
                 "rename-folder",
@@ -942,7 +941,7 @@ impl Shell {
                 "convert-live-folder",
                 Box::new(move |shell, cx| shell.convert_live_folder(folder, cx)),
             ),
-            (MenuEntry::line(), "", Box::new(|_, _| {})),
+            inert_named(MenuEntry::line()),
             (
                 MenuEntry::new("Delete Folder", true).destructive(),
                 "delete-folder",
@@ -951,8 +950,8 @@ impl Shell {
         ]
     }
 
-    pub(super) fn folder_menu(&self, folder: u64) -> Vec<(MenuEntry, &'static str, MenuAction)> {
-        let rename: (MenuEntry, &'static str, MenuAction) = (
+    pub(super) fn folder_menu(&self, folder: u64) -> Vec<NamedItem> {
+        let rename: NamedItem = (
             MenuEntry::new("Rename Folder", true),
             "rename-folder",
             Box::new(move |shell, cx| shell.rename_folder(folder, cx)),
@@ -963,7 +962,7 @@ impl Shell {
         {
             return vec![
                 rename,
-                (MenuEntry::line(), "", Box::new(|_, _| {})),
+                inert_named(MenuEntry::line()),
                 (
                     MenuEntry::new("Delete Folder", true).destructive(),
                     "delete-folder",
@@ -972,7 +971,7 @@ impl Shell {
             ];
         }
         let links = !self.folder_links(folder).is_empty();
-        let mut items: Vec<(MenuEntry, &'static str, MenuAction)> = vec![
+        let mut items: Vec<NamedItem> = vec![
             rename,
             (
                 MenuEntry::new("Change Icon…", true),
@@ -995,21 +994,11 @@ impl Shell {
             Box::new(move |shell, cx| shell.duplicate_folder(folder, cx)),
         ));
         let others = self.spaces_to_move_to(false);
-        let move_to = items.len();
-        items.push((
-            MenuEntry::new("Move to Space", !others.is_empty()),
-            "",
-            Box::new(|_, _| {}),
-        ));
-        for (space, name, _) in others {
-            items.push((
-                self.space_entry(space, name, true).under(move_to),
-                "move-to-space",
-                Box::new(move |shell, cx| shell.move_to_space(folder, space, false, cx)),
-            ));
-        }
-        let rest: [(MenuEntry, &'static str, MenuAction); 6] = [
-            (MenuEntry::line(), "", Box::new(|_, _| {})),
+        self.push_move_to_space(&mut items, others, move |shell, space, cx| {
+            shell.move_to_space(folder, space, false, cx)
+        });
+        let rest: [NamedItem; 6] = [
+            inert_named(MenuEntry::line()),
             (
                 MenuEntry::new("Copy All Links", links),
                 "copy-all-links",
@@ -1025,7 +1014,7 @@ impl Shell {
                 "paste-url-as-tab",
                 Box::new(move |shell, cx| shell.paste_url_into(folder, cx)),
             ),
-            (MenuEntry::line(), "", Box::new(|_, _| {})),
+            inert_named(MenuEntry::line()),
             (
                 MenuEntry::new("Delete Folder", true).destructive(),
                 "delete-folder",
@@ -1093,13 +1082,9 @@ impl Shell {
         });
     }
 
-    fn pinned_tab_menu(
-        &self,
-        keys: &UserKeys,
-        tab: u64,
-    ) -> Vec<(MenuEntry, &'static str, MenuAction)> {
+    fn pinned_tab_menu(&self, keys: &UserKeys, tab: u64) -> Vec<NamedItem> {
         let page = self.page(tab);
-        let mut items: Vec<(MenuEntry, &'static str, MenuAction)> = vec![
+        let mut items: Vec<NamedItem> = vec![
             (
                 MenuEntry::new("Unpin Tab", true).shortcut(Command::TogglePin, keys),
                 "toggle-pin",
@@ -1118,7 +1103,7 @@ impl Shell {
             ),
         ];
         let pinned_url = items.len();
-        items.push((MenuEntry::new("Pinned URL", true), "", Box::new(|_, _| {})));
+        items.push(inert_named(MenuEntry::new("Pinned URL", true)));
         let (entry, name, action) = replace_pinned_url(
             tab,
             "Replace Pinned URL with Current",
@@ -1150,21 +1135,10 @@ impl Shell {
         ));
         self.push_add_to_folder(vec![tab], &mut items);
         let others = self.spaces_to_move_to(false);
-        let move_to = items.len();
-        let any = !others.is_empty();
-        items.push((
-            MenuEntry::new("Move to Space", any),
-            "",
-            Box::new(|_, _| {}),
-        ));
-        for (space, name, _) in others {
-            items.push((
-                self.space_entry(space, name, true).under(move_to),
-                "move-to-space",
-                Box::new(move |shell, cx| shell.move_to_space(tab, space, false, cx)),
-            ));
-        }
-        items.push((MenuEntry::line(), "", Box::new(|_, _| {})));
+        self.push_move_to_space(&mut items, others, move |shell, space, cx| {
+            shell.move_to_space(tab, space, false, cx)
+        });
+        items.push(inert_named(MenuEntry::line()));
         items.push((
             MenuEntry::new("Close Tab", !page.unloaded).shortcut(Command::CloseTab, keys),
             "close-tab",
@@ -1173,9 +1147,29 @@ impl Shell {
         items
     }
 
+    fn push_move_to_space(
+        &self,
+        items: &mut Vec<NamedItem>,
+        others: Vec<(u64, SharedString, bool)>,
+        move_to_space: impl Fn(&mut Shell, u64, &mut Context<Shell>) + Copy + 'static,
+    ) {
+        let move_to = items.len();
+        items.push(inert_named(MenuEntry::new(
+            "Move to Space",
+            !others.is_empty(),
+        )));
+        for (space, name, _) in others {
+            items.push((
+                self.space_entry(space, name, true).under(move_to),
+                "move-to-space",
+                Box::new(move |shell, cx| move_to_space(shell, space, cx)),
+            ));
+        }
+    }
+
     fn push_share(
         &self,
-        items: &mut Vec<(MenuEntry, &'static str, MenuAction)>,
+        items: &mut Vec<NamedItem>,
         tab: u64,
         link: &str,
         at: Point<Pixels>,
@@ -1204,11 +1198,7 @@ impl Shell {
             return;
         }
         let share = items.len();
-        items.push((
-            placed(MenuEntry::new("Share", true)),
-            "",
-            Box::new(|_, _| {}),
-        ));
+        items.push(inert_named(placed(MenuEntry::new("Share", true))));
         for (at, service) in services.into_iter().enumerate() {
             let (link, title) = (link.to_string(), self.title(tab));
             items.push((
@@ -1219,19 +1209,14 @@ impl Shell {
         }
     }
 
-    fn today_tab_menu(
-        &self,
-        keys: &UserKeys,
-        tab: u64,
-        position: Point<Pixels>,
-    ) -> Vec<(MenuEntry, &'static str, MenuAction)> {
+    fn today_tab_menu(&self, keys: &UserKeys, tab: u64, position: Point<Pixels>) -> Vec<NamedItem> {
         let page = self.page(tab);
         let below = self.today().iter().skip_while(|&&id| id != tab).count() > 1;
         let link = self.copied_link(&page.url);
         let markdown = MenuEntry::new("Copy Link as Markdown", !link.is_empty())
             .shortcut(Command::CopyMarkdownLink, keys)
             .alternate();
-        let mut items: Vec<(MenuEntry, &'static str, MenuAction)> = vec![
+        let mut items: Vec<NamedItem> = vec![
             (
                 MenuEntry::new("Copy Link", !link.is_empty()).shortcut(Command::CopyUrl, keys),
                 "copy-link",
@@ -1244,7 +1229,7 @@ impl Shell {
             ),
         ];
         self.push_share(&mut items, tab, &link, position, None);
-        items.push((MenuEntry::line(), "", Box::new(|_, _| {})));
+        items.push(inert_named(MenuEntry::line()));
         items.push((
             MenuEntry::new("Change Icon…", true),
             "change-icon",
@@ -1273,7 +1258,7 @@ impl Shell {
                 Box::new(move |shell, cx| shell.browser.share_instead(tab, cx)),
             ));
         }
-        items.push((MenuEntry::line(), "", Box::new(|_, _| {})));
+        items.push(inert_named(MenuEntry::line()));
         items.push((
             MenuEntry::new("Add Split View", true),
             "add-split",
@@ -1296,7 +1281,7 @@ impl Shell {
                 .collect();
             if !targets.is_empty() {
                 let move_to = items.len();
-                items.push((MenuEntry::new("Move to", true), "", Box::new(|_, _| {})));
+                items.push(inert_named(MenuEntry::new("Move to", true)));
                 for (space, entry) in targets {
                     items.push((
                         entry.under(move_to),
@@ -1309,7 +1294,7 @@ impl Shell {
         if !self.one_space() {
             self.push_add_to_folder(vec![tab], &mut items);
             let move_to = items.len();
-            items.push((MenuEntry::new("Move to", true), "", Box::new(|_, _| {})));
+            items.push(inert_named(MenuEntry::new("Move to", true)));
             for (space, name, shown) in self.spaces_to_move_to(true) {
                 let folders = self.folders_to_move_to(tab, space);
                 let entry = self.space_entry(space, name, true).checked(shown);
@@ -1323,10 +1308,10 @@ impl Shell {
                     continue;
                 }
                 let parent = items.len();
-                items.push((entry.under(move_to), "", Box::new(|_, _| {})));
+                items.push(inert_named(entry.under(move_to)));
                 let today = MenuEntry::new("Today", true).checked(shown).under(parent);
                 items.push((today, "move-to-space", to_space));
-                items.push((MenuEntry::line().under(parent), "", Box::new(|_, _| {})));
+                items.push(inert_named(MenuEntry::line().under(parent)));
                 for (folder, path) in folders {
                     items.push((
                         MenuEntry::named(path, true).under(parent),
@@ -1335,14 +1320,14 @@ impl Shell {
                     ));
                 }
             }
-            items.push((MenuEntry::line().under(move_to), "", Box::new(|_, _| {})));
+            items.push(inert_named(MenuEntry::line().under(move_to)));
             items.push((
                 MenuEntry::new("New Space…", true).under(move_to),
                 "new-space",
                 Box::new(move |shell, cx| shell.new_space_with(Some(tab), cx)),
             ));
         }
-        items.push((MenuEntry::line(), "", Box::new(|_, _| {})));
+        items.push(inert_named(MenuEntry::line()));
         items.push((
             MenuEntry::new("Archive Tab", true),
             "close-tab",
@@ -1356,17 +1341,12 @@ impl Shell {
         items
     }
 
-    fn split_menu(
-        &self,
-        keys: &UserKeys,
-        tab: u64,
-        position: Point<Pixels>,
-    ) -> Vec<(MenuEntry, &'static str, MenuAction)> {
+    fn split_menu(&self, keys: &UserKeys, tab: u64, position: Point<Pixels>) -> Vec<NamedItem> {
         let panes = self.panes(tab);
         let pinned = self.pinned().contains(&tab);
         let closed = pinned && panes.iter().all(|&pane| self.page(pane).unloaded);
         let orientation = super::commands::orientation_title(self.stacked(tab));
-        let mut items: Vec<(MenuEntry, &'static str, MenuAction)> = vec![
+        let mut items: Vec<NamedItem> = vec![
             (
                 MenuEntry::new("Separate All Tabs", true),
                 "separate-split",
@@ -1385,13 +1365,13 @@ impl Shell {
                     shell.stack_split(tab, !stacked, cx)
                 }),
             ),
-            (MenuEntry::line(), "", Box::new(|_, _| {})),
-            (MenuEntry::header("Tab Options"), "", Box::new(|_, _| {})),
+            inert_named(MenuEntry::line()),
+            inert_named(MenuEntry::header("Tab Options")),
         ];
         for &pane in &panes {
             self.push_pane(&mut items, keys, pane, pinned, position);
         }
-        items.push((MenuEntry::line(), "", Box::new(|_, _| {})));
+        items.push(inert_named(MenuEntry::line()));
         items.push((
             MenuEntry::new("Change Icon…", true),
             "change-icon",
@@ -1405,7 +1385,7 @@ impl Shell {
             "rename-tab",
             Box::new(move |shell, cx| shell.rename_tab(tab, cx)),
         ));
-        items.push((MenuEntry::line(), "", Box::new(|_, _| {})));
+        items.push(inert_named(MenuEntry::line()));
         items.push((
             MenuEntry::new("Duplicate", true),
             "duplicate-tab",
@@ -1413,7 +1393,7 @@ impl Shell {
         ));
         if !self.one_space() {
             let move_to = items.len();
-            items.push((MenuEntry::new("Move to", true), "", Box::new(|_, _| {})));
+            items.push(inert_named(MenuEntry::new("Move to", true)));
             for (space, name, shown) in self.spaces_to_move_to(true) {
                 items.push((
                     self.space_entry(space, name, true)
@@ -1427,14 +1407,14 @@ impl Shell {
                     }),
                 ));
             }
-            items.push((MenuEntry::line().under(move_to), "", Box::new(|_, _| {})));
+            items.push(inert_named(MenuEntry::line().under(move_to)));
             items.push((
                 MenuEntry::new("New Space…", true).under(move_to),
                 "new-space",
                 Box::new(move |shell, cx| shell.new_space_with(Some(tab), cx)),
             ));
         }
-        items.push((MenuEntry::line(), "", Box::new(|_, _| {})));
+        items.push(inert_named(MenuEntry::line()));
         let first = panes[0];
         items.push((
             MenuEntry::new("Archive Item", true),
@@ -1458,7 +1438,7 @@ impl Shell {
 
     fn push_pane(
         &self,
-        items: &mut Vec<(MenuEntry, &'static str, MenuAction)>,
+        items: &mut Vec<NamedItem>,
         keys: &UserKeys,
         pane: u64,
         pinned: bool,
@@ -1471,15 +1451,9 @@ impl Shell {
             true => entry.shortcut(command, keys),
             false => entry,
         };
-        let line = |parent: usize| -> (MenuEntry, &'static str, MenuAction) {
-            (MenuEntry::line().under(parent), "", Box::new(|_, _| {}))
-        };
+        let line = |parent: usize| inert_named(MenuEntry::line().under(parent));
         let parent = items.len();
-        items.push((
-            MenuEntry::named(self.title(pane), true),
-            "",
-            Box::new(|_, _| {}),
-        ));
+        items.push(inert_named(MenuEntry::named(self.title(pane), true)));
         let (entry, name, action) = separate(pane);
         items.push((entry.under(parent), name, action));
         items.push(line(parent));
@@ -1521,10 +1495,8 @@ impl Shell {
             Box::new(move |shell, cx| shell.back_to_pinned_url(vec![pane], cx)),
         ));
         let pinned_url = items.len();
-        items.push((
+        items.push(inert_named(
             MenuEntry::new("Pinned URL", true).under(parent),
-            "",
-            Box::new(|_, _| {}),
         ));
         let (entry, name, action) = replace_pinned_url(
             pane,
@@ -1569,17 +1541,9 @@ impl Shell {
         folder_paths(to)
     }
 
-    fn push_add_to_folder(
-        &self,
-        rows: Vec<u64>,
-        items: &mut Vec<(MenuEntry, &'static str, MenuAction)>,
-    ) {
+    fn push_add_to_folder(&self, rows: Vec<u64>, items: &mut Vec<NamedItem>) {
         let parent = items.len();
-        items.push((
-            MenuEntry::new("Add to Folder", true),
-            "",
-            Box::new(|_, _| {}),
-        ));
+        items.push(inert_named(MenuEntry::new("Add to Folder", true)));
         let new = rows.clone();
         items.push((
             MenuEntry::new("New Folder", true).under(parent),
@@ -1588,7 +1552,7 @@ impl Shell {
         ));
         let folders = self.shown_space().map(folder_paths).unwrap_or_default();
         if !folders.is_empty() {
-            items.push((MenuEntry::line().under(parent), "", Box::new(|_, _| {})));
+            items.push(inert_named(MenuEntry::line().under(parent)));
         }
         for (folder, path) in folders {
             let rows = rows.clone();
@@ -1750,7 +1714,7 @@ impl Shell {
             });
             items.push((entry, show));
         }
-        let line = || -> (MenuEntry, MenuAction) { (MenuEntry::line(), Box::new(|_, _| {})) };
+        let line = || inert(MenuEntry::line());
         items.push(line());
         let mut made = vec![
             ("New Space…", Command::NewSpace),
@@ -1803,7 +1767,7 @@ impl Shell {
             let action: MenuAction = Box::new(move |shell, cx| shell.run(command, "footer", cx));
             (entry, action)
         };
-        let line = || -> (MenuEntry, MenuAction) { (MenuEntry::line(), Box::new(|_, _| {})) };
+        let line = || inert(MenuEntry::line());
         let items = vec![
             command(Command::Settings),
             command(Command::Import),
@@ -1878,7 +1842,7 @@ pub(super) fn space_menu_label(_icon: &str, name: &str) -> SharedString {
     name.to_string().into()
 }
 
-fn mute(tab: u64, page: &Page) -> (MenuEntry, &'static str, MenuAction) {
+fn mute(tab: u64, page: &Page) -> NamedItem {
     let title = if page.muted { "Unmute" } else { "Mute" };
     (
         MenuEntry::new(title, page.audible || page.muted),
@@ -1887,7 +1851,7 @@ fn mute(tab: u64, page: &Page) -> (MenuEntry, &'static str, MenuAction) {
     )
 }
 
-fn separate(tab: u64) -> (MenuEntry, &'static str, MenuAction) {
+fn separate(tab: u64) -> NamedItem {
     (
         MenuEntry::new("Separate from Split View", true),
         "separate-pane",
@@ -1895,11 +1859,7 @@ fn separate(tab: u64) -> (MenuEntry, &'static str, MenuAction) {
     )
 }
 
-fn replace_pinned_url(
-    tab: u64,
-    title: &'static str,
-    away: bool,
-) -> (MenuEntry, &'static str, MenuAction) {
+fn replace_pinned_url(tab: u64, title: &'static str, away: bool) -> NamedItem {
     (
         MenuEntry::new(title, away),
         "replace-pinned-url",
@@ -1910,7 +1870,7 @@ fn replace_pinned_url(
     )
 }
 
-pub(super) fn remove_icon(tab: u64) -> (MenuEntry, &'static str, MenuAction) {
+pub(super) fn remove_icon(tab: u64) -> NamedItem {
     (
         MenuEntry::new("Remove Icon", true),
         "remove-icon",

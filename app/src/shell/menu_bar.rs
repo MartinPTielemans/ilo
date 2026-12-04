@@ -1,7 +1,7 @@
 use gpui::{App, Context, SharedString};
 
 use super::{
-    Command, Extension, Shell,
+    Command, Extension, Shell, Space,
     command_names::{HIDE_SIDEBAR, PIN_TAB, SHOW_SIDEBAR, UNPIN_TAB},
     menus::space_menu_label,
     trace,
@@ -78,6 +78,41 @@ impl MenuBar {
     }
 }
 
+fn same_scalars(a: &MenuBar, b: &MenuBar) -> bool {
+    let MenuBar {
+        spaces: _,
+        extensions: _,
+        sidebar_hidden,
+        pinned,
+        pinned_shut,
+        pinned_offered,
+        reopen_offered,
+        sort_offered,
+        broom_offered,
+        developer_mode,
+        tracing,
+        little_off,
+        on_top,
+        boosts,
+        profiles: _,
+        appearance,
+        sidebar_backups: _,
+    } = a;
+    *sidebar_hidden == b.sidebar_hidden
+        && *pinned == b.pinned
+        && *pinned_shut == b.pinned_shut
+        && *pinned_offered == b.pinned_offered
+        && *reopen_offered == b.reopen_offered
+        && *sort_offered == b.sort_offered
+        && *broom_offered == b.broom_offered
+        && *developer_mode == b.developer_mode
+        && *tracing == b.tracing
+        && *little_off == b.little_off
+        && *on_top == b.on_top
+        && *boosts == b.boosts
+        && *appearance == b.appearance
+}
+
 impl Shell {
     pub(super) fn toggle_on_top(&mut self, cx: &mut Context<Self>) {
         if !self.browser.can_stay_on_top() {
@@ -90,21 +125,21 @@ impl Shell {
     }
 
     pub(super) fn menu_bar(&self, cx: &App) -> MenuBar {
-        let profile = self.shown_space().map_or(0, |space| space.profile);
-        let extensions = (self.extensions.get(&profile).into_iter().flatten())
-            .filter(|extension| extension.runs(self.private))
-            .cloned()
-            .collect();
-        let spaces = (self.spaces.iter())
-            .filter(|_| !self.one_space())
-            .map(|space| space_menu_label(&space.icon, &space.name))
-            .collect();
-        let pinned = (self.selected != 0).then(|| self.pinned().contains(&self.selected));
         MenuBar {
-            spaces,
-            extensions,
+            spaces: (self.menu_spaces())
+                .map(|space| space_menu_label(&space.icon, &space.name))
+                .collect(),
+            extensions: self.menu_extensions().cloned().collect(),
+            profiles: (self.menu_profiles()).map(|(choices, empty)| (choices.collect(), empty)),
+            sidebar_backups: self.menu_sidebar_backups().to_vec(),
+            ..self.menu_scalars(cx)
+        }
+    }
+
+    fn menu_scalars(&self, cx: &App) -> MenuBar {
+        MenuBar {
             sidebar_hidden: self.sidebar_hidden,
-            pinned,
+            pinned: (self.selected != 0).then(|| self.pinned().contains(&self.selected)),
             pinned_shut: self
                 .shown_space()
                 .is_some_and(|space| space.folders.pinned_shut),
@@ -118,23 +153,58 @@ impl Shell {
             little_off: !self.little_windows,
             on_top: self.browser.can_stay_on_top().then_some(self.on_top),
             boosts: self.offers(Command::ViewBoosts),
-            profiles: self
-                .profile_choices(self.space)
-                .filter(|_| !self.one_space()),
             appearance: self.app_appearance,
-            sidebar_backups: (self.shown_space())
-                .filter(|space| !self.one_space() && space.agent.is_empty())
-                .and_then(|space| self.sidebar_backups.get(&space.profile))
-                .cloned()
-                .unwrap_or_default(),
+            ..MenuBar::default()
         }
     }
 
+    fn menu_spaces(&self) -> impl Iterator<Item = &Space> {
+        self.spaces.iter().filter(|_| !self.one_space())
+    }
+
+    fn menu_extensions(&self) -> impl Iterator<Item = &Extension> {
+        let profile = self.shown_space().map_or(0, |space| space.profile);
+        (self.extensions.get(&profile).into_iter().flatten())
+            .filter(|extension| extension.runs(self.private))
+    }
+
+    fn menu_profiles(&self) -> Option<(impl Iterator<Item = ProfileChoice> + '_, bool)> {
+        if self.one_space() {
+            return None;
+        }
+        self.profile_choices_iter(self.space)
+    }
+
+    fn menu_sidebar_backups(&self) -> &[SidebarBackup] {
+        (self.shown_space())
+            .filter(|space| !self.one_space() && space.agent.is_empty())
+            .and_then(|space| self.sidebar_backups.get(&space.profile))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(super) fn menus_match(&self, cx: &App) -> bool {
+        let shown = &self.menus;
+        let profiles_match = match (&shown.profiles, self.menu_profiles()) {
+            (None, None) => true,
+            (Some((shown, shown_empty)), Some((choices, empty))) => {
+                *shown_empty == empty && shown.iter().cloned().eq(choices)
+            }
+            _ => false,
+        };
+        same_scalars(shown, &self.menu_scalars(cx))
+            && profiles_match
+            && shown.sidebar_backups.as_slice() == self.menu_sidebar_backups()
+            && shown.extensions.iter().eq(self.menu_extensions())
+            && shown.spaces.iter().cloned().eq(self
+                .menu_spaces()
+                .map(|space| space_menu_label(&space.icon, &space.name)))
+    }
+
     pub(super) fn update_menus(&mut self, cx: &mut Context<Self>) {
-        let bar = self.menu_bar(cx);
-        if bar == self.menus {
+        if self.menus_match(cx) {
             return;
         }
+        let bar = self.menu_bar(cx);
         if bar.extensions != self.menus.extensions {
             let ids: Vec<&str> = bar.extensions.iter().map(|each| each.id.as_ref()).collect();
             log!("browser: extensions menu {}", ids.join(" "));
@@ -380,5 +450,144 @@ mod tests {
             choice(5, "Work", true, false),
         ];
         assert_eq!(host.menu_bar.borrow().profiles, Some((empty, true)));
+    }
+
+    #[gpui::test]
+    fn menus_match_agrees_with_building_the_menu_bar(cx: &mut TestAppContext) {
+        use super::{MenuBar, SidebarBackup};
+        use crate::shell::{Extension, Shell};
+        let (shell, _host) = shell_with(cx, &[1], &[10, 11], Folders::default());
+        let extension = |id: &str, enabled, incognito| Extension {
+            id: id.to_string().into(),
+            name: id.to_string().into(),
+            enabled,
+            pinned: false,
+            options: "".into(),
+            commands: Vec::new(),
+            removable: true,
+            incognito,
+            crashed: false,
+        };
+        let space = |id: u64, name: &str, profile| {
+            (
+                id,
+                name.to_string().into(),
+                None,
+                profile,
+                "".into(),
+                "".into(),
+                "".into(),
+            )
+        };
+        let steps: Vec<Box<dyn Fn(&mut Shell, &mut gpui::Context<Shell>)>> = vec![
+            Box::new(|shell, cx| shell.set_selected(10, cx)),
+            Box::new(|shell, cx| shell.set_selected(11, cx)),
+            Box::new(|shell, cx| shell.set_selected(1, cx)),
+            Box::new(move |shell, cx| {
+                shell.set_spaces(vec![space(1, "Work", 0), space(2, "Home", 5)], cx)
+            }),
+            Box::new(|shell, cx| {
+                shell.set_profiles(vec![(0, "Default".into()), (5, "Work".into())], cx)
+            }),
+            Box::new(move |shell, cx| {
+                shell.set_extensions(
+                    0,
+                    vec![extension("a", true, false), extension("b", false, true)],
+                    cx,
+                )
+            }),
+            Box::new(|shell, cx| {
+                let backup = SidebarBackup {
+                    time: 7,
+                    label: "Monday".into(),
+                };
+                shell.set_sidebar_backups(0, vec![backup], cx)
+            }),
+            Box::new(|shell, cx| shell.run(Command::ToggleSidebar, "ui", cx)),
+            Box::new(|shell, cx| {
+                shell.set_tabs(
+                    1,
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    Folders::default(),
+                    cx,
+                )
+            }),
+            Box::new(move |shell, cx| {
+                shell.set_spaces(vec![space(1, "Docs", 0), space(2, "Home", 5)], cx)
+            }),
+            Box::new(|shell, cx| shell.set_space(2, cx)),
+            Box::new(|shell, cx| shell.set_profiles(vec![(0, "Default".into())], cx)),
+        ];
+        let perturbed = |bar: &MenuBar| -> Vec<MenuBar> {
+            let mut each = Vec::new();
+            let mut push = |change: &dyn Fn(&mut MenuBar)| {
+                let mut copy = bar.clone();
+                change(&mut copy);
+                each.push(copy);
+            };
+            push(&|bar| bar.spaces.push("Extra".into()));
+            push(&|bar| {
+                bar.spaces.pop();
+            });
+            push(&|bar| bar.extensions.push(extension("z", true, true)));
+            push(&|bar| bar.extensions.clear());
+            push(&|bar| bar.sidebar_hidden = !bar.sidebar_hidden);
+            push(&|bar| bar.pinned = bar.pinned.map_or(Some(true), |_| None));
+            push(&|bar| bar.pinned_shut = !bar.pinned_shut);
+            push(&|bar| bar.pinned_offered = !bar.pinned_offered);
+            push(&|bar| bar.reopen_offered = !bar.reopen_offered);
+            push(&|bar| bar.sort_offered = !bar.sort_offered);
+            push(&|bar| bar.broom_offered = !bar.broom_offered);
+            push(&|bar| bar.developer_mode = Some(bar.developer_mode != Some(true)));
+            push(&|bar| bar.tracing = !bar.tracing);
+            push(&|bar| bar.little_off = !bar.little_off);
+            push(&|bar| bar.on_top = bar.on_top.map_or(Some(true), |_| None));
+            push(&|bar| bar.boosts = !bar.boosts);
+            push(&|bar| {
+                bar.profiles = bar
+                    .profiles
+                    .clone()
+                    .map_or(Some((Vec::new(), true)), |_| None)
+            });
+            push(&|bar| {
+                if let Some((choices, empty)) = &mut bar.profiles {
+                    *empty = !*empty;
+                    choices.reverse();
+                }
+            });
+            push(&|bar| {
+                bar.sidebar_backups.push(SidebarBackup {
+                    time: 1,
+                    label: "Old".into(),
+                })
+            });
+            push(&|bar| bar.sidebar_backups.clear());
+            each
+        };
+        let mut seen: Vec<MenuBar> = vec![MenuBar::default()];
+        let mut checked = 0;
+        for step in &steps {
+            shell.update(cx, |shell, cx| {
+                step(shell, cx);
+                let current = shell.menu_bar(cx);
+                let candidates = (seen.iter().cloned())
+                    .chain(perturbed(&current))
+                    .chain([current.clone()])
+                    .collect::<Vec<_>>();
+                let kept = std::mem::take(&mut shell.menus);
+                for candidate in candidates {
+                    let expected = candidate == current;
+                    shell.menus = candidate;
+                    assert_eq!(shell.menus_match(cx), expected);
+                    checked += 1;
+                }
+                shell.menus = kept;
+                assert!(shell.menus_match(cx), "update_menus left the bar stale");
+                seen.push(current);
+            });
+        }
+        assert!(checked > 200, "{checked}");
     }
 }

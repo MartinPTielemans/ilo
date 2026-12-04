@@ -1361,8 +1361,7 @@ fn a_profile_of_arcs_name_is_the_one_used() {
 #[gpui::test]
 fn the_view_imports_what_the_user_picks(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, true));
+    let view = view_of(&browser, true, cx);
     let events = Rc::new(RefCell::new(Vec::new()));
     let _events = cx.update(|cx| {
         let events = events.clone();
@@ -1468,8 +1467,7 @@ fn each_states_one_button_is_the_hosts_primary(cx: &mut TestAppContext) {
 
     let made = chrome("chrome-primary", &[("Default", "Me")], SystemTime::now());
     let browser = Rc::new(Browser::new(Some(Roots::under(&made, Os::Linux))));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     import_first(&view, cx);
     cx.update(|cx| browser.added(cx));
     assert_eq!(primary(&view, cx), Some("Add Favorites"));
@@ -1532,6 +1530,11 @@ fn escape_from_the_choices_goes_back_to_the_list_keeping_the_pick(cx: &mut TestA
     fs::remove_dir_all(made).unwrap();
 }
 
+fn view_of(browser: &Rc<Browser>, spaces: bool, cx: &mut TestAppContext) -> Entity<ImportView> {
+    let host: Rc<dyn Host> = browser.clone();
+    cx.new(|_| ImportView::new(host, spaces))
+}
+
 fn says(view: &Entity<ImportView>, cx: &mut TestAppContext) -> String {
     view.read_with(cx, |view, _| match &view.step {
         super::Step::Running { name, run, .. } => super::progress(name, run).to_string(),
@@ -1545,8 +1548,7 @@ fn cards_come_as_the_core_makes_the_spaces_and_tick_once_their_tabs_are_in(
     cx: &mut TestAppContext,
 ) {
     let browser = Rc::new(Browser::new(None));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     import_first(&view, cx);
     let made: Vec<String> = (browser.spaces().iter().skip(1))
         .map(|space| space.name.clone())
@@ -1567,8 +1569,7 @@ fn cards_come_as_the_core_makes_the_spaces_and_tick_once_their_tabs_are_in(
 
     let made = chrome("chrome-cards", &[("Default", "Me")], SystemTime::now());
     let browser = Rc::new(Browser::new(Some(Roots::under(&made, Os::Linux))));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     import_first(&view, cx);
     assert_eq!(
         view.read_with(cx, |view, _| view.cards()),
@@ -1595,8 +1596,7 @@ fn import_first(view: &Entity<ImportView>, cx: &mut TestAppContext) {
 #[gpui::test]
 fn back_while_the_pick_reads_brings_nothing_in(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     let spaces = browser.spaces().len();
     view.update(cx, |view, cx| {
         view.pick(0, cx);
@@ -1614,8 +1614,7 @@ fn back_while_the_pick_reads_brings_nothing_in(cx: &mut TestAppContext) {
 #[gpui::test]
 fn cancel_leaves_the_spaces_empty_and_import_again_fills_them(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     import_first(&view, cx);
     assert_eq!(says(&view, cx), "Importing from Arc…");
     let cancelled = |cx: &mut TestAppContext| {
@@ -1682,8 +1681,7 @@ fn cancel_leaves_the_spaces_empty_and_import_again_fills_them(cx: &mut TestAppCo
 #[gpui::test]
 fn a_new_session_lists_a_browser_as_never_imported(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     import_first(&view, cx);
     cx.update(|cx| browser.load(cx));
     assert!(browser.last_import("Arc").is_some());
@@ -1705,8 +1703,7 @@ fn a_new_session_lists_a_browser_as_never_imported(cx: &mut TestAppContext) {
 #[gpui::test]
 fn esc_from_a_stopped_import_goes_back_to_the_list(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     import_first(&view, cx);
     view.update(cx, |view, cx| {
         view.cancel(cx);
@@ -1726,8 +1723,7 @@ fn esc_from_a_stopped_import_goes_back_to_the_list(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_profile_that_doesnt_open_offers_try_again(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     import_first(&view, cx);
     cx.executor().advance_clock(STALL - Duration::from_secs(1));
     cx.run_until_parked();
@@ -1767,8 +1763,7 @@ fn a_profile_that_doesnt_open_offers_try_again(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_stalled_profiles_card_is_held_and_cancel_leaves_the_made_ones_empty(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     import_first(&view, cx);
     let none = (Vec::<String>::new(), Vec::<String>::new());
     assert_eq!(view.read_with(cx, |view, _| view.held_and_stopped()), none);
@@ -1787,8 +1782,7 @@ fn a_stalled_profiles_card_is_held_and_cancel_leaves_the_made_ones_empty(cx: &mu
     );
 
     let browser = Rc::new(Browser::new(None));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     import_first(&view, cx);
     cx.executor().advance_clock(STALL);
     cx.run_until_parked();
@@ -1801,8 +1795,7 @@ fn a_stalled_profiles_card_is_held_and_cancel_leaves_the_made_ones_empty(cx: &mu
 fn counts_show_as_they_come_in(cx: &mut TestAppContext) {
     let home = chrome("chrome-progress", &[("Default", "Me")], SystemTime::now());
     let browser = Rc::new(Browser::new(Some(Roots::under(&home, Os::Linux))));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     import_first(&view, cx);
     assert_eq!(
         says(&view, cx),
@@ -2285,8 +2278,7 @@ fn each_profile_of_a_browser_gets_a_space_named_after_it() {
 fn chromes_bookmarks_and_history_come_in(cx: &mut TestAppContext) {
     let home = chrome("chrome-view", &[("Default", "Me")], SystemTime::now());
     let browser = Rc::new(Browser::new(Some(Roots::under(&home, Os::Linux))));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     let import = |cx: &mut TestAppContext| {
         view.update(cx, |view, cx| {
             view.pick(0, cx);
@@ -2554,8 +2546,7 @@ fn firefoxs_bookmarks_and_history_come_from_places() {
 fn firefoxs_bookmarks_and_history_come_in(cx: &mut TestAppContext) {
     let (home, db) = firefox("firefox-view");
     let browser = Rc::new(Browser::new(Some(Roots::under(&home, Os::Linux))));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     view.read_with(cx, |view, _| {
         let source = &view.sources[0];
         assert_eq!(source.browser.name, "Firefox");
@@ -2779,8 +2770,7 @@ pub(crate) fn let_read(home: &Path) {
 #[gpui::test]
 fn picking_a_browser_shows_its_kinds_with_their_counts(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     view.update(cx, |view, cx| view.pick(0, cx));
     view.read_with(cx, |view, _| {
         let counting: Vec<_> = view.choices().into_iter().map(|(_, said)| said).collect();
@@ -2813,8 +2803,7 @@ fn picking_a_browser_shows_its_kinds_with_their_counts(cx: &mut TestAppContext) 
 
     let made = chrome("chrome-counts", &[("Default", "Me")], SystemTime::now());
     let browser = Rc::new(Browser::new(Some(Roots::under(&made, Os::Linux))));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     view.update(cx, |view, cx| {
         view.pick(0, cx);
         view.toggle(Kind::OpenTabs, cx);
@@ -2905,8 +2894,7 @@ fn a_read_that_needs_access_shows_full_disk_access(cx: &mut TestAppContext) {
         return;
     };
     let browser = Rc::new(Browser::new(Some(Roots::under(&home, Os::Mac))));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     let events = Rc::new(RefCell::new(Vec::new()));
     let _events = cx.update(|cx| {
         let events = events.clone();
@@ -2978,8 +2966,7 @@ fn returning_with_access_still_off_says_still_no_access(cx: &mut TestAppContext)
         return;
     };
     let browser = Rc::new(Browser::new(Some(Roots::under(&home, Os::Mac))));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     view.update(cx, |view, cx| view.pick(0, cx));
     cx.run_until_parked();
     cx.update(|cx| browser.activate(cx));
@@ -3045,8 +3032,7 @@ pub(crate) const PASSWORDS: &str = "name,url,username,password,note\n\
 #[gpui::test]
 fn a_passwords_file_comes_in_and_the_view_offers_to_delete_it(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, true));
+    let view = view_of(&browser, true, cx);
     let events = Rc::new(RefCell::new(Vec::new()));
     let _events = cx.update(|cx| {
         let events = events.clone();
@@ -3113,8 +3099,7 @@ fn a_passwords_file_comes_in_and_the_view_offers_to_delete_it(cx: &mut TestAppCo
 #[gpui::test]
 fn a_file_that_isnt_a_passwords_export_says_so(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     let file = write(home("not-passwords").join("notes.csv"), "a,b\n1,2\n");
     *browser.passwords_file.borrow_mut() = Some(file.clone());
     view.update(cx, |view, cx| view.choose_passwords(cx));
@@ -3225,8 +3210,7 @@ fn chromes_extensions_are_listed_to_add_and_keep_their_pins(cx: &mut TestAppCont
     let home = chrome("chrome-extensions", &[("Default", "Me")], SystemTime::now());
     chrome_extensions(&home);
     let browser = Rc::new(Browser::new(Some(Roots::under(&home, Os::Linux))));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     view.update(cx, |view, cx| {
         view.pick(0, cx);
         view.import(cx);
@@ -3292,8 +3276,7 @@ fn a_bookmark_folder_unticked_stays_out(cx: &mut TestAppContext) {
     );
 
     let browser = Rc::new(Browser::new(Some(Roots::under(&home, Os::Linux))));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     view.update(cx, |view, cx| {
         view.pick(0, cx);
         view.choose_folders(cx);
@@ -3360,8 +3343,7 @@ fn the_sites_visited_most_are_offered_as_favorites() {
 fn an_import_offers_favorites_from_its_history(cx: &mut TestAppContext) {
     let home = chrome("chrome-suggested", &[("Default", "Me")], SystemTime::now());
     let browser = Rc::new(Browser::new(Some(Roots::under(&home, Os::Linux))));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     view.update(cx, |view, cx| {
         assert_eq!(view.suggested(), None);
         view.pick(0, cx);
@@ -3499,8 +3481,7 @@ fn a_file_that_isnt_bookmarks_says_so() {
 #[gpui::test]
 fn a_bookmarks_file_comes_in_once(cx: &mut TestAppContext) {
     let browser = Rc::new(Browser::new(None));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     let said = |cx: &mut TestAppContext| {
         view.read_with(cx, |view, _| match &view.step {
             super::Step::Done(said) => said.to_string(),
@@ -3785,8 +3766,7 @@ fn favorite_tiles_tick_and_untick_at_a_click_and_the_button_counts_them(cx: &mut
 fn the_end_of_an_import_offers_its_favorites(cx: &mut TestAppContext) {
     let made = chrome("chrome-offer", &[("Default", "Me")], SystemTime::now());
     let browser = Rc::new(Browser::new(Some(Roots::under(&made, Os::Linux))));
-    let host: Rc<dyn Host> = browser.clone();
-    let view = cx.new(|_| ImportView::new(host, false));
+    let view = view_of(&browser, false, cx);
     let import = |cx: &mut TestAppContext| {
         view.update(cx, |view, cx| {
             view.pick(0, cx);
@@ -3872,8 +3852,7 @@ fn a_browser_names_its_profiles_only_when_it_has_several(cx: &mut TestAppContext
     ] {
         let home = chrome(name, profiles, now);
         let browser = Rc::new(Browser::new(Some(Roots::under(&home, Os::Linux))));
-        let host: Rc<dyn Host> = browser.clone();
-        let view = cx.new(|_| ImportView::new(host, false));
+        let view = view_of(&browser, false, cx);
         view.read_with(cx, |view, _| {
             let mut line: Vec<String> = (view.row_line(&view.sources[0]).split(", "))
                 .filter(|part| !part.is_empty())

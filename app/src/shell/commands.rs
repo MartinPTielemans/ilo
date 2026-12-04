@@ -1439,11 +1439,6 @@ impl Shell {
                 }
                 return;
             }
-            Command::ViewBoards => {
-                return self.library_command(from, cx, |shell, cx| {
-                    shell.view_section(Section::Boards, cx)
-                });
-            }
             Command::NewNoteSplit => {
                 let with = self.selected;
                 if with != 0 && !self.split_full(with, cx) {
@@ -1497,31 +1492,24 @@ impl Shell {
                     shell.set_library(!shell.library_open, cx)
                 });
             }
-            Command::ViewArchive => {
-                return self.library_command(from, cx, |shell, cx| {
-                    shell.view_section(Section::Archive, cx)
-                });
-            }
-            Command::ViewDownloads => {
-                return self.library_command(from, cx, |shell, cx| {
-                    shell.view_section(Section::Downloads, cx)
-                });
-            }
-            Command::ViewMedia => {
+            Command::ViewArchive
+            | Command::ViewDownloads
+            | Command::ViewMedia
+            | Command::ViewAgents
+            | Command::ViewBoosts
+            | Command::ViewBoards => {
+                let section = match command {
+                    Command::ViewArchive => Section::Archive,
+                    Command::ViewDownloads => Section::Downloads,
+                    Command::ViewMedia => Section::Media,
+                    Command::ViewAgents => Section::Agents,
+                    Command::ViewBoosts => Section::Boosts,
+                    _ => Section::Boards,
+                };
                 return self
-                    .library_command(from, cx, |shell, cx| shell.view_section(Section::Media, cx));
-            }
-            Command::ViewAgents => {
-                return self.library_command(from, cx, |shell, cx| {
-                    shell.view_section(Section::Agents, cx)
-                });
+                    .library_command(from, cx, move |shell, cx| shell.view_section(section, cx));
             }
             Command::NewBoost | Command::EditBoost => return self.open_boost(cx),
-            Command::ViewBoosts => {
-                return self.library_command(from, cx, |shell, cx| {
-                    shell.view_section(Section::Boosts, cx)
-                });
-            }
             Command::ClearArchive => return self.clear_archive(cx),
             Command::ClearHistory => return self.ask_clear_history(cx),
             Command::NewSpace => return self.new_space(cx),
@@ -1940,31 +1928,23 @@ impl Shell {
             | Command::ExpandSplit => self.panes(self.selected).len() > 1,
             Command::MovePaneLeft => self.panes(self.selected).first() != Some(&self.selected),
             Command::MovePaneRight => self.panes(self.selected).last() != Some(&self.selected),
-            Command::CollapseFolders => self.shown_space().is_some_and(|space| {
-                space
-                    .folders
-                    .folders
-                    .keys()
-                    .any(|&folder| space.is_open(folder))
-            }),
-            Command::CollapsePinned => self
-                .shown_space()
-                .is_some_and(|space| !space.folders.pinned_shut && space.collapsing_hides()),
-            Command::ExpandPinned => self
-                .shown_space()
-                .is_some_and(|space| space.folders.pinned_shut && space.collapsing_hides()),
+            Command::CollapseFolders | Command::ExpandFolders => {
+                let opens = command == Command::ExpandFolders;
+                self.shown_space().is_some_and(|space| {
+                    (space.folders.folders.keys()).any(|&folder| space.is_open(folder) != opens)
+                })
+            }
+            Command::CollapsePinned | Command::ExpandPinned => {
+                let shut = command == Command::ExpandPinned;
+                self.shown_space().is_some_and(|space| {
+                    space.folders.pinned_shut == shut && space.collapsing_hides()
+                })
+            }
             Command::FocusSidebar => {
                 self.library.is_none() && !self.page_fullscreen && !self.sidebar_rows().is_empty()
             }
             Command::FocusAgentQuestion => self.talk.is_some(),
             Command::FocusMenu => self.menu_reaches(),
-            Command::ExpandFolders => self.shown_space().is_some_and(|space| {
-                space
-                    .folders
-                    .folders
-                    .keys()
-                    .any(|&folder| !space.is_open(folder))
-            }),
             Command::Clear => !self.today().is_empty() || !self.finished_today_threads().is_empty(),
             Command::SortBySite => self.sorted_by_site(self.space).is_some(),
             Command::SortIntoFolders => self.browser.broom().is_some_and(super::Broom::sorts),

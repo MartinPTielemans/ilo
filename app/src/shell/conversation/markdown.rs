@@ -4,7 +4,7 @@ use std::ops::Range;
 use gpui::SharedString;
 use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) enum Block {
     Paragraph(Inline),
     Heading {
@@ -61,7 +61,7 @@ impl Block {
     }
 }
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Inline {
     pub text: String,
     pub styled: Vec<(Range<usize>, Style)>,
@@ -373,46 +373,168 @@ impl Inline {
 }
 
 fn apart(source: &str) -> Cow<'_, str> {
+    let mut apart = Apart::default();
     let mut out = String::with_capacity(source.len() + 16);
-    let (mut fence, mut listed, mut blank, mut changed) = (None::<char>, false, true, false);
     for line in source.split_inclusive('\n') {
+        apart.line(line, &mut out);
+    }
+    match apart.changed {
+        true => Cow::Owned(out),
+        false => Cow::Borrowed(source),
+    }
+}
+
+struct Apart {
+    fence: Option<char>,
+    listed: bool,
+    blank: bool,
+    changed: bool,
+}
+
+impl Default for Apart {
+    fn default() -> Self {
+        Apart {
+            fence: None,
+            listed: false,
+            blank: true,
+            changed: false,
+        }
+    }
+}
+
+impl Apart {
+    fn line(&mut self, line: &str, out: &mut String) {
         let text = line.trim_start();
         let indent = line.len() - text.len();
-        if let Some(mark) = fence {
+        if let Some(mark) = self.fence {
             if text.starts_with(&String::from(mark).repeat(3)) {
-                fence = None;
+                self.fence = None;
             }
             out.push_str(line);
-            continue;
+            return;
         }
         if text.starts_with("```") || text.starts_with("~~~") {
-            fence = text.chars().next();
+            self.fence = text.chars().next();
         }
         let empty = text.trim().is_empty();
         if !empty && starts_item(text) {
-            listed = true;
+            self.listed = true;
         } else if !empty && indent == 0 {
-            if listed && !blank {
+            if self.listed && !self.blank {
                 out.push('\n');
-                changed = true;
+                self.changed = true;
             }
-            listed = false;
+            self.listed = false;
         }
-        blank = empty;
+        self.blank = empty;
         match text.strip_prefix("• ") {
             Some(rest) => {
                 out.push_str(&line[..indent]);
                 out.push_str("- ");
                 out.push_str(rest);
-                changed = true;
+                self.changed = true;
             }
             None => out.push_str(line),
         }
     }
-    match changed {
-        true => Cow::Owned(out),
-        false => Cow::Borrowed(source),
+}
+
+#[derive(Default)]
+pub(super) struct Stream {
+    settled: String,
+    checked: usize,
+}
+
+pub(super) enum Step<'a> {
+    Grew { settled: Vec<Block>, tail: &'a str },
+    Whole,
+}
+
+impl Stream {
+    pub(super) fn settled_len(&self) -> usize {
+        self.settled.len()
     }
+
+    pub(super) fn step<'a>(&mut self, source: &'a str) -> Step<'a> {
+        let from = self.settled.len();
+        let tail = match source.strip_prefix(self.settled.as_str()) {
+            Some(tail) if !tail.contains("]:") => tail,
+            _ => {
+                *self = Stream::default();
+                return Step::Whole;
+            }
+        };
+        let complete = tail.rfind('\n').map_or(0, |at| at + 1);
+        if complete <= self.checked {
+            return Step::Grew {
+                settled: Vec::new(),
+                tail,
+            };
+        }
+        self.checked = complete;
+        let Some((raw, apart)) = last_fresh_start(&tail[..complete]) else {
+            return Step::Grew {
+                settled: Vec::new(),
+                tail,
+            };
+        };
+        let settled = read(&apart);
+        self.settled.push_str(&tail[..raw]);
+        self.checked -= raw;
+        Step::Grew {
+            settled,
+            tail: &source[from + raw..],
+        }
+    }
+}
+
+fn last_fresh_start(lines: &str) -> Option<(usize, String)> {
+    if lines.contains('\r') {
+        return None;
+    }
+    let mut apart = Apart::default();
+    let mut out = String::with_capacity(lines.len() + 16);
+    let mut starts = Vec::new();
+    let (mut at, mut fences, mut blank) = (0, 0, false);
+    for line in lines.split_inclusive('\n') {
+        let flush_left = line.starts_with(|char: char| !char.is_whitespace());
+        if blank && flush_left && apart.fence.is_none() && fences % 2 == 0 {
+            starts.push((at, out.len()));
+        }
+        let text = line.trim_start();
+        if text.starts_with("```") || text.starts_with("~~~") {
+            fences += 1;
+        }
+        blank = line.trim().is_empty();
+        apart.line(line, &mut out);
+        at += line.len();
+    }
+    if starts.is_empty() {
+        return None;
+    }
+    let top = top_level_starts(&out);
+    let (raw, cut) = (starts.into_iter().rev()).find(|(_, cut)| top.contains(cut))?;
+    out.truncate(cut);
+    Some((raw, out))
+}
+
+fn top_level_starts(source: &str) -> Vec<usize> {
+    let mut starts = Vec::new();
+    let mut depth = 0usize;
+    for (event, range) in Parser::new_ext(source, Options::ENABLE_TABLES).into_offset_iter() {
+        match event {
+            Event::Start(tag) => {
+                if depth == 0 && !matches!(tag, Tag::List(_) | Tag::Item) {
+                    starts.push(range.start);
+                }
+                depth += 1;
+            }
+            Event::End(_) => depth = depth.saturating_sub(1),
+            Event::Rule if depth == 0 => starts.push(range.start),
+            _ => {}
+        }
+    }
+    starts
 }
 
 fn starts_item(line: &str) -> bool {
@@ -804,5 +926,91 @@ mod tests {
             pairs(&[("p", "Ingredients")])
         );
         assert_eq!(shape(&writing("```\n| a |")), pairs(&[("code", "| a |")]));
+    }
+
+    const STREAMED: &[&str] = &[
+        "Here's the plan.\n\nFirst we *read* the page.\n\nThen we **click** [Buy](https://shop.example/buy).\n\n# Done\n\nThat's all.\n",
+        "Steps:\n\n1. Mix\n2. Bake\n\n3. Cool\n\nServe warm.\n\n1.\n\nAfter.\n",
+        "- a\n- b\n\n  more of b\n\nAfter the list.\n\n- c\nNot c\n\n• d\n• e\n\nEnd.\n",
+        "Code:\n\n```rust\nfn main() {\n\n    println!(\"hi\");\n\n}\n```\n\nAfter code.\n\n~~~\n```\n\nstill code\n~~~\n\nOut.\n",
+        "````\n```\n\nstill four\n````\n\nOut of four.\n",
+        "- a\n\n  ```\nx\n\n```\ncode\n\ny\n```\n\nz\n",
+        "| Name | Price |\n|---|---|\n| Tea | 3 |\n\n| A | B |\n| 1 | 2 |\n\nAfter tables.\n\n| C |\n",
+        "> quoted\n>\n> still quoted\n\n> another\n\nplain\n\n    indented code\n\n    more\n\nplain again\n",
+        "<!-- a comment\n\nstill comment\n-->\n\nOutside.\n\n<div>\n\nhtml\n\n</div>\n\nDone.\n",
+        "Setext\n===\n\nAnother\n---\n\n***\n\nText\n\n---\n\nEnd\n",
+        "See [the shop][s] and [ref].\n\nMore text.\n\n[s]: https://shop.example\n[ref]: https://ref.example\n\nAfter.\n",
+        "Tabs\n\n-\tone\n-\ttwo\n\n\tindented\n\nback\n",
+        "Mixed\r\n\r\nlines\r\n\r\nhere\r\n",
+        "## Heading\nText under heading.\n\n### Sub\n\n1) one\n2) two\n\nafter ordered\n",
+    ];
+
+    fn streamed(text: &str, steps: impl Iterator<Item = usize>) -> usize {
+        let mut stream = Stream::default();
+        let mut settled: Vec<Block> = Vec::new();
+        let mut advanced = 0;
+        for cut in steps.filter(|cut| text.is_char_boundary(*cut)) {
+            let source = &text[..cut];
+            match stream.step(source) {
+                Step::Whole => {
+                    settled.clear();
+                    assert_eq!(stream.settled, "");
+                }
+                Step::Grew {
+                    settled: grown,
+                    tail,
+                } => {
+                    advanced += grown.len();
+                    settled.extend(grown);
+                    assert_eq!(format!("{}{tail}", stream.settled), source);
+                    let tail_shown = writing(tail);
+                    let shown: Vec<&Block> = settled.iter().chain(&tail_shown).collect();
+                    let whole = writing(source);
+                    assert_eq!(
+                        shown,
+                        whole.iter().collect::<Vec<_>>(),
+                        "writing {cut}: {source:?}"
+                    );
+                    let tail_read = blocks(tail);
+                    let read: Vec<&Block> = settled.iter().chain(&tail_read).collect();
+                    let whole = blocks(source);
+                    assert_eq!(
+                        read,
+                        whole.iter().collect::<Vec<_>>(),
+                        "blocks {cut}: {source:?}"
+                    );
+                }
+            }
+        }
+        advanced
+    }
+
+    #[test]
+    fn a_reply_streamed_a_piece_at_a_time_reads_as_it_does_whole() {
+        for text in STREAMED {
+            streamed(text, 0..=text.len());
+            for stride in [2, 3, 7, 13] {
+                streamed(text, (0..=text.len()).step_by(stride).chain([text.len()]));
+            }
+        }
+        let advanced = streamed(STREAMED[0], 0..=STREAMED[0].len());
+        assert!(advanced >= 4, "only {advanced} blocks settled");
+    }
+
+    #[test]
+    fn a_long_reply_parses_each_settled_paragraph_once() {
+        let text: String = (0..200)
+            .map(|n| format!("Paragraph {n} says **something**.\n\n"))
+            .collect();
+        let mut stream = Stream::default();
+        let mut longest = 0;
+        for cut in 0..=text.len() {
+            if let Step::Grew { tail, .. } = stream.step(&text[..cut]) {
+                longest = longest.max(tail.len());
+            } else {
+                panic!("fell back to a whole parse at {cut}");
+            }
+        }
+        assert!(longest < 80, "the unsettled tail grew to {longest} bytes");
     }
 }

@@ -621,9 +621,10 @@ impl Space {
     fn today_rows(&self) -> Vec<u64> {
         let shown = self.panes(self.shown)[0];
         let mut rows = Vec::new();
+        let mut folders = HashSet::new();
         for &tab in self.today.iter().filter(|&&tab| !self.later(tab)) {
             let folder = self.folder_of(tab);
-            if folder != 0 && !rows.contains(&folder) {
+            if folder != 0 && folders.insert(folder) {
                 rows.push(folder);
             }
             if folder == 0 || self.is_open(folder) || tab == shown || self.peeked.contains(&tab) {
@@ -1334,6 +1335,7 @@ pub struct Shell {
     link_over: Option<split_targets::LinkOver>,
     pane_corner: (f32, f32, f32),
     archive: Vec<Archived>,
+    archive_by_url: HashMap<SharedString, (u64, f64)>,
     page_favicons: HashMap<SharedString, Option<Arc<Image>>>,
     downloads: Vec<Download>,
     download_icons: HashMap<u64, Option<Arc<Image>>>,
@@ -1722,6 +1724,7 @@ impl Shell {
             link_over: None,
             pane_corner: (0., 0., 0.),
             archive: Vec::new(),
+            archive_by_url: HashMap::new(),
             page_favicons: HashMap::new(),
             downloads: Vec::new(),
             download_icons: HashMap::new(),
@@ -4615,18 +4618,20 @@ impl Shell {
             false => (None, vec![(None, name)]),
         };
         let (pinned, today) = self.rows();
-        let drawn = self
-            .layout()
+        let blocks = self
+            .shown_space()
+            .map(|space| space.live_blocks(&pinned))
+            .unwrap_or_default();
+        let cards = (self.shown_space())
+            .map(|space| task_cards::blocks(&space.placed, &today))
+            .unwrap_or_default();
+        let drawn = slots(self.list_head(), &pinned, &blocks, &today, &cards)
             .into_iter()
             .filter_map(|(slot, top)| match slot {
                 Slot::Tab(tab) => Some((tab, top + self.slide(slot))),
                 _ => None,
             });
         self.drawn_rows.replace(drawn.collect());
-        let blocks = self
-            .shown_space()
-            .map(|space| space.live_blocks(&pinned))
-            .unwrap_or_default();
         for (at, tab) in pinned.into_iter().enumerate() {
             rows.push((Some(tab), self.list_row(tab, cx)));
             for &(_, folder, run, _) in blocks.iter().filter(|block| block.0 == at) {
@@ -4637,9 +4642,6 @@ impl Shell {
             rows.push((None, self.today_gap(cx).into_any_element()));
         }
         rows.push((None, self.new_tab_row(cx).into_any_element()));
-        let cards = (self.shown_space())
-            .map(|space| task_cards::blocks(&space.placed, &today))
-            .unwrap_or_default();
         for at in 0..=today.len() {
             for &(_, n, _) in cards.iter().filter(|card| card.0 == at) {
                 rows.push((None, self.task_card(n, cx)));

@@ -326,7 +326,7 @@ pub struct TalkView {
     spoken: Option<(usize, SharedString)>,
     answer_due: bool,
     selection: Selection,
-    parsed: RefCell<HashMap<(&'static str, usize), (SharedString, bool, Rc<Vec<Block>>)>>,
+    parsed: RefCell<HashMap<(&'static str, usize), SaidParse>>,
     parses: Cell<usize>,
     plates_drawn: Rc<RefCell<HashMap<ElementId, (Bounds<Pixels>, Bounds<Pixels>)>>>,
     #[cfg(test)]
@@ -2193,10 +2193,9 @@ impl TalkView {
             piece += 1;
             piece - 1
         };
-        for (index, block) in self.parsed(name, number, text, writing).iter().enumerate() {
-            let chars = (block.texts().into_iter()).map(|text| text.text.chars().count());
-            let fading = motion::fading(runs, index, chars.sum(), look.now);
-            let (item, block) = match block {
+        for (index, said) in self.parsed(name, number, text, writing).iter().enumerate() {
+            let fading = motion::fading(runs, index, said.chars, look.now);
+            let (item, block) = match &said.block {
                 Block::Paragraph(text) => (false, self.inline(group, next(), text, &fading, look)),
                 Block::Heading { level, text } => {
                     let (size, line) = match level {
@@ -2296,25 +2295,27 @@ impl TalkView {
         number: usize,
         text: &SharedString,
         writing: bool,
-    ) -> Rc<Vec<Block>> {
+    ) -> Rc<Vec<Rc<SaidBlock>>> {
         let mut parsed = self.parsed.borrow_mut();
-        if let Some((source, was_writing, blocks)) = parsed.get(&(name, number))
-            && source == text
-            && *was_writing == writing
-        {
-            return blocks.clone();
+        let parse = parsed.entry((name, number)).or_default();
+        if parse.source != *text || parse.writing != writing {
+            self.parses.set(self.parses.get() + 1);
+            parse.update(text, writing);
         }
-        self.parses.set(self.parses.get() + 1);
-        let blocks = match writing {
-            true => markdown::writing(text),
-            false => markdown::blocks(text),
-        };
-        let blocks: Vec<Block> = (blocks.into_iter())
-            .map(|block| block.map(honest))
-            .collect();
-        let blocks = Rc::new(blocks);
-        parsed.insert((name, number), (text.clone(), writing, blocks.clone()));
-        blocks
+        parse.blocks.clone()
+    }
+
+    fn plain_said(
+        &self,
+        name: &'static str,
+        number: usize,
+        text: &SharedString,
+        writing: bool,
+    ) -> SharedString {
+        self.parsed(name, number, text, writing);
+        let mut parsed = self.parsed.borrow_mut();
+        let parse = parsed.entry((name, number)).or_default();
+        parse.plain()
     }
 
     fn inline(
@@ -3109,7 +3110,7 @@ impl TalkView {
     }
 
     fn lines(&self, look: &Look, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
-        let Some(shown) = self.shown.clone() else {
+        let Some(shown) = self.shown.as_ref() else {
             return Vec::new();
         };
         let palette = look.palette;
@@ -3140,27 +3141,30 @@ impl TalkView {
         let answered =
             (self.motion.answered.as_ref()).filter(|_| !look.still && shown.answers.is_empty());
         let beside = self.beside(cx);
-        let buttons: Vec<(usize, IloButton)> = (shown.lines.iter())
-            .filter_map(|line| match line {
-                Line::Ilo(line) => Some(
-                    ilo::drawn(line, beside)
-                        .into_iter()
-                        .map(|each| (line.key, each)),
-                ),
-                _ => None,
-            })
-            .flatten()
-            .collect();
+        let mut button_set = HashSet::new();
+        let mut ilo_keys = HashSet::new();
+        let mut has_widening = false;
+        for line in &shown.lines {
+            if let Line::Ilo(line) = line {
+                ilo_keys.insert(line.key);
+                for each in ilo::drawn(line, beside) {
+                    if each.widens() {
+                        has_widening = true;
+                    }
+                    button_set.insert((line.key, each));
+                }
+            }
+        }
         self.ilo_drawn
             .borrow_mut()
-            .retain(|key, _| buttons.contains(key));
-        (self.ilo_words_drawn.borrow_mut()).retain(|key, _| {
-            (shown.lines.iter()).any(|line| matches!(line, Line::Ilo(line) if line.key == *key))
-        });
-        (self.ilo_links.borrow_mut()).retain(|key, _| {
-            (shown.lines.iter()).any(|line| matches!(line, Line::Ilo(line) if line.key == *key))
-        });
-        if !buttons.iter().any(|(_, button)| button.widens()) {
+            .retain(|key, _| button_set.contains(key));
+        self.ilo_words_drawn
+            .borrow_mut()
+            .retain(|key, _| ilo_keys.contains(key));
+        self.ilo_links
+            .borrow_mut()
+            .retain(|key, _| ilo_keys.contains(key));
+        if !has_widening {
             self.ilo_hovered.set(false);
         }
         let mut said = 0;
@@ -3178,24 +3182,28 @@ impl TalkView {
                     let message = (text.clone(), images.as_slice());
                     self.you(id, message, None, said, landing == Some(index), true, look)
                 }
-                Line::Said(text) => div()
-                    .id(("conversation-said", index))
-                    .when(look.a11y, |said| {
-                        said.role(Role::Label).aria_label(plain(text))
-                    })
-                    .mb(px(BLOCK_GAP))
-                    .text_color(said_ink(&palette))
-                    .child(self.said(
-                        "said",
-                        index,
-                        text,
-                        self.motion.runs(index),
-                        shown.writing && index + 1 == shown.lines.len(),
-                        look,
-                        cx,
-                    ))
-                    .children(self.answer_foot(index, &shown.finished, look, cx))
-                    .into_any_element(),
+                Line::Said(text) => {
+                    let writing = shown.writing && index + 1 == shown.lines.len();
+                    div()
+                        .id(("conversation-said", index))
+                        .when(look.a11y, |said| {
+                            let plain = self.plain_said("said", index, text, writing);
+                            said.role(Role::Label).aria_label(plain)
+                        })
+                        .mb(px(BLOCK_GAP))
+                        .text_color(said_ink(&palette))
+                        .child(self.said(
+                            "said",
+                            index,
+                            text,
+                            self.motion.runs(index),
+                            writing,
+                            look,
+                            cx,
+                        ))
+                        .children(self.answer_foot(index, &shown.finished, look, cx))
+                        .into_any_element()
+                }
                 Line::Trace(trace) => self.trace(trace, look, cx),
                 Line::Thinking { key, failed } => self.thinking(*key, failed.clone(), look),
                 Line::Step(step) => div()
@@ -5826,8 +5834,88 @@ fn group(key: &impl std::hash::Hash) -> u64 {
     BuildHasherDefault::<DefaultHasher>::default().hash_one(key)
 }
 
+struct SaidBlock {
+    block: Block,
+    chars: usize,
+}
+
+impl SaidBlock {
+    fn honest(block: Block) -> Rc<SaidBlock> {
+        let block = block.map(honest);
+        let chars = (block.texts().into_iter())
+            .map(|text| text.text.chars().count())
+            .sum();
+        Rc::new(SaidBlock { block, chars })
+    }
+}
+
+#[derive(Default)]
+struct SaidParse {
+    source: SharedString,
+    writing: bool,
+    stream: markdown::Stream,
+    settled: Vec<Rc<SaidBlock>>,
+    settled_plain: Vec<String>,
+    blocks: Rc<Vec<Rc<SaidBlock>>>,
+    plain: Option<SharedString>,
+}
+
+impl SaidParse {
+    fn update(&mut self, text: &SharedString, writing: bool) {
+        self.source = text.clone();
+        self.writing = writing;
+        self.plain = None;
+        if !writing {
+            self.forget_settled();
+            let blocks = markdown::blocks(text).into_iter().map(SaidBlock::honest);
+            self.blocks = Rc::new(blocks.collect());
+            return;
+        }
+        let tail = match self.stream.step(text) {
+            markdown::Step::Whole => {
+                self.forget_settled();
+                text.as_ref()
+            }
+            markdown::Step::Grew { settled, tail } => {
+                for block in settled {
+                    self.settled_plain.push(plain_line(block.clone()));
+                    self.settled.push(SaidBlock::honest(block));
+                }
+                tail
+            }
+        };
+        let mut blocks = self.settled.clone();
+        blocks.extend(markdown::writing(tail).into_iter().map(SaidBlock::honest));
+        self.blocks = Rc::new(blocks);
+    }
+
+    fn forget_settled(&mut self) {
+        self.stream = markdown::Stream::default();
+        self.settled.clear();
+        self.settled_plain.clear();
+    }
+
+    fn plain(&mut self) -> SharedString {
+        if let Some(plain) = &self.plain {
+            return plain.clone();
+        }
+        let tail = &self.source[self.stream.settled_len()..];
+        let tail = markdown::blocks(tail).into_iter().map(plain_line);
+        let lines: Vec<String> = self.settled_plain.iter().cloned().chain(tail).collect();
+        let plain: SharedString = lines.join("\n").into();
+        self.plain = Some(plain.clone());
+        plain
+    }
+}
+
+#[cfg(test)]
 fn plain(text: &str) -> String {
-    let lines = markdown::blocks(text).into_iter().map(|block| match block {
+    let lines = markdown::blocks(text).into_iter().map(plain_line);
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+fn plain_line(block: Block) -> String {
+    match block {
         Block::Paragraph(text) | Block::Heading { text, .. } | Block::Code(text) => addressed(text),
         Block::Item { marker, text, .. } if marker.is_empty() => addressed(text),
         Block::Item { marker, text, .. } => format!("{marker} {}", addressed(text)),
@@ -5840,8 +5928,7 @@ fn plain(text: &str) -> String {
             })
             .collect::<Vec<_>>()
             .join("\n"),
-    });
-    lines.collect::<Vec<_>>().join("\n")
+    }
 }
 
 fn source(text: &str) -> String {
