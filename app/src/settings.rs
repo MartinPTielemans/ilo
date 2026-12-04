@@ -70,6 +70,7 @@ use browser::tokens::text;
 mod assistants;
 mod new_thread;
 mod overview;
+pub mod woven2;
 
 actions!(settings, [CloseSettings, ReleaseHeldProfile]);
 

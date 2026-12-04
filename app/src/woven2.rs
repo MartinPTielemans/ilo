@@ -57,8 +57,11 @@ impl woven_ui::Host for Glue {
         }
     }
 
-    fn sheet(&self, action: SheetAction, _: &mut App) {
+    fn sheet(&self, action: SheetAction, cx: &mut App) {
         log!("browser: ui2 sheet {action:?}");
+        if action == SheetAction::Settings {
+            crate::settings::woven2::open(cx);
+        }
     }
 
     fn handoff(&self, agent: &str, tab: u64, step: Move, cx: &mut App) {

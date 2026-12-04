@@ -1,0 +1,466 @@
+use std::time::Duration;
+
+use super::*;
+
+fn spaces() -> Vec<LiveSpace> {
+    vec![
+        LiveSpace {
+            id: 1,
+            name: "🏠 Home ✨".into(),
+            profile: "Personal".into(),
+        },
+        LiveSpace {
+            id: 2,
+            name: "Work".into(),
+            profile: "Work".into(),
+        },
+    ]
+}
+
+fn profiles() -> Vec<LiveProfile> {
+    ["Personal", "Work"]
+        .into_iter()
+        .map(|name| LiveProfile {
+            name: name.into(),
+            save_passwords: true,
+            save_addresses: false,
+            save_payments: false,
+        })
+        .collect()
+}
+
+fn live() -> Live {
+    Live {
+        spaces: spaces(),
+        profiles: profiles(),
+        front_space: 2,
+        ..Live::default()
+    }
+}
+
+fn signed_in() -> LiveAccount {
+    LiveAccount {
+        status: Status::On,
+        email: "me@example.com".into(),
+        server: "sync.example.com".into(),
+    }
+}
+
+fn activity(agent: &str, action: &str, refused: &str) -> agents::Activity {
+    agents::Activity {
+        at: SystemTime::UNIX_EPOCH,
+        agent: agent.to_owned().into(),
+        connection: 0,
+        action: action.to_owned().into(),
+        site: "example.com".into(),
+        target: SharedString::default(),
+        refused: refused.to_owned().into(),
+        steps: Vec::new(),
+        by: SharedString::default(),
+        id: 0,
+        url: SharedString::default(),
+        sent: Vec::new(),
+        said: SharedString::default(),
+        tier: SharedString::default(),
+        notes: SharedString::default(),
+        strand: SharedString::default(),
+        opened_in: None,
+        call: 0,
+        failed: None,
+    }
+}
+
+fn changed(state: &SettingsState, change: Change) -> Effect {
+    route(SettingsAction::Change(&change, state))
+}
+
+fn requested(request: Request) -> Effect {
+    route(SettingsAction::Request(&request))
+}
+
+#[test]
+fn signed_out_shows_the_sync_server_and_signed_in_hides_it() {
+    let out = build_settings_snapshot(&Live {
+        account: LiveAccount {
+            server: "sync.example.com".into(),
+            ..LiveAccount::default()
+        },
+        ..live()
+    });
+    assert_eq!(out.account, None);
+    assert!(out.shown(Pref::SyncServer));
+    assert!(!out.shown(Pref::Devices));
+    assert_eq!(&*out.prefs.sync_server, "sync.example.com");
+    assert!(!out.prefs.sync);
+
+    let state = build_settings_snapshot(&Live {
+        account: signed_in(),
+        ..live()
+    });
+    assert_eq!(state.account.as_deref(), Some("me@example.com"));
+    assert!(!state.shown(Pref::SyncServer));
+    assert!(state.shown(Pref::Devices) && state.shown(Pref::DeleteAccount));
+    assert!(state.prefs.sync);
+}
+
+#[test]
+fn signing_in_without_an_email_still_counts_as_signed_out() {
+    let account = LiveAccount {
+        status: Status::SigningIn,
+        ..LiveAccount::default()
+    };
+    assert_eq!(account.signed_in(), None);
+}
+
+#[test]
+fn about_carries_the_real_build_version() {
+    let state = build_settings_snapshot(&live());
+    assert_eq!(&*state.about.version, build_info::version());
+    assert!(state.version_line().ends_with(&build_info::version()));
+    assert_ne!(&*state.about.version, "2.0");
+    assert!(!state.version_line().ends_with(" 2.0"));
+}
+
+#[test]
+fn channel_follows_the_update_track() {
+    assert!(!build_settings_snapshot(&live()).nightly());
+    let nightly = Live {
+        nightly: true,
+        ..live()
+    };
+    assert!(build_settings_snapshot(&nightly).nightly());
+}
+
+#[test]
+fn telemetry_is_off_unless_the_user_said_yes() {
+    let state = build_settings_snapshot(&Live::default());
+    assert!(!state.prefs.crash_reports);
+    assert!(!state.prefs.daily_counts);
+    let yes = Live {
+        crash_reports: true,
+        daily_counts: true,
+        ..Live::default()
+    };
+    let state = build_settings_snapshot(&yes);
+    assert!(state.prefs.crash_reports && state.prefs.daily_counts);
+}
+
+#[test]
+fn space_names_are_plain_text_and_scope_follows_the_front_space() {
+    let state = build_settings_snapshot(&live());
+    let names: Vec<&str> = state.spaces().iter().map(|s| &*s.name).collect();
+    assert_eq!(names, ["Home", "Work"]);
+    assert_eq!(&*state.scope().name, "Work");
+}
+
+#[test]
+fn activity_entries_are_monochrome_text() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(120);
+    let entry = activity_entry(
+        &activity("claude-1", "🔎 Read ✅ page", "⛔ fenced"),
+        "🤖 Claude",
+        now,
+    );
+    assert_eq!(&*entry.agent, "Claude");
+    assert_eq!(&*entry.action, "Read page");
+    assert_eq!(&*entry.refused, "fenced");
+    assert_eq!(&*entry.when, "2 min ago");
+    assert!(entry.refused());
+    for text in [&entry.agent, &entry.action, &entry.site, &entry.refused] {
+        assert!(text.chars().all(|c| c.is_ascii() || c.is_alphanumeric()));
+    }
+}
+
+#[test]
+fn appearance_surface_and_rail_map_through() {
+    let state = build_settings_snapshot(&Live {
+        appearance: Look::Dark,
+        ui2: Ui2Prefs {
+            surface: SurfaceStyle::Solid,
+            sidebar: Sidebar::Pinned,
+            address_pill: AddressPill::Minimal,
+            ..Ui2Prefs::default()
+        },
+        ..live()
+    });
+    assert_eq!(state.prefs.theme, woven_ui::settings::Appearance::Dark);
+    assert_eq!(state.prefs.surface, SurfaceStyle::Solid);
+    assert_eq!(state.prefs.sidebar, Sidebar::Pinned);
+    assert_eq!(state.prefs.address_pill, AddressPill::Minimal);
+}
+
+#[test]
+fn providers_models_and_private_opt_in_come_from_agents() {
+    let state = build_settings_snapshot(&Live {
+        agents: LiveAgents {
+            providers: vec![Provider {
+                name: "Claude".into(),
+                connected: true,
+            }],
+            models: vec![
+                ModelChoice {
+                    provider: "Claude".into(),
+                    id: "a".into(),
+                    label: "A".into(),
+                },
+                ModelChoice {
+                    provider: "Claude".into(),
+                    id: "b".into(),
+                    label: "B".into(),
+                },
+            ],
+            chosen_model: Some("b".into()),
+            ..LiveAgents::default()
+        },
+        ui2: Ui2Prefs {
+            private_threads: true,
+            thread_access: Tier::Full,
+            ..Ui2Prefs::default()
+        },
+        ..live()
+    });
+    assert_eq!(state.prefs.default_model, 1);
+    assert!(state.prefs.private_threads);
+    assert_eq!(state.prefs.thread_access, Tier::Full);
+    assert!(state.providers[0].connected);
+}
+
+#[test]
+fn every_pref_routes_somewhere_real() {
+    let mut state = build_settings_snapshot(&Live {
+        account: signed_in(),
+        ..live()
+    });
+    for pref in Pref::ALL.iter().copied() {
+        let change = state.toggle(pref).or_else(|| state.cycle(pref));
+        let effect = match change {
+            Some(change) => changed(&state, change),
+            None => requested(Request::Pref(pref)),
+        };
+        assert_ne!(effect, Effect::Close, "{pref:?}");
+        if let Effect::Classic(_, row) = &effect {
+            assert!(!row.is_empty(), "{pref:?}");
+        }
+    }
+}
+
+#[test]
+fn switches_reach_their_real_setters() {
+    let mut state = build_settings_snapshot(&live());
+    let toggled = |state: &mut SettingsState, pref| {
+        let change = state.toggle(pref).expect("a switch");
+        changed(state, change)
+    };
+    assert_eq!(
+        toggled(&mut state, Pref::Shield),
+        Effect::Core(CoreSwitch::AdBlocking, false)
+    );
+    assert_eq!(
+        toggled(&mut state, Pref::CrashReports),
+        Effect::Telemetry(Telemetry::CrashReports, true)
+    );
+    assert_eq!(
+        toggled(&mut state, Pref::DailyCounts),
+        Effect::Telemetry(Telemetry::DailyCount, true)
+    );
+    assert_eq!(
+        toggled(&mut state, Pref::Threads),
+        Effect::Agents(AgentEdit::Threads(false))
+    );
+    assert_eq!(
+        toggled(&mut state, Pref::CleanLinks),
+        Effect::App(AppSwitch::CleanLinks, false)
+    );
+    assert_eq!(
+        toggled(&mut state, Pref::AutoUpdate),
+        Effect::AutomaticUpdates(false)
+    );
+    assert_eq!(
+        toggled(&mut state, Pref::SavePasswords),
+        Effect::Saving("Work".into(), Saving::Passwords, false)
+    );
+}
+
+#[test]
+fn invariants_keep_agent_autofill_and_strict_webrtc() {
+    let mut state = build_settings_snapshot(&live());
+    for pref in [Pref::AgentAutofill, Pref::WebRtcPublicOnly] {
+        let change = state.toggle(pref).expect("a switch");
+        assert_eq!(changed(&state, change), Effect::Kept(pref));
+    }
+    let fresh = build_settings_snapshot(&live());
+    assert!(!fresh.scope().prefs.agent_autofill);
+    assert!(fresh.prefs.webrtc_public_interface_only);
+}
+
+#[test]
+fn choices_reach_appearance_updates_and_ui2_prefs() {
+    let mut state = build_settings_snapshot(&live());
+    let change = state.choose(Pref::Theme, 2).unwrap();
+    assert_eq!(changed(&state, change), Effect::Appearance(2));
+    let change = state.choose(Pref::ReleaseTrack, 1).unwrap();
+    assert_eq!(changed(&state, change), Effect::Follow(Track::Nightly));
+    let change = state.choose(Pref::Sidebar, 1).unwrap();
+    let Effect::Ui2(prefs) = changed(&state, change) else {
+        panic!("sidebar goes to the ui2 prefs");
+    };
+    assert_eq!(prefs.sidebar, Sidebar::Pinned);
+    let change = state.choose(Pref::PageZoom, 7).unwrap();
+    assert_eq!(changed(&state, change), Effect::PageZoom(1.25));
+    let change = state.choose(Pref::ArchiveAfter, 4).unwrap();
+    assert_eq!(changed(&state, change), Effect::ArchiveAfter(-1.));
+}
+
+#[test]
+fn turning_sync_on_while_signed_out_signs_in() {
+    let mut state = build_settings_snapshot(&live());
+    let change = state.toggle(Pref::Sync).unwrap();
+    assert_eq!(changed(&state, change), Effect::SignIn);
+}
+
+#[test]
+fn every_request_routes() {
+    let grant = SiteGrant {
+        site: "example.com".into(),
+        agent: "claude-1".into(),
+    };
+    let state = build_settings_snapshot(&live());
+    assert_eq!(requested(Request::Close), Effect::Close);
+    assert_eq!(
+        requested(Request::Pref(Pref::DefaultBrowser)),
+        Effect::MakeDefault
+    );
+    assert_eq!(
+        requested(Request::Pref(Pref::CheckNow)),
+        Effect::CheckForUpdates
+    );
+    assert_eq!(
+        requested(Request::Pref(Pref::Source)),
+        Effect::Open(SOURCE_URL)
+    );
+    assert!(matches!(
+        requested(Request::Provider("Claude".into())),
+        Effect::Classic(Section::Models, _)
+    ));
+    assert!(matches!(
+        requested(Request::Rebind(0)),
+        Effect::Classic(Section::Shortcuts, _)
+    ));
+    assert!(matches!(
+        requested(Request::RenameSpace(1)),
+        Effect::Classic(Section::TabsAndSpaces, _)
+    ));
+    assert!(matches!(
+        requested(Request::DeleteSpace(1)),
+        Effect::Classic(Section::TabsAndSpaces, _)
+    ));
+    assert_eq!(
+        changed(&state, Change::Revoke(grant)),
+        Effect::Agents(AgentEdit::Revoke {
+            agent: "claude-1".into(),
+            site: "example.com".into(),
+        })
+    );
+    assert_eq!(
+        changed(
+            &state,
+            Change::Unblock {
+                profile: "Work".into(),
+                site: "bank.example".into(),
+            }
+        ),
+        Effect::Agents(AgentEdit::Unfence("bank.example".into()))
+    );
+    assert_eq!(
+        changed(
+            &state,
+            Change::Assign {
+                space: 1,
+                profile: "Work".into(),
+            }
+        ),
+        Effect::SpaceProfile(1, "Work".into())
+    );
+    assert!(matches!(
+        changed(&state, Change::Shortcuts),
+        Effect::Classic(Section::Shortcuts, _)
+    ));
+}
+
+#[test]
+fn link_rules_round_trip_and_keep_rules_the_window_cannot_show() {
+    let mut state = build_settings_snapshot(&live());
+    let change = state.add_rule("Docs.Example.com", 2).unwrap();
+    let Effect::LinkRules(shown) = changed(&state, change) else {
+        panic!("rules go to the link rules host");
+    };
+    let merged = merged_rules(link_rules::Rules::default(), &shown);
+    assert_eq!(merged.rules.len(), 2);
+    assert_eq!(merged.rules[0].space, link_rules::FRONT);
+    assert_eq!(shown_rules(&merged), shown);
+    assert_eq!(&*shown[0].site, "docs.example.com");
+}
+
+#[test]
+fn ui2_prefs_round_trip_through_text() {
+    let prefs = Ui2Prefs {
+        surface: SurfaceStyle::Solid,
+        sidebar: Sidebar::Pinned,
+        address_pill: AddressPill::Minimal,
+        drag_to_split: false,
+        thread_access: Tier::Look,
+        mcp_access: Tier::Full,
+        effort: Effort::High,
+        private_threads: true,
+    };
+    assert_eq!(Ui2Prefs::parse(&prefs.to_text()), prefs);
+    assert_eq!(
+        Ui2Prefs::parse("nonsense\nsurface=Chrome"),
+        Ui2Prefs::default()
+    );
+}
+
+#[test]
+fn search_engines_match_by_name() {
+    let engines = vec![
+        ("ddg".to_owned(), "DuckDuckGo".to_owned()),
+        ("brave".to_owned(), "Brave".to_owned()),
+    ];
+    assert_eq!(search_choice("Brave"), Some(SearchEngine::Brave));
+    assert_eq!(
+        engine_keyword(&engines, SearchEngine::Brave).as_deref(),
+        Some("brave")
+    );
+    assert_eq!(engine_keyword(&engines, SearchEngine::Kagi), None);
+}
+
+#[test]
+fn carrying_fresh_state_keeps_the_room_and_query() {
+    let mut state = build_settings_snapshot(&live());
+    state.open(SettingsRoom::About);
+    state.search("zoom");
+    let fresh = build_settings_snapshot(&Live {
+        crash_reports: true,
+        ..live()
+    });
+    carry(&mut state, fresh);
+    assert_eq!(state.room, SettingsRoom::About);
+    assert_eq!(state.query(), "zoom");
+    assert!(state.prefs.crash_reports);
+
+    let moved = build_settings_snapshot(&Live {
+        spaces: spaces()[..1].to_vec(),
+        ..live()
+    });
+    carry(&mut state, moved);
+    assert_eq!(state.room, SettingsRoom::About);
+    assert_eq!(state.spaces().len(), 1);
+}
+
+#[test]
+fn rooms_open_their_classic_counterparts() {
+    for room in SettingsRoom::ALL {
+        let section = classic_section(room);
+        assert_ne!(section, Section::Overview, "{room:?}");
+    }
+}
