@@ -374,7 +374,7 @@ file_manager=Finder
 [ "$(uname)" = Darwin ] || file_manager=Folder
 trash='Move to Trash'
 ! windows || trash='Move to Recycle Bin'
-finished_menu=$(cased "Open, Show in $file_manager, $trash, Remove from List, Clear List")
+finished_menu=$(cased "Open, Show in $file_manager, Copy Path, $trash, Remove from List, Clear List")
 send key j cmd shift
 expect '^browser: library section downloads$' "⇧⌘J didn't open the Library on Downloads"
 expect '^browser: library shown$' "⇧⌘J didn't open the Library after the relaunch"
