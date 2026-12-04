@@ -42,6 +42,8 @@ pub(crate) fn take_shown_anew() -> bool {
 #[unsafe(no_mangle)]
 pub extern "C" fn host_hide_settings() {
     if SHOWN.replace(false) {
+        crate::menu_window::forget_window(SETTINGS.get());
+        crate::menu_outside::forget_window();
         gpui_linux::hide_window(SETTINGS.get());
     }
 }

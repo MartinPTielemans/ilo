@@ -7706,7 +7706,7 @@ index e21f019c64..c232280390 100644
                  let window = self.get_window(event.event)?;
 +                // The wheel's buttons too, which come with its smooth scrolling.
 +                crate::linux::overlay::alt_interrupted();
-+                let hosted = window.focus_if_hosted();
++                let hosted = !(3..=7).contains(&event.detail) && window.focus_if_hosted();
 +                crate::linux::overlay::pressed_in_at(event.event as usize, event.time);
 +                // A click, not the wheel's buttons, ends the embedder's watch on Control, as a ⌃Tab
 +                // walk ends at a click on the Mac, and takes the keyboard into the embedder's window.

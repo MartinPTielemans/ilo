@@ -539,8 +539,7 @@ fn hide_at_once(overlay: c_int) -> bool {
 }
 
 fn left_overlay(view: *mut c_void) {
-    if crate::menu_window::over(view) {
-        gpui_linux::set_overlay_keyboard(view, true, left_overlay);
+    if crate::menu_window::keep_over(view, left_overlay) {
         return;
     }
     let overlay = OVERLAYS.with_borrow(|overlays| {
@@ -763,8 +762,7 @@ fn left_dialog(view: *mut c_void) {
     if DIALOG.with_borrow(|dialog| dialog.leaving || dialog.rests) {
         return;
     }
-    if crate::menu_window::over(view) {
-        gpui_linux::set_overlay_keyboard(view, true, left_dialog);
+    if crate::menu_window::keep_over(view, left_dialog) {
         return;
     }
     if crate::menu_window::shown().is_some() {

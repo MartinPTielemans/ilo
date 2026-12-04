@@ -182,7 +182,10 @@ fn left(view: *mut c_void) {
     if !keyboard {
         return;
     }
-    if crate::menu_window::over(view) || overlays::keyboard_lent_to_another(window, view) {
+    if crate::menu_window::keep_over(view, left) {
+        return;
+    }
+    if overlays::keyboard_lent_to_another(window, view) {
         gpui_linux::set_overlay_keyboard(view, true, left);
         return;
     }

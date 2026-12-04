@@ -415,11 +415,13 @@ unsafe extern "C" fn started(_: *mut c_void) {
         }
         let keyboard = gpui_linux::EmbeddedKeyboard {
             pressed: |surface, right| {
+                menu_outside::pressed_elsewhere();
                 if !right && let Some(window) = window_in(surface) {
                     unsafe { bc::bc_window_ui_takes_keyboard(window) };
                 }
             },
             page_pressed: |surface| {
+                menu_outside::pressed_elsewhere();
                 if let Some(window) = window_in(surface) {
                     ui_keyboard_left_in(window);
                 }
@@ -454,6 +456,7 @@ unsafe extern "C" fn started(_: *mut c_void) {
         match display.is_null() {
             true => {
                 fn pressed(view: *mut c_void, right: bool) {
+                    menu_outside::pressed_elsewhere();
                     if right {
                         return;
                     }

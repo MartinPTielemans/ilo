@@ -143,8 +143,7 @@ fn dismiss(kind: Kind) {
 }
 
 fn left_popover(view: *mut c_void) {
-    if crate::menu_window::over(view) {
-        gpui_linux::set_overlay_keyboard(view, true, left_popover);
+    if crate::menu_window::keep_over(view, left_popover) {
         return;
     }
     let kind = POPOVERS.with_borrow(|all| {

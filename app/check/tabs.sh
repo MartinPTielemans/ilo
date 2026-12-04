@@ -328,6 +328,15 @@ expect '^browser: title [0-9]* Example Domain$' "h again didn't give the page it
 post rightclick $(row 0)
 expect "^browser: menu shown $(cased 'Copy Link, ')" "a right-click on the top Today row didn't show its menu"
 expect '^browser: menu window at ' "the menu didn't take the keyboard"
+send key escape
+expect '^browser: menu closed$' "escape didn't close the row's menu"
+send key h
+expect '^browser: title [0-9]* heard [0-9 ]*$' "after escape closed a row's menu, h didn't reach the page"
+send key h
+expect '^browser: title [0-9]* Example Domain$' "h again didn't give the page its title back"
+post rightclick $(row 0)
+expect "^browser: menu shown $(cased 'Copy Link, ')" "a right-click on the top Today row didn't show its menu"
+expect '^browser: menu window at ' "the menu didn't take the keyboard"
 send scroll $page_point 40 2
 scrolled=$step
 send order

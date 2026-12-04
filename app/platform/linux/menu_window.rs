@@ -64,7 +64,7 @@ pub extern "C" fn host_show_menu_window(
 ) {
     let Some(menu) = MENU.get() else { return };
     let (over, (ui_view, placed)) = match overlays::placed(ui_view) {
-        Some((browser, bounds)) => (Some(ui_view), (browser, bounds.origin)),
+        Some((browser, bounds)) => (Some((ui_view, bounds)), (browser, bounds.origin)),
         None => (None, (ui_view, point(px(0.), px(0.)))),
     };
     let window = crate::window_with_view(ui_view);
@@ -77,7 +77,7 @@ pub extern "C" fn host_show_menu_window(
     if SHOWN.get().is_none() {
         let content = gpui_linux::embedder_size(ui_view).unwrap_or_default();
         SHOWN.set(Some((ui_view, window, content)));
-        OVER.set(over);
+        OVER.set(over.map(|(over, _)| over));
         if window != 0 {
             overlays::lend_keyboard(window, menu.view, true);
         }
@@ -86,7 +86,7 @@ pub extern "C" fn host_show_menu_window(
         placed + point(px(left as f32), px(top as f32)),
         size(px(width as f32), px(height as f32)),
     );
-    menu_outside::show(ui_view, over, bounds.origin, placed);
+    menu_outside::show(ui_view, over, bounds.origin);
     crate::overlays::show_over(menu.view, ui_view, bounds, px(0.), true, left_menu);
     browser::log!("browser: menu window at {left:.0},{top:.0} {width:.0}x{height:.0}");
 }
@@ -150,12 +150,20 @@ pub(crate) fn resized(ui_view: *mut c_void) {
         && gpui_linux::embedder_size(ui_view).unwrap_or_default() != content
         && let Some(menu) = MENU.get()
     {
-        gpui_linux::leave_overlay(menu.view);
+        overlays::later(menu.dismissed);
     }
 }
 
-pub(crate) fn over(view: *mut c_void) -> bool {
-    (SHOWN.get().is_some() && OVER.get() == Some(view)) || menu_outside::holds_over(view)
+pub(crate) fn keep_over(view: *mut c_void, left: fn(*mut c_void)) -> bool {
+    if SHOWN.get().is_some() && OVER.get() == Some(view) {
+        gpui_linux::set_overlay_keyboard(view, true, left);
+        return true;
+    }
+    if menu_outside::holds_over(view) {
+        gpui_linux::take_overlay_keyboard(view, left);
+        return true;
+    }
+    false
 }
 
 pub(crate) fn shown() -> Option<*mut c_void> {
@@ -167,8 +175,10 @@ pub(crate) fn choose(title: *const c_char) -> bool {
 }
 
 pub(crate) fn dismiss() -> bool {
-    let Some(view) = shown() else { return false };
-    gpui_linux::leave_overlay(view);
+    let Some(menu) = MENU.get().filter(|_| shown().is_some()) else {
+        return false;
+    };
+    overlays::later(menu.dismissed);
     true
 }
 
@@ -178,7 +188,7 @@ fn left_menu(_: *mut c_void) {
         return;
     };
     match menu_outside::focus_moved_under() {
-        true => gpui_linux::set_overlay_keyboard(menu.view, true, left_menu),
+        true => gpui_linux::take_overlay_keyboard(menu.view, left_menu),
         false => (menu.dismissed)(),
     }
 }
