@@ -758,6 +758,7 @@ dependencies = [
  "windows-sys 0.61.2",
  "woven-adblock",
  "woven-core-ffi",
+ "woven-state",
  "x11rb",
  "xkbcommon",
  "zbus",
@@ -7114,6 +7115,14 @@ name = "woven-core-ffi"
 version = "0.1.0"
 dependencies = [
  "bindgen",
+]
+
+[[package]]
+name = "woven-state"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "proptest",
 ]
 
 [[package]]

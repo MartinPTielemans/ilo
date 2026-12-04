@@ -49,6 +49,7 @@ rework = ["prod"]
 [dependencies]
 woven-core-ffi = { path = "crates/woven-core-ffi" }
 woven-adblock = { path = "crates/woven-adblock" }
+woven-state = { path = "crates/woven-state" }
 gpui = { path = ".deps/zed/crates/gpui" }
 gpui_platform = { path = ".deps/zed/crates/gpui_platform", default-features = false, features = ["font-kit", "runtime_shaders"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }

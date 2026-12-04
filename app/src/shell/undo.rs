@@ -8,7 +8,8 @@ use super::{Shell, Space, live_folders::LiveSource};
 
 const OFFER_TIME: Duration = Duration::from_secs(5);
 
-const KEPT: usize = 100;
+#[cfg(test)]
+use woven_state::undo::KEPT;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct What {
@@ -278,20 +279,29 @@ pub(super) struct Entry {
 
 #[derive(Default)]
 pub(super) struct History {
-    undo: Vec<Entry>,
-    redo: Vec<Entry>,
+    stack: woven_state::undo::History<Entry>,
     todo: Vec<Edit>,
     done: Vec<Edit>,
 }
 
 impl History {
     pub(super) fn titles(&self) -> (Option<&'static str>, Option<&'static str>) {
-        let title = |stack: &[Entry]| stack.last().map(|entry| entry.what.menu);
-        (title(&self.undo), title(&self.redo))
+        let title = |undoing| self.stack.last(undoing).map(|entry| entry.what.menu);
+        (title(true), title(false))
+    }
+
+    fn holds(&self, edit: &Edit) -> bool {
+        self.stack.undos().iter().any(|entry| entry.edit == *edit)
+    }
+
+    fn forget(&mut self, edit: &Edit) -> bool {
+        let kept = self.stack.undos().len();
+        self.stack.retain_undos(|entry| entry.edit != *edit);
+        self.stack.undos().len() < kept
     }
 
     fn rekey(&mut self, from: u64, to: u64) {
-        for entry in self.undo.iter_mut().chain(&mut self.redo) {
+        for entry in self.stack.iter_mut() {
             entry.edit.rekey(from, to);
         }
         for edit in self.todo.iter_mut().chain(&mut self.done) {
@@ -803,11 +813,7 @@ impl Shell {
             self.closed_pinned = None;
             self.closed_task = None;
         }
-        self.history.redo.clear();
-        self.history.undo.push(Entry { what, edit });
-        if self.history.undo.len() > KEPT {
-            self.history.undo.remove(0);
-        }
+        self.history.stack.keep(Entry { what, edit });
         match what.toast {
             Some(words) => self.offer_undo(words, cx),
             None => self.withdraw_offer(cx),
@@ -836,32 +842,23 @@ impl Shell {
         if self.blank {
             return false;
         }
-        let removal = |stack: &[Entry]| {
-            stack.last().is_some_and(|entry| {
+        let removal = |history: &History| {
+            history.stack.last(undoing).is_some_and(|entry| {
                 matches!(
                     entry.edit,
                     Edit::PutBackSuggestion(_) | Edit::RemoveSuggestion(_)
                 )
             })
         };
-        let stack = if undoing {
-            &self.history.undo
-        } else {
-            &self.history.redo
-        };
-        if removals && !removal(stack) {
+        if removals && !removal(&self.history) {
             return false;
         }
         self.withdraw_offer(cx);
         let done = loop {
-            let stack = match undoing {
-                true => &mut self.history.undo,
-                false => &mut self.history.redo,
-            };
-            if removals && !removal(stack) {
+            if removals && !removal(&self.history) {
                 break false;
             }
-            let Some(Entry { what, edit }) = stack.pop() else {
+            let Some(Entry { what, edit }) = self.history.stack.pop(undoing) else {
                 break false;
             };
             if matches!(edit, Edit::Unsort { .. }) {
@@ -869,14 +866,11 @@ impl Shell {
                 break true;
             }
             if let Some(inverse) = edit.apply(self, cx) {
-                let stack = match undoing {
-                    true => &mut self.history.redo,
-                    false => &mut self.history.undo,
-                };
-                stack.push(Entry {
+                let inverse = Entry {
                     what,
                     edit: inverse,
-                });
+                };
+                self.history.stack.push_inverse(undoing, inverse);
                 break true;
             }
         };
@@ -945,8 +939,7 @@ impl Shell {
     }
 
     pub(super) fn reopens_closed(&self) -> bool {
-        let pinned = (self.closed_pinned.as_ref())
-            .is_some_and(|back| self.history.undo.iter().any(|entry| entry.edit == *back));
+        let pinned = (self.closed_pinned.as_ref()).is_some_and(|back| self.history.holds(back));
         self.closed_task.is_some()
             || (self.closed_preview.as_ref()).is_some_and(|closed| self.has_tab(closed.over))
             || pinned
@@ -965,16 +958,13 @@ impl Shell {
         if let Some(closed) = self.closed_preview.clone()
             && self.reopen_preview(&closed, "reopen-closed-tab", cx)
         {
-            let reopen = Edit::ReopenPreview(closed);
-            self.history.undo.retain(|entry| entry.edit != reopen);
+            self.history.forget(&Edit::ReopenPreview(closed));
             self.send_edit_titles(false, cx);
             return;
         }
         self.closed_preview = None;
         if let Some(back) = self.closed_pinned.take() {
-            let kept = self.history.undo.len();
-            self.history.undo.retain(|entry| entry.edit != back);
-            if self.history.undo.len() < kept && back.apply(self, cx).is_some() {
+            if self.history.forget(&back) && back.apply(self, cx).is_some() {
                 self.send_edit_titles(false, cx);
                 return;
             }
@@ -990,8 +980,7 @@ impl Shell {
         {
             self.closed_task = None;
         }
-        let restore = Edit::RestoreTask(agent.clone());
-        self.history.undo.retain(|entry| entry.edit != restore);
+        self.history.forget(&Edit::RestoreTask(agent.clone()));
         self.browser
             .task(agent, crate::agents::task::TaskAction::Restore, cx);
         self.send_edit_titles(false, cx);

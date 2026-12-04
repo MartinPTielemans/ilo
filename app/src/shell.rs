@@ -270,9 +270,9 @@ pub use crate::tokens::shell::SIDEBAR_WIDTH;
 use crate::tokens::shell::SPLIT_GAP;
 use crate::tokens::shell::WINDOW_RADIUS;
 
-const MAX_PANES: usize = 3;
 use crate::tokens::shell::FOCUS_GLOW;
 use crate::tokens::shell::FOCUS_GLOW_ALPHA;
+use woven_state::panes::MAX_PANES;
 const PANE_LEAST: (f32, f32) = (50., 200.);
 const PANE_SNAP: f32 = 15.;
 const EXPANDED_OTHER: f32 = 220.;

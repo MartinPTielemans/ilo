@@ -4,6 +4,7 @@
 extern crate woven_core_ffi;
 
 pub use woven_core_ffi::{bc, checked, heard, log, log_always, log_every_line, log_heard};
+pub use woven_state::{daily_count, sort_by_site, sortable};
 
 pub fn draws_logged() -> bool {
     checked() || cfg!(test)
@@ -122,7 +123,6 @@ pub mod child;
 pub mod clipboard;
 pub mod clock;
 pub mod command_bar;
-pub mod daily_count;
 pub mod default_browser;
 pub mod developer_sites;
 pub mod dialog;
@@ -182,8 +182,6 @@ pub mod settings_shortcuts;
 pub mod settling;
 pub mod shell;
 pub mod site_controls;
-pub mod sort_by_site;
-pub mod sortable;
 pub mod space_icon;
 pub mod space_transparency;
 pub mod tab_picks;

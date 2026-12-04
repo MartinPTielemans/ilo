@@ -489,7 +489,10 @@ impl Window {
             self.host.take();
         }
         let (undo, redo) = self.shell.read_with(cx, |shell, _| {
-            (shell.history.undo.len(), shell.history.redo.len())
+            (
+                shell.history.stack.undos().len(),
+                shell.history.stack.redos().len(),
+            )
         });
         prop_assert!(undo <= KEPT, "{undo} steps kept to undo");
         prop_assert!(redo <= KEPT, "{redo} steps kept to redo");
@@ -498,7 +501,7 @@ impl Window {
 
     fn depth(&self, cx: &mut TestAppContext) -> usize {
         self.shell
-            .read_with(cx, |shell, _| shell.history.undo.len())
+            .read_with(cx, |shell, _| shell.history.stack.undos().len())
     }
 
     fn undo(&mut self, cx: &mut TestAppContext) -> Result<bool, TestCaseError> {
