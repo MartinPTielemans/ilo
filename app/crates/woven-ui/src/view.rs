@@ -3,27 +3,29 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
-    Animation, AnimationExt, App, BoxShadow, Context, FontWeight, MouseButton, MouseMoveEvent,
-    Render, Stateful, Task, Window, WindowAppearance, div, prelude::*, px, rgba,
+    Animation, AnimationExt, App, Context, FontWeight, MouseButton, MouseMoveEvent, Render,
+    Stateful, Task, Window, WindowAppearance, div, linear_color_stop, linear_gradient, prelude::*,
+    px, rgba,
 };
 
 use crate::agents_row::{Answer, Drawer};
-use crate::cell::line;
 use crate::chrome::{Chrome, Dwell, Mode};
 use crate::corridor::{HoverCorridor, Verdict};
 use crate::drag::{Side, SplitDrag, Zone};
 use crate::glass;
-use crate::handoff::{Handoff, Move, hairline};
-use crate::layout::{self, Pt, Rect, Surface, bezel_tick};
-use crate::model::{self, Snapshot, TabInfo};
+use crate::handoff::{Handoff, Move};
+use crate::icon::{Icon, icon};
+use crate::layout::{self, Ambient, Pt, Rect, Surface};
+use crate::model::{self, Snapshot};
 use crate::sheet::{self, Tray};
-use crate::tokens::{Theme, motion, radius, size, space, text};
+use crate::tokens::{Theme, motion, size, space, text};
 
 pub const DRAG_SLOP: f32 = 4.;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SheetAction {
     PinTab(u64),
+    NewTab,
     SwitchSpace(u64),
     FindSpace,
     ToggleFolder(u64),
@@ -67,7 +69,7 @@ pub struct WovenShell {
     snapshot: Snapshot,
     chrome: Chrome,
     dwell: Option<Task<()>>,
-    placed: Mode,
+    placed: f32,
     drawer: Drawer,
     workspace: Option<Arc<str>>,
     handoff: Option<Handoff>,
@@ -80,12 +82,11 @@ pub struct WovenShell {
 
 impl WovenShell {
     pub fn new(host: Rc<dyn Host>, snapshot: Snapshot) -> Self {
-        let mut chrome = Chrome::new(snapshot.page_shown());
-        chrome.sensed(snapshot.edge());
+        let chrome = Chrome::new();
         let handoff = Handoff::follow(None, &snapshot.agents);
         Self {
             host,
-            placed: chrome.mode(),
+            placed: layout::panel_width(chrome.mode(), ambient(&snapshot)),
             chrome,
             snapshot,
             dwell: None,
@@ -192,16 +193,24 @@ impl WovenShell {
         self.chrome.mode()
     }
 
+    pub fn pinned(&self) -> bool {
+        self.chrome.pinned()
+    }
+
     pub fn panel_width(&self) -> f32 {
-        layout::panel_width(self.placed)
+        self.placed
+    }
+
+    pub fn toggle_pinned(&mut self, cx: &mut Context<Self>) {
+        let dwell = self.chrome.toggle_pinned();
+        self.follow(dwell, cx);
+        cx.notify();
     }
 
     pub fn set_snapshot(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
         if snapshot == self.snapshot {
             return;
         }
-        let shown = self.chrome.page_shown(snapshot.page_shown());
-        let sensed = self.chrome.sensed(snapshot.edge());
         self.snapshot = snapshot;
         self.drawer.follow(&self.snapshot.agents);
         self.handoff = Handoff::follow(self.handoff.take(), &self.snapshot.agents);
@@ -213,18 +222,15 @@ impl WovenShell {
         if resting {
             self.set_workspace(None, cx);
         }
-        self.follow(shown, cx);
-        self.follow(sensed, cx);
+        self.follow(Dwell::Keep, cx);
         cx.notify();
     }
 
     pub fn pointer_at(&mut self, x: f32, cx: &mut Context<Self>) {
+        if self.drag.is_some() {
+            return;
+        }
         let dwell = self.chrome.pointer_at(x);
-        self.follow(dwell, cx);
-    }
-
-    pub(crate) fn rail_hovered(&mut self, hovered: bool, cx: &mut Context<Self>) {
-        let dwell = self.chrome.rail_hovered(hovered);
         self.follow(dwell, cx);
     }
 
@@ -256,16 +262,19 @@ impl WovenShell {
             Dwell::Cancel => self.dwell = None,
             Dwell::Keep => {}
         }
-        let mode = self.chrome.mode();
-        if mode != self.placed {
-            self.placed = mode;
-            self.host.place(layout::panel_width(mode), cx);
+        if self.chrome.mode() != Mode::Sheet {
+            self.tray = None;
+        }
+        let width = layout::panel_width(self.chrome.mode(), ambient(&self.snapshot));
+        if width != self.placed {
+            self.placed = width;
+            self.host.place(width, cx);
             cx.notify();
         }
     }
 
     pub(crate) fn sheet_rect(&self) -> Rect {
-        layout::surface(Mode::Sheet, self.viewport_height, 0, 0, None).rect
+        layout::sheet(self.viewport_height).rect
     }
 
     pub fn foot_hovered(&mut self, tray: Tray, at: Pt, now: Instant, cx: &mut Context<Self>) {
@@ -377,144 +386,63 @@ impl WovenShell {
         move |_, _, cx| host.select(tab, cx)
     }
 
-    pub(crate) fn surface(&self, viewport_height: f32) -> Surface {
-        let open = self.snapshot.open().count();
-        let selected_open = (self.snapshot.open()).position(|tab| tab.id == self.snapshot.selected);
-        layout::surface(
-            self.chrome.mode(),
-            viewport_height,
-            self.snapshot.anchors().count(),
-            open,
-            selected_open,
+    fn leak(&self, theme: &'static Theme) -> gpui::Div {
+        let strip = layout::leak(self.viewport_height);
+        div()
+            .absolute()
+            .left(px(strip.x))
+            .top(px(strip.y))
+            .w(px(strip.width))
+            .h(px(strip.height))
+            .bg(linear_gradient(
+                90.,
+                linear_color_stop(rgba(theme.signal), 0.),
+                linear_color_stop(rgba(theme.signal_halo), 1.),
+            ))
+    }
+
+    fn download_pill(
+        &self,
+        theme: &'static Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<gpui::Div>> {
+        let download = self.snapshot.active_download()?;
+        let percent = (download.progress.unwrap_or(1.) * 100.).round() as u32;
+        let shown = Surface {
+            rect: layout::download_pill(self.viewport_height),
+            radius: size::CELL / 2.,
+        };
+        sheet::noted("Download pill");
+        Some(
+            frosted("woven-download-pill", theme, &shown, &self.snapshot)
+                .flex()
+                .items_center()
+                .gap(px(space::CELL_GAP / 2.))
+                .pl(px(space::SHEET_PAD))
+                .text_size(px(text::CUE))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgba(theme.ink2))
+                .child(icon(Icon::Download, size::ICON, theme.ink2))
+                .child(format!("{percent}%"))
+                .on_click(cx.listener(|shell, _, _, cx| shell.act(SheetAction::Downloads, cx))),
         )
     }
 
-    fn rail(
-        &self,
-        theme: &'static Theme,
-        shown: &Surface,
-        cx: &mut Context<Self>,
-    ) -> Stateful<gpui::Div> {
-        let selected = self.snapshot.selected;
-        let anchors: Vec<&TabInfo> = self.snapshot.anchors().collect();
-        let tabs: Vec<&TabInfo> = self.snapshot.open().take(shown.tabs).collect();
-        let anchor_width = layout::ANCHOR_COLUMNS as f32 * size::RAIL_ICON + space::GRID_GAP;
-        frosted("woven-rail", theme, shown, &self.snapshot)
-            .when(self.handoff.is_some(), |rail| rail.shadow(handed(theme)))
-            .flex()
-            .flex_col()
-            .items_center()
-            .py(px(space::RAIL_PAD))
-            .gap(px(space::RAIL_SECTION))
-            .on_hover(cx.listener(|shell, hovered: &bool, _, cx| shell.rail_hovered(*hovered, cx)))
-            .child(
-                div()
-                    .id("woven-rail-space")
-                    .flex_none()
-                    .size(px(size::RAIL_HEAD))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(radius::CELL))
-                    .bg(rgba(theme.fill2))
-                    .text_size(px(text::CUE))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgba(theme.ink))
-                    .child(self.snapshot.monogram())
-                    .on_click(cx.listener(|shell, _, _, cx| shell.act(SheetAction::FindSpace, cx))),
-            )
-            .when(!anchors.is_empty(), |rail| {
-                rail.child(
-                    div()
-                        .w(px(anchor_width))
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(space::GRID_GAP))
-                        .children(anchors.into_iter().map(|tab| {
-                            div()
-                                .id(("woven-anchor", tab.id))
-                                .child(crate::cell::monogram(
-                                    theme,
-                                    size::RAIL_ICON,
-                                    model::monogram(&tab.title),
-                                ))
-                                .on_click(self.select(tab.id))
-                        })),
-                )
-            })
-            .when(!tabs.is_empty(), |rail| {
-                rail.child(div().flex().flex_col().gap(px(space::LIST_GAP)).children(
-                    tabs.into_iter().map(|tab| {
-                        div()
-                            .id(("woven-rail-tab", tab.id))
-                            .w(px(size::RAIL_TAB_WIDTH))
-                            .h(px(size::RAIL_TAB_HEIGHT))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(size::RAIL_TAB_HEIGHT / 2.))
-                            .when(tab.id == selected, |item| {
-                                item.bg(rgba(theme.lift))
-                                    .shadow(vec![line(theme.lift_line)])
-                            })
-                            .hover(|item| item.bg(rgba(theme.fill)))
-                            .child(crate::cell::monogram(
-                                theme,
-                                size::RAIL_ICON,
-                                model::monogram(&tab.title),
-                            ))
-                            .on_click(self.select(tab.id))
-                    }),
-                ))
-            })
-    }
-
-    fn bezel(
-        &self,
-        theme: &'static Theme,
-        shown: &Surface,
-        cx: &mut Context<Self>,
-    ) -> Stateful<gpui::Div> {
-        let selected = self.snapshot.selected;
-        let ticks: Vec<bool> = (self.snapshot.open().take(shown.tabs))
-            .map(|tab| tab.id == selected)
-            .collect();
-        let tint = match glass::translucent(self.snapshot.surface) {
-            true => theme.bezel,
-            false => theme.glass_solid,
-        };
-        placed("woven-bezel", shown)
-            .when(glass::translucent(self.snapshot.surface), |bezel| {
-                bezel.child(glass::plate(shown.radius, glass::dark(theme)))
-            })
-            .bg(rgba(tint))
-            .shadow(match self.handoff.is_some() {
-                true => handed(theme),
-                false => vec![line(theme.bezel_line)],
-            })
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(space::LIST_GAP))
-            .on_hover(cx.listener(|shell, hovered: &bool, _, cx| shell.rail_hovered(*hovered, cx)))
-            .children(ticks.into_iter().map(|picked| {
-                div()
-                    .w(px(size::BEZEL_TICK))
-                    .h(px(bezel_tick(picked)))
-                    .rounded(px(size::BEZEL_TICK / 2.))
-                    .bg(rgba(match picked {
-                        true => theme.ink2,
-                        false => theme.ink4,
-                    }))
-            }))
+    fn hidden(&self, theme: &'static Theme, cx: &mut Context<Self>) -> Stateful<gpui::Div> {
+        let ambient = ambient(&self.snapshot);
+        div()
+            .id("woven-hidden")
+            .size_full()
+            .when(ambient.leak, |hidden| hidden.child(self.leak(theme)))
+            .children(self.download_pill(theme, cx))
     }
 }
 
-fn handed(theme: &Theme) -> Vec<BoxShadow> {
-    let mut shadows = hairline(theme).to_vec();
-    shadows.push(line(theme.glass_line));
-    shadows
+fn ambient(snapshot: &Snapshot) -> Ambient {
+    Ambient {
+        leak: (snapshot.agents.iter()).any(|agent| agent.state.needs_you()),
+        pill: snapshot.active_download().is_some(),
+    }
 }
 
 fn placed(id: &'static str, shown: &Surface) -> Stateful<gpui::Div> {
@@ -547,12 +475,10 @@ impl Render for WovenShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme_of(window);
         self.viewport_height = window.viewport_size().height.into();
-        let shown = self.surface(self.viewport_height);
         let mode = self.chrome.mode();
         let layer = match mode {
-            Mode::Rail => self.rail(theme, &shown, cx),
-            Mode::Bezel => self.bezel(theme, &shown, cx),
-            Mode::Sheet => self.sheet(theme, &shown, cx),
+            Mode::Hidden => self.hidden(theme, cx),
+            Mode::Sheet => self.sheet(theme, &layout::sheet(self.viewport_height), cx),
         };
         div()
             .id("woven-shell")
@@ -592,10 +518,12 @@ mod tests {
     use gpui::{Bounds, Modifiers, TestAppContext, VisualTestContext, point, size};
 
     use super::*;
-    use crate::edge_sense::Edge;
     use crate::glass::Plate;
     use crate::handoff::Phase;
-    use crate::model::{AgentState, AgentSummary as Agent, Ask, Handover, SurfaceStyle, Tier};
+    use crate::model::{
+        AgentState, AgentSummary as Agent, Ask, Download, Handover, SurfaceStyle, TabInfo, Tier,
+    };
+    use crate::tokens::radius;
 
     #[derive(Default)]
     struct Recorder {
@@ -689,9 +617,9 @@ mod tests {
         (shell, host, cx)
     }
 
-    fn surface_of(shell: &gpui::Entity<WovenShell>, cx: &mut VisualTestContext) -> Surface {
+    fn sheet_of(shell: &gpui::Entity<WovenShell>, cx: &mut VisualTestContext) -> Surface {
         let height = cx.update(|window, _| window.viewport_size().height.into());
-        shell.read_with(cx, |shell, _| shell.surface(height))
+        shell.read_with(cx, |_, _| layout::sheet(height))
     }
 
     fn bounds(surface: &Surface) -> Bounds<gpui::Pixels> {
@@ -702,100 +630,136 @@ mod tests {
         )
     }
 
+    fn mode(shell: &gpui::Entity<WovenShell>, cx: &mut VisualTestContext) -> Mode {
+        shell.read_with(cx, |shell, _| shell.mode())
+    }
+
     #[gpui::test]
-    fn the_shell_slims_and_wakes_and_tells_the_host_each_panel_width(cx: &mut TestAppContext) {
+    fn a_dwell_on_the_edge_opens_the_sheet_and_leaving_it_hides_it(cx: &mut TestAppContext) {
         let (shell, host, cx) = open(cx, snapshot());
-        assert_eq!(shell.read_with(cx, |shell, _| shell.mode()), Mode::Rail);
+        assert_eq!(mode(&shell, cx), Mode::Hidden);
+        assert_eq!(shell.read_with(cx, |shell, _| shell.panel_width()), 0.);
         shell.update(cx, |shell, cx| shell.pointer_at(600., cx));
+        shell.update(cx, |shell, cx| shell.pointer_at(0., cx));
+        cx.executor()
+            .advance_clock(motion::DWELL - Duration::from_millis(1));
         cx.run_until_parked();
-        assert_eq!(shell.read_with(cx, |shell, _| shell.mode()), Mode::Bezel);
+        assert_eq!(mode(&shell, cx), Mode::Hidden);
+        cx.executor().advance_clock(Duration::from_millis(1));
+        cx.run_until_parked();
+        assert_eq!(mode(&shell, cx), Mode::Sheet);
+        shell.update(cx, |shell, cx| shell.pointer_at(150., cx));
+        assert_eq!(mode(&shell, cx), Mode::Sheet);
         shell.update(cx, |shell, cx| shell.pointer_at(600., cx));
-        shell.update(cx, |shell, cx| shell.pointer_at(20., cx));
-        cx.run_until_parked();
-        assert_eq!(shell.read_with(cx, |shell, _| shell.mode()), Mode::Rail);
+        assert_eq!(mode(&shell, cx), Mode::Hidden);
         assert_eq!(
             *host.placed.borrow(),
-            [
-                layout::panel_width(Mode::Bezel),
-                layout::panel_width(Mode::Rail)
-            ],
+            [layout::SHEET_PANEL, 0.],
             "the host is told once per change, never per pointer move"
         );
     }
 
     #[gpui::test]
-    fn a_page_with_a_clear_edge_keeps_the_rail_until_it_turns_out_to_be_a_web_app(
+    fn a_quick_pass_over_the_edge_never_opens_the_sheet(cx: &mut TestAppContext) {
+        let (shell, host, cx) = open(cx, snapshot());
+        shell.update(cx, |shell, cx| {
+            shell.pointer_at(2., cx);
+            shell.pointer_at(40., cx);
+        });
+        cx.executor().advance_clock(motion::DWELL * 2);
+        cx.run_until_parked();
+        assert_eq!(mode(&shell, cx), Mode::Hidden);
+        assert!(host.placed.borrow().is_empty());
+    }
+
+    #[gpui::test]
+    fn an_agent_that_needs_you_lights_only_the_edge_and_a_download_floats_a_pill(
         cx: &mut TestAppContext,
     ) {
-        let mut clear = snapshot();
-        clear.page.edge = Some(Edge::Clear);
-        let (shell, _, cx) = open(cx, clear.clone());
-        shell.update(cx, |shell, cx| shell.pointer_at(600., cx));
-        assert_eq!(shell.read_with(cx, |shell, _| shell.mode()), Mode::Rail);
-        let mut busy = clear.clone();
-        busy.page.edge = Some(Edge::Busy);
-        shell.update(cx, |shell, cx| shell.set_snapshot(busy, cx));
-        assert_eq!(shell.read_with(cx, |shell, _| shell.mode()), Mode::Bezel);
-        let always = Snapshot {
-            slimming: model::Slimming::AlwaysRail,
-            ..clear
+        let (shell, host, cx) = open(cx, snapshot());
+        shell.update(cx, |shell, cx| {
+            shell.set_snapshot(with(vec![handing(9)]), cx)
+        });
+        assert_eq!(mode(&shell, cx), Mode::Hidden);
+        assert_eq!(*host.placed.borrow(), [size::LEAK]);
+        assert!(!drawn("Download pill", &shell, cx));
+        let downloading = Snapshot {
+            downloads: vec![Download {
+                id: 7,
+                name: "statement.pdf".into(),
+                progress: Some(0.4),
+            }],
+            ..with(vec![handing(9)])
         };
-        shell.update(cx, |shell, cx| shell.set_snapshot(always, cx));
-        assert_eq!(shell.read_with(cx, |shell, _| shell.mode()), Mode::Rail);
+        shell.update(cx, |shell, cx| shell.set_snapshot(downloading, cx));
+        assert!(drawn("Download pill", &shell, cx));
+        shell.update(cx, |shell, cx| shell.set_snapshot(snapshot(), cx));
+        assert!(!drawn("Download pill", &shell, cx));
+        assert_eq!(*host.placed.borrow(), [size::LEAK, layout::PILL_PANEL, 0.]);
     }
 
     #[gpui::test]
-    fn a_dwell_on_the_rail_opens_the_sheet_and_leaving_it_closes_it(cx: &mut TestAppContext) {
-        let (shell, host, cx) = open(cx, snapshot());
-        shell.update(cx, |shell, cx| shell.rail_hovered(true, cx));
-        cx.executor()
-            .advance_clock(motion::DWELL - Duration::from_millis(1));
-        cx.run_until_parked();
-        assert_eq!(shell.read_with(cx, |shell, _| shell.mode()), Mode::Rail);
-        cx.executor().advance_clock(Duration::from_millis(1));
-        cx.run_until_parked();
-        assert_eq!(shell.read_with(cx, |shell, _| shell.mode()), Mode::Sheet);
-        shell.update(cx, |shell, cx| shell.sheet_hovered(false, cx));
-        assert_eq!(shell.read_with(cx, |shell, _| shell.mode()), Mode::Rail);
-        assert_eq!(
-            *host.placed.borrow(),
-            [
-                layout::panel_width(Mode::Sheet),
-                layout::panel_width(Mode::Rail)
-            ]
+    fn the_pin_button_keeps_the_sheet_and_the_shortcut_hides_it(cx: &mut TestAppContext) {
+        let (shell, _, cx) = open(cx, snapshot());
+        open_sheet(&shell, cx);
+        let sheet = sheet_of(&shell, cx).rect;
+        let pin = point(
+            px(sheet.right() - space::SHEET_PAD - (size::BUTTON - 4.) / 2.),
+            px(sheet.y + space::SHEET_PAD + size::SHEET_TOP / 2.),
         );
+        cx.simulate_click(pin, Modifiers::none());
+        assert!(shell.read_with(cx, |shell, _| shell.pinned()));
+        shell.update(cx, |shell, cx| shell.pointer_at(900., cx));
+        assert_eq!(mode(&shell, cx), Mode::Sheet);
+        shell.update(cx, |shell, cx| shell.toggle_pinned(cx));
+        assert_eq!(mode(&shell, cx), Mode::Hidden);
+        shell.update(cx, |shell, cx| shell.toggle_pinned(cx));
+        assert_eq!(mode(&shell, cx), Mode::Sheet, "the shortcut opens it too");
     }
 
     #[gpui::test]
-    fn clicking_a_rail_tab_asks_the_host_to_select_it(cx: &mut TestAppContext) {
-        let (shell, host, cx) = open(cx, snapshot());
-        let rail = surface_of(&shell, cx).rect;
-        let first = point(
-            px(rail.x + size::RAIL / 2.),
-            px(rail.y + layout::rail_first_tab(0) + size::RAIL_TAB_HEIGHT / 2.),
+    fn the_sheet_draws_its_sections_in_order(cx: &mut TestAppContext) {
+        let (shell, host, cx) = open(cx, with(vec![handing(9)]));
+        open_sheet(&shell, cx);
+        for label in [
+            "Pin Sidebar",
+            "New Tab",
+            "AGENTS",
+            "Needs you",
+            "Downloads",
+            "History",
+        ] {
+            assert!(drawn(label, &shell, cx), "no {label}");
+        }
+        let sheet = sheet_of(&shell, cx).rect;
+        let new_tab = point(
+            px(sheet.x + sheet.width / 2.),
+            px(sheet.y
+                + space::SHEET_PAD
+                + size::SHEET_TOP
+                + size::SPACE_HEADER
+                + space::SHEET_PAD
+                + size::CELL
+                + 2. * space::FOOT
+                + 0.5
+                + size::CELL / 2.),
         );
-        let second = point(
-            first.x,
-            first.y + px(size::RAIL_TAB_HEIGHT + space::LIST_GAP),
-        );
-        cx.simulate_click(second, Modifiers::none());
-        cx.simulate_click(first, Modifiers::none());
-        assert_eq!(*host.selected.borrow(), [2, 1]);
-        let head = point(first.x, px(rail.y + space::RAIL_PAD + size::RAIL_HEAD / 2.));
-        cx.simulate_click(head, Modifiers::none());
-        assert_eq!(*host.sheet.borrow(), [SheetAction::FindSpace]);
+        cx.simulate_click(new_tab, Modifiers::none());
+        assert_eq!(*host.sheet.borrow(), [SheetAction::NewTab]);
     }
 
     #[gpui::test]
     fn the_glass_plate_follows_the_surface_style(cx: &mut TestAppContext) {
         glass::set_host(record);
         let (shell, _, cx) = open(cx, snapshot());
-        let rail = surface_of(&shell, cx);
+        assert_eq!(PLATES.take(), [], "hidden draws no glass at all");
+        open_sheet(&shell, cx);
+        let sheet = sheet_of(&shell, cx);
         assert_eq!(
             PLATES.take(),
             [Plate {
-                bounds: bounds(&rail),
-                radius: radius::RAIL,
+                bounds: bounds(&sheet),
+                radius: radius::SHEET,
                 dark: false
             }]
         );
@@ -847,7 +811,7 @@ mod tests {
     }
 
     fn open_sheet(shell: &gpui::Entity<WovenShell>, cx: &mut VisualTestContext) {
-        shell.update(cx, |shell, cx| shell.rail_hovered(true, cx));
+        shell.update(cx, |shell, cx| shell.pointer_at(0., cx));
         cx.executor().advance_clock(motion::DWELL);
         cx.run_until_parked();
         assert_eq!(shell.read_with(cx, |shell, _| shell.mode()), Mode::Sheet);

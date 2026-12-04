@@ -240,7 +240,7 @@ pub fn open(
         ui_view,
     });
     let first = snapshot(navigator.as_ref(), cx);
-    let width = woven_ui::layout::panel_width(woven_ui::Mode::Rail);
+    let width = woven_ui::layout::SHEET_PANEL;
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
             point(px(0.), px(0.)),

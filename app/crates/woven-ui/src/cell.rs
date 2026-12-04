@@ -221,7 +221,7 @@ mod tests {
 
     #[test]
     fn a_cell_is_rounder_than_its_icon_and_flatter_than_the_rail() {
-        const { assert!(radius::ICON < radius::CELL && radius::CELL < radius::RAIL) };
+        const { assert!(radius::ICON < radius::CELL && radius::CELL < radius::SHEET) };
         const { assert!(2. * radius::CELL < size::CELL) };
     }
 }

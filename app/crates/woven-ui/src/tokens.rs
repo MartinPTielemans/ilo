@@ -20,8 +20,6 @@ pub struct Theme {
     pub glass_rim: u32,
     pub glass_shadow: u32,
     pub glass_solid: u32,
-    pub bezel: u32,
-    pub bezel_line: u32,
     pub button: u32,
     pub button_ink: u32,
     pub signal: u32,
@@ -63,8 +61,6 @@ pub const LIGHT: Theme = Theme {
     glass_rim: 0xFFFFFFF5,
     glass_shadow: 0x0F172A24,
     glass_solid: 0xF4F7FCF2,
-    bezel: 0x1D1D1F12,
-    bezel_line: 0x1D1D1F1A,
     button: 0x1D1D1FFF,
     button_ink: 0xFFFFFFFF,
     signal: 0xD58A3CFF,
@@ -93,8 +89,6 @@ pub const DARK: Theme = Theme {
     glass_rim: 0xFFFFFF29,
     glass_shadow: 0x00000080,
     glass_solid: 0x202023F2,
-    bezel: 0xFFFFFF17,
-    bezel_line: 0xFFFFFF1A,
     button: 0xEDEDF0FF,
     button_ink: 0x1D1D1FFF,
     signal: 0xE3A05AFF,
@@ -112,7 +106,7 @@ impl Theme {
         }
     }
 
-    pub fn neutral_colors(&self) -> [u32; 22] {
+    pub fn neutral_colors(&self) -> [u32; 20] {
         [
             self.ink,
             self.ink2,
@@ -132,8 +126,6 @@ impl Theme {
             self.glass_rim,
             self.glass_shadow,
             self.glass_solid,
-            self.bezel,
-            self.bezel_line,
             self.button,
             self.button_ink,
         ]
@@ -158,14 +150,11 @@ pub mod radius {
     pub const NEED: f32 = 26.;
     pub const FRAME: f32 = 14.;
     pub const CARD: f32 = 16.;
-    pub const RAIL: f32 = 22.;
     pub const SHEET: f32 = 24.;
-    pub const BEZEL: f32 = 3.;
     pub const ICON: f32 = 4.5;
 }
 
 pub mod space {
-    pub const RAIL_LEFT: f32 = 10.;
     pub const TOP: f32 = 10.;
     pub const PILL_PAD: f32 = 6.;
     pub const PILL_GAP: f32 = 8.;
@@ -174,14 +163,12 @@ pub mod space {
     pub const PEEK_INSET: f32 = 24.;
     pub const PEEK_BAR: f32 = 8.;
     pub const SHEET_INSET: f32 = 8.;
-    pub const BEZEL_LEFT: f32 = 2.;
+    pub const FLOAT: f32 = 16.;
     pub const CELL_PAD: f32 = 9.;
     pub const CELL_GAP: f32 = 9.;
     pub const SHEET_PAD: f32 = 10.;
     pub const LIST_GAP: f32 = 2.;
     pub const GRID_GAP: f32 = 6.;
-    pub const RAIL_PAD: f32 = 10.;
-    pub const RAIL_SECTION: f32 = 15.;
     pub const SHEET_SECTION: f32 = 22.;
     pub const FOOT: f32 = 9.;
     pub const RIBBON_INSET: f32 = 10.;
@@ -199,8 +186,6 @@ pub mod space {
 }
 
 pub mod size {
-    pub const RAIL: f32 = 44.;
-    pub const RAIL_HEAD: f32 = 28.;
     pub const PILL: f32 = 36.;
     pub const FIELD: f32 = 52.;
     pub const FIELD_WIDTH: f32 = 640.;
@@ -211,15 +196,14 @@ pub mod size {
     pub const TRAY_ROWS: usize = 6;
     pub const BADGE: f32 = 18.;
     pub const STATUS_DOT: f32 = 6.;
-    pub const BEZEL: f32 = 6.;
+    pub const LEAK: f32 = 3.;
     pub const SHEET: f32 = 284.;
     pub const CELL: f32 = 34.;
     pub const ICON: f32 = 16.;
-    pub const RAIL_ICON: f32 = 15.;
-    pub const RAIL_TAB_WIDTH: f32 = 32.;
-    pub const RAIL_TAB_HEIGHT: f32 = 30.;
     pub const SPACE_HEADER: f32 = 46.;
-    pub const BEZEL_TICK: f32 = 4.;
+    pub const SHEET_TOP: f32 = 28.;
+    pub const TRAFFIC_LIGHTS: f32 = 52.;
+    pub const DOWNLOAD_PILL: f32 = 76.;
     pub const SHADOW_ROOM: f32 = 12.;
     pub const RIBBON: f32 = 44.;
     pub const NEED: f32 = 60.;
@@ -253,8 +237,7 @@ pub mod motion {
     pub const FADE: Duration = Duration::from_millis(220);
     pub const MORPH: Duration = Duration::from_millis(420);
     pub const EASE: (f32, f32, f32, f32) = (0.32, 0.72, 0., 1.);
-    pub const APPROACH: f32 = 80.;
-    pub const LEAVE: f32 = 140.;
+    pub const EDGE: f32 = 8.;
 
     pub fn ease(t: f32) -> f32 {
         let (x1, y1, x2, y2) = EASE;
@@ -396,13 +379,11 @@ mod tests {
     #[test]
     fn geometry_tokens_match_the_blueprint() {
         assert_eq!(
-            (size::RAIL, size::BEZEL, size::SHEET, size::CELL),
-            (44., 6., 284., 34.)
+            (size::LEAK, size::SHEET, size::CELL, space::FLOAT),
+            (3., 284., 34., 16.)
         );
         assert_eq!((radius::CELL, size::ICON, text::LABEL), (10., 16., 13.));
-        assert_eq!(radius::RAIL, size::RAIL / 2.);
-        assert_eq!(radius::BEZEL, size::BEZEL / 2.);
-        const { assert!(motion::APPROACH < motion::LEAVE) };
+        const { assert!(motion::EDGE >= space::SHEET_INSET) };
     }
 
     #[test]

@@ -4,9 +4,10 @@ use gpui::{
     Context, FontWeight, MouseMoveEvent, SharedString, Stateful, div, prelude::*, px, rgba,
 };
 
+use crate::agents_row;
 use crate::button::icon_button;
 use crate::cell::{Cell, LIST_WIDTH, Look, TILE_WIDTH};
-use crate::icon::{Icon, icon};
+use crate::icon::Icon;
 use crate::layout::{Pt, Rect, Surface};
 use crate::model::{self, Snapshot, TabInfo};
 use crate::tokens::{Theme, radius, size, space, text};
@@ -14,6 +15,8 @@ use crate::view::{SheetAction, WovenShell, frosted};
 
 pub const TRAY_HEAD: f32 = 30.;
 pub const NEIGHBOUR: f32 = 72.;
+pub const AGENTS: &str = "AGENTS";
+pub const NEEDS_YOU: &str = "Needs you";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tray {
@@ -49,7 +52,7 @@ pub fn tray_rect(sheet: Rect, rows: usize) -> Rect {
     let foot = foot_rect(sheet, Tray::Downloads);
     Rect {
         x: sheet.x + space::SHEET_PAD,
-        y: foot.y - space::FOOT - height,
+        y: foot.y - height,
         width: LIST_WIDTH,
         height,
     }
@@ -92,6 +95,15 @@ pub fn pin_offer(snapshot: &Snapshot) -> Option<u64> {
     (!tab.pinned && !tab.url.is_empty()).then_some(tab.id)
 }
 
+pub fn listed(snapshot: &Snapshot) -> impl Iterator<Item = &TabInfo> {
+    snapshot.pinned().skip(model::PINNED_GRID)
+}
+
+pub fn agents_label(snapshot: &Snapshot) -> Option<(&'static str, Option<&'static str>)> {
+    let row = agents_row::row(&snapshot.agents)?;
+    Some((AGENTS, row.needs_you.then_some(NEEDS_YOU)))
+}
+
 pub fn scrubber(count: usize, current: Option<usize>) -> Option<(f32, f32)> {
     let at = current?;
     (count > 1 && at < count).then(|| {
@@ -132,7 +144,7 @@ impl WovenShell {
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgba(theme.ink))
                         .child(part.name)
-                        .child(icon(Icon::ChevronDown, 12., theme.ink3))
+                        .child(div().text_color(rgba(theme.ink3)).child("▾"))
                         .on_click(
                             cx.listener(|shell, _, _, cx| shell.act(SheetAction::FindSpace, cx)),
                         ),
@@ -191,7 +203,26 @@ impl WovenShell {
         .on_click(self.select(tab.id))
     }
 
-    fn pinned(&self, theme: &'static Theme, cx: &mut Context<Self>) -> Option<gpui::Div> {
+    fn top_row(&self, theme: &'static Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let label = match self.pinned() {
+            true => "Unpin Sidebar",
+            false => "Pin Sidebar",
+        };
+        div()
+            .flex_none()
+            .h(px(size::SHEET_TOP))
+            .flex()
+            .items_center()
+            .child(div().flex_none().w(px(size::TRAFFIC_LIGHTS)).h_full())
+            .child(div().flex_1())
+            .child(
+                icon_button("woven-sheet-pin", theme, Icon::Pin, label)
+                    .when(self.pinned(), |button| button.bg(rgba(theme.fill2)))
+                    .on_click(cx.listener(|shell, _, _, cx| shell.toggle_pinned(cx))),
+            )
+    }
+
+    fn favorites(&self, theme: &'static Theme, cx: &mut Context<Self>) -> Option<gpui::Div> {
         let mut tiles: Vec<Cell> = (self.snapshot().anchors().cloned().collect::<Vec<_>>())
             .iter()
             .map(|tab| self.tab_cell(theme, tab, TILE_WIDTH, Look::Well, cx))
@@ -218,17 +249,43 @@ impl WovenShell {
         })
     }
 
-    fn label(theme: &'static Theme, words: &'static str) -> impl IntoElement {
+    fn label(theme: &'static Theme, words: &'static str) -> gpui::Div {
+        noted(words);
         div()
+            .flex_none()
             .h(px(24.))
             .px(px(space::CELL_PAD))
             .flex()
             .items_end()
+            .justify_between()
             .pb(px(4.))
             .text_size(px(text::CUE))
             .font_weight(FontWeight::MEDIUM)
             .text_color(rgba(theme.ink3))
             .child(words)
+    }
+
+    fn agents(&self, theme: &'static Theme, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        let (words, needs) = agents_label(self.snapshot())?;
+        let rows = self.agents_foot(theme, cx)?;
+        let label = Self::label(theme, words).when_some(needs, |label, needs| {
+            noted(needs);
+            label.child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgba(theme.signal))
+                    .child(needs),
+            )
+        });
+        Some(
+            div()
+                .flex_none()
+                .mt(px(space::FOOT))
+                .flex()
+                .flex_col()
+                .child(label)
+                .child(rows),
+        )
     }
 
     fn tabs(&self, theme: &'static Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -276,15 +333,24 @@ impl WovenShell {
         let today: Vec<Cell> = (snapshot.today())
             .map(|tab| self.tab_cell(theme, tab, LIST_WIDTH, Look::Plain, cx))
             .collect();
+        let pinned: Vec<Cell> = listed(&snapshot)
+            .map(|tab| self.tab_cell(theme, tab, LIST_WIDTH, Look::Plain, cx))
+            .collect();
+        noted("New Tab");
+        let new_tab = Cell::new("woven-new-tab", theme, LIST_WIDTH, Icon::Plus, "New Tab")
+            .look(Look::Quiet)
+            .cue("⌘T", theme.ink4)
+            .on_click(cx.listener(|shell, _, _, cx| shell.act(SheetAction::NewTab, cx)));
         div()
             .id("woven-open-tabs")
             .flex_1()
             .min_h_0()
-            .mt(px(space::SHEET_SECTION))
             .overflow_y_scroll()
             .flex()
             .flex_col()
             .gap(px(space::LIST_GAP))
+            .children(pinned)
+            .child(new_tab)
             .children(folders)
             .when(!today.is_empty(), |list| {
                 list.child(Self::label(theme, "Today"))
@@ -426,7 +492,6 @@ impl WovenShell {
         });
         div()
             .flex_none()
-            .mt(px(space::FOOT))
             .h(px(size::FOOT_ICON))
             .flex()
             .items_center()
@@ -506,9 +571,8 @@ impl WovenShell {
         let empty = rows.is_empty();
         div()
             .id("woven-tray")
-            .absolute()
-            .left(px(rect.x - sheet.x))
-            .top(px(rect.y - sheet.y))
+            .flex_none()
+            .mt(px(space::FOOT))
             .w(px(rect.width))
             .h(px(rect.height))
             .p(px(space::PILL_PAD))
@@ -549,34 +613,53 @@ impl WovenShell {
         shown: &Surface,
         cx: &mut Context<Self>,
     ) -> Stateful<gpui::Div> {
-        let pinned = self.pinned(theme, cx);
+        let favorites = self.favorites(theme, cx);
         let tabs = self.tabs(theme, cx);
         let now = self.now_card(theme, cx);
-        let agents = self.agents_foot(theme, cx);
+        let agents = self.agents(theme, cx);
         let tray = self
             .tray()
             .map(|tray| self.tray_panel(theme, tray, shown.rect, cx));
+        let footer_gap = match tray.is_some() {
+            true => 0.,
+            false => space::FOOT,
+        };
         frosted("woven-sheet", theme, shown, self.snapshot())
             .flex()
             .flex_col()
             .p(px(space::SHEET_PAD))
             .on_hover(cx.listener(|shell, hovered: &bool, _, cx| shell.sheet_hovered(*hovered, cx)))
+            .child(self.top_row(theme, cx))
             .child(self.header_row(theme, cx))
-            .children(pinned)
+            .children(favorites)
+            .child(hairline(theme).my(px(space::FOOT)))
             .child(tabs)
             .children(now)
             .children(agents)
+            .child(hairline(theme).mt(px(space::FOOT)))
+            .children(tray)
             .child(
                 div()
                     .flex_none()
-                    .mt(px(space::FOOT))
-                    .h(px(0.5))
-                    .mx(px(space::CELL_PAD))
-                    .bg(rgba(theme.hair)),
+                    .mt(px(footer_gap))
+                    .child(self.footer(theme, cx)),
             )
-            .child(self.footer(theme, cx))
-            .children(tray)
     }
+}
+
+fn hairline(theme: &'static Theme) -> gpui::Div {
+    div()
+        .flex_none()
+        .h(px(0.5))
+        .mx(px(space::CELL_PAD))
+        .bg(rgba(theme.hair))
+}
+
+pub(crate) fn noted(label: &str) {
+    #[cfg(test)]
+    crate::button::BUILT.with_borrow_mut(|built| built.push(label.to_string()));
+    #[cfg(not(test))]
+    let _ = label;
 }
 
 fn tray_row(
@@ -584,10 +667,7 @@ fn tray_row(
     id: impl Into<gpui::ElementId>,
     label: String,
 ) -> Stateful<gpui::Div> {
-    #[cfg(test)]
-    crate::button::BUILT.with_borrow_mut(|built| built.push(label));
-    #[cfg(not(test))]
-    let _ = label;
+    noted(&label);
     div()
         .id(id)
         .h(px(size::CELL))
@@ -642,12 +722,15 @@ mod tests {
     }
 
     #[test]
-    fn the_tray_rises_from_the_footer_inside_the_sheet() {
+    fn the_tray_sits_directly_on_the_footer_with_no_gap_to_cross() {
         let sheet = sheet();
         for rows in [0, 1, 3, 40] {
             let tray = tray_rect(sheet, rows);
-            let foot = foot_rect(sheet, Tray::History);
-            assert!(tray.bottom() < foot.y, "{rows}");
+            for foot in [Tray::Downloads, Tray::History] {
+                let foot = foot_rect(sheet, foot);
+                assert_eq!(tray.bottom(), foot.y, "{rows}");
+                assert!(tray.x <= foot.x && foot.right() <= tray.right());
+            }
             assert!(tray.x >= sheet.x && tray.right() <= sheet.right());
             assert!(tray.y > sheet.y);
         }
@@ -657,6 +740,40 @@ mod tests {
         assert_eq!(downloads.y, history.y);
         assert!(downloads.right() < history.x);
         assert_eq!(history.bottom(), sheet.bottom() - space::SHEET_PAD);
+    }
+
+    #[test]
+    fn the_download_pill_holds_the_downloads_icon_it_becomes() {
+        for height in [500., 800., 1400.] {
+            let sheet = crate::layout::sheet(height).rect;
+            let icon = foot_rect(sheet, Tray::Downloads);
+            let pill = crate::layout::download_pill(height);
+            assert!(pill.holds(icon), "{height}: {pill:?} {icon:?}");
+            assert_eq!((pill.x, height - pill.bottom()), (16., 16.));
+        }
+    }
+
+    #[test]
+    fn the_agents_section_says_needs_you_only_when_one_does() {
+        use crate::model::{AgentState, AgentSummary};
+        let mut snapshot = Snapshot::default();
+        assert_eq!(agents_label(&snapshot), None);
+        snapshot.agents = vec![AgentSummary::new("a", "Claude", AgentState::Working)];
+        assert_eq!(agents_label(&snapshot), Some(("AGENTS", None)));
+        snapshot.agents[0].state = AgentState::Handoff;
+        assert_eq!(agents_label(&snapshot), Some(("AGENTS", Some("Needs you"))));
+    }
+
+    #[test]
+    fn favorites_take_the_first_four_pins_and_the_rest_are_listed() {
+        let snapshot = Snapshot {
+            tabs: (1..=6)
+                .map(|id| tab(id, "https://p.example", true))
+                .collect(),
+            ..Default::default()
+        };
+        let ids: Vec<u64> = listed(&snapshot).map(|tab| tab.id).collect();
+        assert_eq!(ids, [5, 6]);
     }
 
     #[test]
