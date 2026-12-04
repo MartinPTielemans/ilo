@@ -271,7 +271,6 @@ std::vector<base::DictValue> TypingKeys(const std::u16string& text) {
                              .Set("type", "char")
                              .Set("key", "Enter")
                              .Set("code", "Enter")
-                             .Set("windowsVirtualKeyCode", 13)
                              .Set("text", "\r")
                              .Set("unmodifiedText", "\r"));
         } else {

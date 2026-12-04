@@ -2034,7 +2034,13 @@ painted(() => document.title = "date");
 <div role=combobox aria-label=Switching><input id=switching></div>
 <label>Timed <input id=timed></label>
 <label>Handed <input id=handed></label>
-<label>Vault <input type=password id=vault></label>
+<label>Vault <input type=password id=vault value=hunter2></label>
+<label>Erased <input id=erased value=kept></label>
+<label>Flipped <input id=flipped></label>
+<label>Framed <input id=framed></label>
+<iframe id=inner srcdoc="<input type=password aria-label=Inner value=hunter2>"></iframe>
+<form id=dating><label>Dated <input type=date id=dated></label>
+<label>Date vault <input type=password id=datevault value=hunter2></label></form>
 <script>
 customElements.define("shadow-box", class extends HTMLElement {
   constructor() {
@@ -2062,7 +2068,15 @@ moved.onfocus = () => trap.focus();
 switching.onfocus = () => switching.type = "password";
 timed.oninput = () => timed.value.length === 3 && setTimeout(() => vault.focus());
 handed.onkeydown = () => handed.value.length === 3 && vault.focus();
-for (const field of [secret, trap, switching, vault]) {
+erased.onbeforeinput = (event) => event.inputType.startsWith("delete") && vault.focus();
+flipped.oninput = () => flipped.type === "password" ? document.title = "typed into flipped" :
+  flipped.value.length === 3 && (flipped.type = "password");
+const innerVault = () => inner.contentDocument.querySelector("input");
+inner.onload = () => innerVault().oninput = () => document.title = "typed into inner";
+framed.onkeydown = () => framed.value.length === 3 && innerVault().focus();
+dated.onkeydown = () => datevault.focus();
+dating.onsubmit = (event) => { event.preventDefault(); document.title = "typed into dating"; };
+for (const field of [secret, trap, switching, vault, datevault]) {
   field.oninput = () => document.title = "typed into " + field.id;
 }
 painted(() => document.title = "comboboxes");
@@ -2083,13 +2097,16 @@ painted(() => document.title = "comboboxes");
       *) fail "typing into the $name combobox answered: $refused" ;;
     esac
   done
-  for name in Timed Handed; do
+  for each in Timed:by-the-agent Handed:by-the-agent Erased: Flipped:by-the-agent \
+    Framed:by-the-agent Dated:2026-12-04; do
+    name=${each%%:*}
     field=$(ref_of textbox "$name")
+    [ -n "$field" ] || field=$(ref_of date "$name")
     [ -n "$field" ] || fail "the outline had no ref for the $name field: $outline"
-    refused=$(call type "{\"tab\":$agent_tab,\"ref\":\"$field\",\"text\":\"by-the-agent\"}")
+    refused=$(call type "{\"tab\":$agent_tab,\"ref\":\"$field\",\"text\":\"${each#*:}\",\"submit\":true}")
     printf '%s\n' "$refused" >> "$out/mcp-comboboxes.txt"
     case "$refused" in
-      "error: The page moved the keyboard away"*) ;;
+      "error: The page moved the keyboard away"* | "error: Password fields are off limits"*) ;;
       *) fail "typing into the $name field, which moves the keyboard to a password field mid-typing, answered: $refused" ;;
     esac
   done

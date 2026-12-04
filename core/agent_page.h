@@ -122,6 +122,7 @@ class AgentPage : public content::WebContentsObserver,
     ~Segments();
     int64_t field = 0;
     std::vector<int64_t> ids;
+    std::vector<int64_t> holders;
     std::vector<std::vector<base::DictValue>> keys;
     size_t next = 0;
     bool submit = false;
@@ -168,10 +169,9 @@ class AgentPage : public content::WebContentsObserver,
   void Focus(int64_t element, bool submit);
   void FieldFocused(int64_t element, bool submit, const base::DictValue& field);
   void CheckField(int64_t element, base::OnceCallback<void(const base::DictValue&)> then);
-  void HasKeyboard(int64_t focused, base::OnceClosure then);
+  void HasKeyboard(std::vector<int64_t> holders, base::OnceClosure then, size_t at = 0);
   void TypeText(int64_t field, std::vector<base::DictValue> keys, bool submit);
-  void SelectAll();
-  void SendKeys(std::optional<int64_t> field,
+  void SendKeys(std::vector<int64_t> holders,
                 std::vector<base::DictValue> keys,
                 size_t next,
                 base::OnceClosure then);
@@ -318,6 +318,7 @@ class AgentPage : public content::WebContentsObserver,
   std::vector<Frame> frames_;
   std::map<int64_t, std::u16string> typed_;
   bool listening_ = false;
+  bool keys_refused_ = false;
   bool settling_ = false;
   std::set<std::string> requests_;
   std::set<std::string> streams_;

@@ -69,6 +69,7 @@ TEST(TypingKeysTest, ALineBreakIsTextWithItsNeighbour) {
     }
   }
   EXPECT_EQ(Events(u"\n"), (std::vector<std::string>{"char \r"}));
+  EXPECT_FALSE(TypingKeys(u"\n")[0].FindInt("windowsVirtualKeyCode"));
 }
 
 TEST(TypingKeysTest, TextThatIsntOneKeyArrivesExact) {
