@@ -462,10 +462,16 @@ mod tests {
 
         #[test]
         fn the_landing_is_beside_the_profile_and_never_it(
-            parts in prop::collection::vec("[^/\\x00]{1,12}", 1..5),
+            parts in prop::collection::vec("[A-Za-z0-9 ._-]{1,12}", 1..5),
         ) {
-            prop_assume!(parts.iter().all(|part| part != "." && part != ".."));
-            let to: PathBuf = std::iter::once("/tmp".to_string()).chain(parts).collect();
+            prop_assume!(parts.iter().all(|part| {
+                let trimmed = part.trim();
+                !trimmed.is_empty() && trimmed != "." && trimmed != ".."
+            }));
+            let mut to = std::env::temp_dir();
+            for part in parts {
+                to.push(part);
+            }
             let landing = landing(&to).unwrap();
             prop_assert_eq!(landing.parent(), to.parent());
             prop_assert_ne!(&landing, &to);

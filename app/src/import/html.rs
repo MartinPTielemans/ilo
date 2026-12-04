@@ -47,7 +47,7 @@ pub fn bookmarks(html: &str) -> Result<Vec<Node>, String> {
             }
             "dl" => {
                 let (name, bar) = named.take().unwrap_or_default();
-                if open.len() > DEEPEST {
+                if open.len() >= DEEPEST {
                     folded += 1;
                     continue;
                 }

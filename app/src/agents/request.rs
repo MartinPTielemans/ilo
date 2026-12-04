@@ -970,11 +970,11 @@ pub fn hide_said(what: &str) -> (String, usize) {
             at += 1;
             continue;
         }
-        let one = secret_name(&core(&words[at]));
+        let one = secret_name(&words[at]);
         let two = at + 1 < words.len()
             && !one
             && secret_name(&format!("{}{}", core(&words[at]), core(&words[at + 1])))
-            && !secret_name(&core(&words[at + 1]));
+            && !secret_name(&words[at + 1]);
         if !(one || two) {
             at += 1;
             continue;
@@ -1009,11 +1009,12 @@ pub fn hide_said(what: &str) -> (String, usize) {
 
 const NEAR: usize = 3;
 
-fn secret_name(name: &str) -> bool {
-    if kept_name(name) {
+fn secret_name(raw: &str) -> bool {
+    if kept_name(raw) {
         return false;
     }
-    let name = plain_name(name);
+    let exact = |text: &str| matches!(text, "sid" | "pwd" | "auth" | "session" | "refresh");
+    let name = plain_name(raw);
     let words = [
         "token",
         "secret",
@@ -1032,10 +1033,11 @@ fn secret_name(name: &str) -> bool {
         "jwt",
         "bearer",
     ];
-    matches!(
-        name.as_str(),
-        "sid" | "pwd" | "auth" | "session" | "refresh"
-    ) || name.ends_with("otp")
+    exact(&name)
+        || raw
+            .rsplit_once('-')
+            .is_some_and(|(_, tail)| exact(&plain_name(tail)))
+        || name.ends_with("otp")
         || words.iter().any(|word| name.contains(word))
 }
 
@@ -1391,7 +1393,7 @@ fn bare_field(bytes: &[u8], at: usize) -> Option<(Bounds, Bounds)> {
     let word = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$' | b'-');
     let first = bytes[at];
     if !(first.is_ascii_alphabetic() || first == b'_' || first == b'$')
-        || (at > 0 && word(bytes[at - 1]))
+        || (at > 0 && word(bytes[at - 1]) && bytes[at - 1] != b'-')
     {
         return None;
     }
@@ -2759,7 +2761,7 @@ mod properties {
                 prop_assert_eq!(request.method.to_ascii_uppercase(), request.method.clone());
                 prop_assert!(request.url.starts_with(&origin));
                 let (sent_to, own) = (origin_of(&request.url), origin_of(page));
-                    prop_assert_eq!(sent_to, own, "{} left {}", request.url, page);
+                prop_assert_eq!(sent_to, own, "{} left {}", request.url, page);
                 prop_assert!(!request.url.contains(['\r', '\n', '\t', '\0', ' ']));
                 for (name, value) in &request.headers {
                     prop_assert!(is_token(name), "{name:?}");
@@ -2849,7 +2851,7 @@ mod properties {
             if let Ok(parsed) = parse(&asked, page) {
                 for request in parsed {
                     let (sent_to, own) = (origin_of(&request.url), origin_of(page));
-                    prop_assert_eq!(sent_to, own, "{} left {}", request.url, page);
+                prop_assert_eq!(sent_to, own, "{} left {}", request.url, page);
                 }
             }
         }
@@ -2906,7 +2908,7 @@ mod properties {
 
         #[test]
         fn a_secret_named_field_is_hidden_wherever_it_stands(
-            name in prop::sample::select(&["password", "Passwd", "api_key", "apiKey", "api-key", "data-api-key", "access_token", "access-key", "client_secret", "sessionid", "session-id", "SID", "auth", "refresh_token", "x-otp", "Authorization", "private-key", "jwt"][..]),
+            name in prop::sample::select(&["password", "Passwd", "api_key", "apiKey", "api-key", "data-api-key", "access_token", "access-key", "client_secret", "sessionid", "session-id", "SID", "auth", "x-session", "data-auth", "x-pwd", "my-refresh", "--token", "--secret-token", "refresh_token", "x-otp", "Authorization", "private-key", "jwt"][..]),
             secret in "[A-Za-z0-9]{6,24}",
         ) {
             let secret = format!("Zq{secret}");

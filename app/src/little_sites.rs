@@ -179,13 +179,17 @@ mod tests {
             };
             let parsed = url::Url::parse(url.trim()).expect("a site comes from an address");
             prop_assert!(matches!(parsed.scheme(), "http" | "https"));
-            let host = parsed.host_str().expect("an http address has a host");
-            let host = host.trim_end_matches('.');
-            prop_assert_eq!(host.strip_prefix("www.").unwrap_or(host), found.as_str());
-            prop_assert!(!found.is_empty() && found == found.to_lowercase() && found.is_ascii());
-            if !found.starts_with("www.") {
-                prop_assert_eq!(site(&format!("https://{found}/")), Some(found.clone()));
+            let mut host = parsed.host_str().expect("an http address has a host");
+            host = host.trim_end_matches('.');
+            while let Some(rest) = host.strip_prefix("www.") {
+                if rest.is_empty() {
+                    break;
+                }
+                host = rest;
             }
+            prop_assert_eq!(host, found.as_str());
+            prop_assert!(!found.is_empty() && found == found.to_lowercase() && found.is_ascii());
+            prop_assert_eq!(site(&format!("https://{found}/")), Some(found.clone()));
         }
 
         #[test]
