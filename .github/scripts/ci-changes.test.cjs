@@ -9,44 +9,35 @@ function started(...paths) {
     .sort();
 }
 
-test("the split and tab keys' tables run the core's jobs, the UI's tests on each OS and the browser checks", () => {
+test("the split and tab keys' tables run the core's jobs and the UI's tests on each OS", () => {
   for (const table of ["core/split_keys_layouts.txt", "core/tab_keys_layouts.txt"]) {
-    assert.deepEqual(started(table), [
-      "app_linux",
-      "app_mac",
-      "app_windows",
-      "browser",
-      "check_scripts",
-      "core_linux",
-      "engine_windows",
-    ]);
+    assert.deepEqual(started(table), ["app_linux", "app_mac", "app_windows", "check_scripts", "core_linux"]);
   }
 });
 
-test("an internal core file runs the core's jobs, not the browser checks", () => {
-  assert.deepEqual(started("core/tab.cc"), ["check_scripts", "core_linux", "engine_windows"]);
+test("an internal core file runs the core's jobs alone", () => {
+  assert.deepEqual(started("core/tab.cc"), ["check_scripts", "core_linux"]);
 });
 
-test("the core's C header runs the UI's tests and the browser checks", () => {
+test("the core's C header runs the UI's tests and the Mac syntax check", () => {
   assert.deepEqual(started("core/public/browser_core.h"), [
     "app_linux",
     "app_mac",
-    "browser",
     "check_scripts",
     "core_linux",
-    "engine_windows",
+    "mac_syntax",
   ]);
 });
 
-test("a check script in the PR subset runs the browser checks, and another does not", () => {
-  assert.deepEqual(started("app/check/tabs.sh"), ["app_linux", "browser", "check_scripts"]);
-  assert.deepEqual(started("app/check/lib.sh"), ["app_linux", "browser", "check_scripts"]);
+test("a check script runs the script checks and the Linux UI tests, never a live-window check", () => {
+  assert.deepEqual(started("app/check/tabs.sh"), ["app_linux", "check_scripts"]);
   assert.deepEqual(started("app/check/board.sh"), ["app_linux", "check_scripts"]);
 });
 
-test("Windows-only app files do not run the Mac and Linux browser checks", () => {
-  assert.ok(!started("app/platform/windows/host.cc").includes("browser"));
-  assert.ok(!started("app/windows/Cargo.toml").includes("browser"));
+test("the Mac platform code runs the Mac syntax check", () => {
+  assert.ok(started("app/platform/mac/drive.mm").includes("mac_syntax"));
+  assert.ok(started("tools/update-order.py").includes("mac_syntax"));
+  assert.ok(!started("app/platform/windows/host.cc").includes("mac_syntax"));
 });
 
 test("an app change to a line that names Windows runs UI on Windows, and another app change does not", () => {
@@ -55,32 +46,23 @@ test("an app change to a line that names Windows runs UI on Windows, and another
   assert.ok(!started(composer).includes("app_windows"));
 });
 
-test("an app PR that also changes core C++ or engine/series skips the browser checks", () => {
-  assert.ok(!started("app/src/shell.rs", "core/tab.cc").includes("browser"));
-  assert.ok(!started("app/src/shell.rs", "engine/series").includes("browser"));
-  assert.ok(started("app/src/shell.rs", "core/public/browser_core.h").includes("browser"));
+test("the engine's series runs the core's jobs", () => {
+  assert.deepEqual(started("engine/series"), ["core_linux"]);
 });
 
-test("engine fetch and capture/headless tools run the browser checks", () => {
-  for (const file of [
-    "engine/fetch.sh",
-    "engine/prebuilt.ini",
-    "tools/window-screenshot.sh",
-    "tools/headless.sh",
-  ]) {
-    assert.ok(started(file).includes("browser"), file);
-  }
+test("the site and the iPhone app run only their own jobs", () => {
+  assert.deepEqual(started("site/index.html"), ["site"]);
+  assert.deepEqual(started("mobile/ios/App.swift"), ["mobile_ios"]);
+  assert.deepEqual(started(".github/workflows/extras.yml"), ["check_scripts", "mobile_ios", "site"]);
 });
 
-test("the engine's series runs the core's jobs, not the browser checks", () => {
-  assert.deepEqual(started("engine/series"), ["core_linux", "engine_windows"]);
+test("a workflow runs the check scripts alone, but pr.yml still runs everything", () => {
+  assert.deepEqual(started(".github/workflows/triage.yml"), ["check_scripts"]);
+  assert.deepEqual(started(".github/workflows/nightly.yml"), ["check_scripts"]);
+  assert.equal(started(".github/workflows/pr.yml").length, Object.keys(decide([])).length);
 });
 
-test("a workflow runs the check scripts alone, but ci.yml still runs everything", () => {
-  assert.deepEqual(started(".github/workflows/labels.yml"), ["check_scripts"]);
-  assert.equal(started(".github/workflows/ci.yml").length, Object.keys(decide([])).length);
-});
-
-test("docs run nothing", () => {
+test("docs and the engine runners' own actions run nothing", () => {
   assert.deepEqual(started("docs/roadmap.md", "docs/x.txt"), []);
+  assert.deepEqual(started(".github/actions/engine-windows-stage/action.yml"), []);
 });

@@ -9,16 +9,14 @@ const JOBS = {
     /^app\/patches\/gpui-windows-embedded\.patch$/,
     /^app\/build\.rs$/,
     /^app\/Cargo\.toml$/,
-    /^\.github\/workflows\/app-windows\.yml$/,
     LAYOUT_TABLES,
   ],
-  core_linux: [/^core\//, /^engine\//, /^\.github\/workflows\/core-linux\.yml$/],
+  core_linux: [/^core\//, /^engine\//],
   app_linux: [
     /^app\//,
     /^core\/public\//,
     LAYOUT_TABLES,
     /^tools\/(headless|parity)\.sh$/,
-    /^\.github\/workflows\/app-linux\.yml$/,
     /^\.github\/actions\/apt-install\//,
     /^\.github\/scripts\/apt-mirrors\.sh$/,
   ],
@@ -26,13 +24,13 @@ const JOBS = {
     /^app\/(?!check\/)/,
     /^core\/public\//,
     LAYOUT_TABLES,
-    /^\.github\/workflows\/app-mac\.yml$/,
   ],
-  engine_windows: [
-    /^core\//,
-    /^engine\//,
-    /^\.github\/workflows\/engine-windows\.yml$/,
-    /^\.github\/actions\/engine-windows-stage\//,
+  mac_syntax: [
+    /^app\/platform\/mac\//,
+    /^app\/platform\/host\.h$/,
+    /^core\/public\//,
+    /^tools\/update-order(\.py|-test\.sh)$/,
+    /^app\/setup\.sh$/,
   ],
   mobile_ios: [
     /^mobile\//,
@@ -40,9 +38,9 @@ const JOBS = {
     /^core\/site_searches\.cc$/,
     /^app\/design\/tokens\.toml$/,
     /^app\/ublock\.ini$/,
-    /^\.github\/workflows\/mobile-ios\.yml$/,
+    /^\.github\/workflows\/extras\.yml$/,
   ],
-  site: [/^site\//, /^\.github\/workflows\/site\.yml$/],
+  site: [/^site\//, /^\.github\/workflows\/extras\.yml$/],
   check_scripts: [
     /^app\/check\.sh$/,
     /^app\/check\/([^/]+\/)?[^/]+\.sh$/,
@@ -55,22 +53,10 @@ const JOBS = {
     /^\.github\/sparkle-mac-proof\/[^/]+\.sh$/,
     /^\.github\/scripts\/(runs|main-check|main-check-test|main-check-seen-test)\.sh$/,
   ],
-  browser: [
-    /^app\/(?!platform\/windows\/|windows\/|check\/[^/]+\.sh$)/,
-    /^app\/check\/(lib|load|tabs|keys|blank|everyday|quarantine)\.sh$/,
-    /^core\/public\//,
-    LAYOUT_TABLES,
-    /^engine\/(fetch\.sh|prebuilt\.ini)$/,
-    /^tools\/(window-screenshot\.(sh|swift)|headless\.sh)$/,
-    /^\.github\/workflows\/check-(mac|linux)\.yml$/,
-    /^\.github\/scripts\/(runs|main-check|app-artifact)\.sh$/,
-  ],
 };
 
-const CORE_IMPL = [/^core\/(?!public\/|(split|tab)_keys_layouts\.txt$)/, /^engine\/series$/];
-
 const RUNS_EVERYTHING = [
-  /^\.github\/workflows\/ci\.yml$/,
+  /^\.github\/workflows\/pr\.yml$/,
   /^\.github\/scripts\/tree-proven\.sh$/,
   /^\.github\/actions\/tree-proof\//,
   /^\.github\/scripts\/ci-changes\.(cjs|sh)$/,
@@ -83,29 +69,24 @@ const INERT = [
   /^(LICENSE|NOTICE|\.gitignore)$/,
   /^spikes\//,
   /^tools\//,
-  /^\.github\/(ISSUE_TEMPLATE|triage)\//,
+  /^\.github\/(ISSUE_TEMPLATE|triage|actions\/engine-windows-stage)\//,
   /^\.github\/[^/]+\.td$/,
   /^\.github\/workflows\//,
 ];
 
 function decide(files, { windowsCode = false } = {}) {
   const needed = Object.fromEntries(Object.keys(JOBS).map((job) => [job, files === null]));
-  let runsAll = files === null;
-  let touchesCoreImpl = false;
   for (const file of files ?? []) {
     if (file.endsWith(".md")) continue;
-    if (CORE_IMPL.some((rule) => rule.test(file))) touchesCoreImpl = true;
     const owners = Object.keys(JOBS).filter((job) => JOBS[job].some((rule) => rule.test(file)));
     if (owners.length > 0 && !RUNS_EVERYTHING.some((rule) => rule.test(file))) {
       for (const job of owners) needed[job] = true;
     } else if (RUNS_EVERYTHING.some((rule) => rule.test(file)) || !INERT.some((rule) => rule.test(file))) {
       console.error(`Runs everything: ${file}`);
-      runsAll = true;
       for (const job of Object.keys(needed)) needed[job] = true;
     }
   }
   if (windowsCode) needed.app_windows = true;
-  if (!runsAll && touchesCoreImpl) needed.browser = false;
   return needed;
 }
 

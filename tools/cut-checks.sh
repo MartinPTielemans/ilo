@@ -116,10 +116,10 @@ while [ -z "$engine" ]; do
       } || continue
       building=$id
       break
-    done < <(gh run list -R "$repo" -w engine-mac.yml -L 30 --json databaseId,headSha,status \
+    done < <(gh run list -R "$repo" -w engine.yml -L 30 --json databaseId,headSha,status \
       --jq '.[] | select(.status != "completed") | "\(.databaseId) \(.headSha)"')
     [ -n "$building" ] ||
-      fail "no engine-mac release has ${sha:0:12}'s core, and no Engine on macOS run is building it. Publish one with tools/mac-engine-publish.sh on the Mac with the checkout on it, or dispatch engine-mac.yml on $branch."
+      fail "no engine-mac release has ${sha:0:12}'s core, and no Engine on macOS run is building it. Publish one with tools/mac-engine-publish.sh on the Mac with the checkout on it, or dispatch engine.yml with job=engine-mac on $branch."
     [ -n "$wait" ] || {
       echo "cut-checks: Engine on macOS run $building is building the engine for ${sha:0:12}. Start again with --wait to dispatch the checks once it's published." >&2
       exit 2
@@ -135,22 +135,25 @@ while [ -z "$engine" ]; do
 done
 echo "cut-checks: $branch (${sha:0:12}) runs on engine-mac-${engine:0:12}."
 
-set -- -f "runs=$runs"
-if git -C "$root" show "$sha:.github/workflows/check-mac.yml" | grep -q '^      kind:$'; then
+# Checks moved from check-mac.yml into nightly.yml, whose `only` picks the Mac's.
+checks=nightly.yml
+set -- -f "runs=$runs" -f only=mac
+git -C "$root" cat-file -e "$sha:.github/workflows/$checks" 2>/dev/null || { checks=check-mac.yml; set -- -f "runs=$runs"; }
+if git -C "$root" show "$sha:.github/workflows/$checks" | grep -q '^      kind:$'; then
   set -- "$@" -f "kind=$kind"
 else
-  [ "$kind" = look ] || fail "${sha:0:12}'s check-mac.yml has no kind input, so it can't check a full build."
+  [ "$kind" = look ] || fail "${sha:0:12}'s $checks has no kind input, so it can't check a full build."
 fi
 if [ -n "$dry" ]; then
-  echo "cut-checks: would run: gh workflow run check-mac.yml -R $repo --ref $branch $*"
+  echo "cut-checks: would run: gh workflow run $checks -R $repo --ref $branch $*"
   exit 0
 fi
 listed() {
-  gh run list -R "$repo" -w check-mac.yml -b "$branch" -e workflow_dispatch -L 10 \
+  gh run list -R "$repo" -w "$checks" -b "$branch" -e workflow_dispatch -L 10 \
     --json databaseId,headSha --jq ".[] | select(.headSha == \"$sha\") | .databaseId"
 }
 before=" $(listed | tr '\n' ' ') "
-gh workflow run check-mac.yml -R "$repo" --ref "$branch" "$@"
+gh workflow run $checks -R "$repo" --ref "$branch" "$@"
 run=
 for _ in $(seq 30); do
   sleep 2
@@ -159,7 +162,7 @@ for _ in $(seq 30); do
   done
   [ -z "$run" ] || break
 done
-[ -n "$run" ] || fail "dispatched check-mac.yml on $branch, but found no run of it. Look in https://github.com/$repo/actions/workflows/check-mac.yml."
+[ -n "$run" ] || fail "dispatched $checks on $branch, but found no run of it. Look in https://github.com/$repo/actions/workflows/$checks."
 echo "cut-checks: Check on macOS run $run, kind $kind, runs ${runs:-default}: https://github.com/$repo/actions/runs/$run"
 [ -n "$watch" ] || exit 0
 status=0

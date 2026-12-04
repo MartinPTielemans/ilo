@@ -16,6 +16,10 @@ gh() {
 
 defaults='[.jobs[] | select(.name == "check'"${CHECK_ON:-}"'" or (.name | test("^check [0-9]+/[0-9]+'"${CHECK_ON:-}"'$")))]'
 built='[.jobs[] | select(.name == "build'"${CHECK_ON:-}"'")]'
+# One workflow can check several OSes: CHECK_ON is the suffix of this OS's job names, such as " on mac",
+# and CHECK_TITLE names its issues, as its own workflow once did.
+mine='(.name | endswith("'"${CHECK_ON:-}"'"))'
+name=${CHECK_TITLE:-$GITHUB_WORKFLOW}
 
 checked() {
   gh api "repos/$repo/actions/runs/$1/jobs" --jq "$defaults"' as $jobs | '"$built"' as $built |
@@ -41,6 +45,7 @@ failed_runs() {
 finished() {
   local all failed job said
   all=$(gh api "repos/$repo/actions/runs/$1/jobs?per_page=100" --jq '.jobs as $all
+    | [$all[] | select('"$mine"')] as $all
     | [$all[] | select(.name | test("^check( |$)"))] as $checks
     | ($checks | length > 0)
       and all($checks[]; if (.name | test("^check ime( |$)")) then .conclusion == "success"
@@ -48,7 +53,7 @@ finished() {
       and (any($all[]; any((.steps // [])[]; .name == "Cut run" and .conclusion == "failure")) | not)
       and all($all[] | select(.name | test("^complete( |$)")); .conclusion == "success")') || { echo false; return; }
   [ "$all" = true ] || { echo false; return; }
-  failed=$(gh api "repos/$repo/actions/runs/$1/jobs?per_page=100" --jq '.jobs[] | select((.name | test("^check( |$)")) and .conclusion == "failure") | .id') ||
+  failed=$(gh api "repos/$repo/actions/runs/$1/jobs?per_page=100" --jq '.jobs[] | select((.name | test("^check( |$)")) and '"$mine"' and .conclusion == "failure") | .id') ||
     { echo false; return; }
   for job in $failed; do
     said=$(gh api "repos/$repo/check-runs/$job/annotations" --jq 'any(.[]; .annotation_level == "failure" and (.message | test("didn.t finish")))') ||
@@ -89,9 +94,9 @@ rerun)
   while [ "$attempt" -lt "$GITHUB_RUN_ATTEMPT" ]; do
     jobs="repos/$repo/actions/runs/$GITHUB_RUN_ID/attempts/$attempt/jobs"
     failed=$(gh api "$jobs" --jq 'any(.jobs[];
-      (.name | sub("^.* / "; "") | startswith("check") or startswith("build")) and .conclusion == "failure"
+      (.name | sub("^.* / "; "") | startswith("check") or startswith("build")) and '"$mine"' and .conclusion == "failure"
         and (any((.steps // [])[]; .name == "Engine" and .conclusion == "failure") | not))')
-    for job in $(gh api "$jobs" --jq '.jobs[] | select((.name | sub("^.* / "; "") | startswith("check")) and .conclusion == "success") | .id'); do
+    for job in $(gh api "$jobs" --jq '.jobs[] | select((.name | sub("^.* / "; "") | startswith("check")) and '"$mine"' and .conclusion == "success") | .id'); do
       [ "$failed" != true ] || break
       failed=$(gh api "repos/$repo/check-runs/$job/annotations" --jq 'any(.[]; .annotation_level == "failure")')
     done
@@ -106,13 +111,13 @@ rerun)
   ;;
 report)
   result=$2 found=$3
-  title="$GITHUB_WORKFLOW fails on main"
+  title="$name fails on main"
   issue=$(gh issue list --repo "$repo" --state open --search "in:title \"$title\"" --json number,title \
     --jq "map(select(.title == \"$title\"))[0].number // empty")
   case $result in
   failure)
     failed=
-    for job in $(gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .id'); do
+    for job in $(gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[] | select((.conclusion == "failure" or .conclusion == "cancelled") and '"$mine"') | .id'); do
       said=$(gh api "repos/$repo/check-runs/$job/annotations" --jq '.[] | select(.annotation_level == "failure"
         and (.message | startswith("Process completed with exit code") | not)) | "- " + .message')
       [ -n "$said" ] || said=$(gh api "repos/$repo/actions/jobs/$job" --jq '.name as $job | (.steps // [])[]
@@ -127,7 +132,7 @@ $failed"
       gh issue comment "$issue" --repo "$repo" --body "$body"
     else
       gh issue create --repo "$repo" --title "$title" --body "$body
-The next run of $GITHUB_WORKFLOW on main that passes closes this issue (.github/scripts/main-check.sh)."
+The next run of $name on main that passes closes this issue (.github/scripts/main-check.sh)."
     fi
     ;;
   success)
@@ -136,12 +141,12 @@ The next run of $GITHUB_WORKFLOW on main that passes closes this issue (.github/
     fi
     ;;
   esac
-  case $GITHUB_WORKFLOW in
+  case $name in
   *macOS) os=mac ;;
   *Windows) os=windows ;;
   *) os=linux ;;
   esac
-  title="$GITHUB_WORKFLOW fails on main twice running"
+  title="$name fails on main twice running"
   label="red twice on main"
   twice='' current='' complete=false before=''
   case $result in
@@ -222,7 +227,7 @@ The next run of $GITHUB_WORKFLOW on main that passes closes this issue (.github/
       action=(close "$number" --repo "$repo" --comment "$said")
     else
       [ "$lines" != "$listed"$'\n' ] || exit 0
-      body="These runs of $GITHUB_WORKFLOW failed on main twice running:
+      body="These runs of $name failed on main twice running:
 
 $lines
 Fix each now: a run that passes on main leaves this list, and the issue closes when none is left. Or quarantine one under this issue, with a line in app/check/quarantine.$os that starts \`<run> #${number:-<this issue>} <today>\` (app/check/quarantine.sh says how). From an hour after a run joins this list, while it's neither fixed nor quarantined, Check scripts fails (#2197)."

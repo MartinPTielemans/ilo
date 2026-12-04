@@ -1,0 +1,1028 @@
+# The engine and the core: builds on the self-hosted engine runners and the hosted Mac and Windows
+# ones, Chromium's point releases, and the core's unit tests. Never runs on a pull request; pr.yml
+# compiles the core's changes on hosted runners. Each job has a dispatch `job`, a push or a schedule.
+name: Engine
+
+on:
+  push:
+    branches: [main, 'core-tests/**', 'engine-build/**']
+    paths:
+      - core/**
+      - engine/pins.ini
+      - engine/series
+      - engine/patches/**
+      - engine/tree.sh
+      - engine/linux/**
+      - engine/windows/cross/**
+      - engine/icons.py
+      - app/platform/windows/package/Assets/woven.ico
+      - .github/workflows/engine.yml
+  schedule:
+    - cron: '30 0 * * *'
+    - cron: '0 2 * * *'
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+    inputs:
+      job:
+        description: What to build or run
+        type: choice
+        options: [engine-linux, engine-windows-cross, engine-mac, engine-windows, core-tests, point-release]
+        default: engine-linux
+      yielded:
+        description: Set by tools/engine-yield.sh on a lane's retry after it gave the runner to a release.
+        type: boolean
+        default: false
+      filter:
+        description: core-tests' gtest filter, such as SpaceTest.*:SplitView*; empty runs every test.
+        type: string
+        default: ''
+      tree:
+        description: >-
+          engine-mac: the run whose kept tree to start from, such as one that ran out of stages; empty
+          for the newest kept tree of the Chromium major pins.ini names, or a cold build when there's none
+        default: ''
+      find-only:
+        description: engine-mac only says which tree a build would start from, and builds nothing
+        type: boolean
+        default: false
+      core_only:
+        description: engine-windows compiles only the core's own files
+        type: boolean
+        default: false
+
+concurrency:
+  group: >-
+    engine-${{ github.event_name == 'workflow_dispatch' && (inputs.job == 'engine-mac' && !inputs.find-only && 'mac'
+    || inputs.job == 'engine-windows' && format('windows-{0}', github.ref)) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && inputs.job == 'engine-windows' }}
+
+jobs:
+  core-tests-wait:
+    name: Releases first
+    if: >-
+      ${{ (inputs.job == 'core-tests' || github.event_name == 'push' && startsWith(github.ref, 'refs/heads/core-tests/')) && ((github.repository == 'MartinPTielemans/ilo' || github.repository == 'MartinPTielemans/woven')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.yielded && 310 || 5 }}
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - if: inputs.yielded
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/tools/engine-yield.sh?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/engine-yield.sh" || exit 0
+          bash "$RUNNER_TEMP/engine-yield.sh" wait
+
+  core-tests:
+    needs: core-tests-wait
+    concurrency:
+      group: core-tests-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: [self-hosted, linux, x64, ilo-engine]
+    timeout-minutes: 240
+    permissions:
+      actions: write
+      contents: read
+    env:
+      BUILD_JOBS: 7
+      FILTER: ${{ inputs.filter }}
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ENGINE_YIELD_INPUTS: |
+            job=core-tests
+            filter=${{ inputs.filter }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/tools/engine-yield.sh?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/engine-yield.sh" || exit 0
+          bash "$RUNNER_TEMP/engine-yield.sh" yield
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - name: Prepare
+        id: prepare
+        shell: bash
+        run: |
+          [ -n "${ILO_ENGINE_ROOT:-}" ] || { echo "The runner doesn't set ILO_ENGINE_ROOT."; exit 1; }
+          status=0
+          engine/linux/prepare.sh --kept "$ILO_ENGINE_ROOT/linux" 2>&1 | tee "$RUNNER_TEMP/prepare.log" || status=$?
+          if [ "$status" = 3 ]; then
+            echo "refused=$(sed -n 's/^prepare: //p' "$RUNNER_TEMP/prepare.log" | tail -n 1)" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$status"
+      - name: Test the core
+        run: |
+          flags=(--test-launcher-summary-output="$RUNNER_TEMP/core-tests.json")
+          [ -z "$FILTER" ] || flags+=(--gtest_filter="$FILTER")
+          engine/linux/test.sh "$ILO_ENGINE_ROOT/linux" "${flags[@]}"
+      - name: Summary
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          REFUSED: ${{ steps.prepare.outputs.refused }}
+        run: |
+          if [ -n "$REFUSED" ]; then
+            printf '### Core tests on %s\n\nNot run on the engine tree: %s. Its tests wait for its engine.\n' \
+              "${GITHUB_SHA::12}" "$REFUSED" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [ ! -f "$RUNNER_TEMP/core-tests.json" ]; then
+            printf '### Core tests on %s\n\nNo results: the run stopped before the tests did, in the log above.\n' \
+              "${GITHUB_SHA::12}" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          python3 -I engine/linux/test-summary.py "$RUNNER_TEMP/core-tests.json" "$GITHUB_SHA" "$GITHUB_REF_NAME" "$FILTER" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+
+  linux-changes:
+    name: Changes
+    if: >-
+      ${{ (inputs.job == 'engine-linux' || github.event.schedule == '30 0 * * *' || github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine-build/')) && ((github.repository == 'MartinPTielemans/ilo' || github.repository == 'MartinPTielemans/woven')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.yielded && 310 || 10 }}
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+    steps:
+      - if: inputs.yielded
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/tools/engine-yield.sh?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/engine-yield.sh" || exit 0
+          bash "$RUNNER_TEMP/engine-yield.sh" wait
+      - if: github.event_name == 'schedule'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: decide
+        run: |
+          status=0
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            tools/engine-changed.sh linux > "$RUNNER_TEMP/changed" || status=$?
+            tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/changed"
+          fi
+          if [ "$status" = 3 ]; then echo build=false; else echo build=true; fi >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: linux-changes
+    if: needs.linux-changes.outputs.build == 'true'
+    name: build linux
+    concurrency:
+      group: engine-linux-${{ github.event_name == 'schedule' && 'night' || github.ref }}
+      cancel-in-progress: false
+    runs-on: [self-hosted, linux, x64, ilo-engine]
+    timeout-minutes: 1440
+    permissions:
+      actions: write
+      contents: read
+    env:
+      BUILD_JOBS: 7
+    steps:
+      - if: ${{ !startsWith(github.ref, 'refs/heads/engine-build/batch-') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/tools/engine-yield.sh?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/engine-yield.sh" || exit 0
+          ENGINE_YIELD_INPUTS=job=engine-linux bash "$RUNNER_TEMP/engine-yield.sh" yield
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - name: Check the release token
+        env:
+          ENGINE_RELEASE_TOKEN: ${{ secrets.ENGINE_RELEASE_TOKEN }}
+        run: |
+          [ -n "$ENGINE_RELEASE_TOKEN" ] || {
+            echo "::error::No ENGINE_RELEASE_TOKEN secret: a fine-grained token with Contents read and write on $(git config -f engine/prebuilt.ini prebuilt.repository) alone, which the engine is released in."
+            exit 1
+          }
+      - name: Prepare
+        run: |
+          [ -n "${ILO_ENGINE_ROOT:-}" ] || { echo "The runner doesn't set ILO_ENGINE_ROOT."; exit 1; }
+          engine/linux/prepare.sh "$ILO_ENGINE_ROOT/linux"
+      - name: Build
+        run: |
+          peak=$RUNNER_TEMP/link-peak
+          echo 0 >"$peak"
+          (
+            while sleep 5; do
+              kb=$(ps -eo rss=,args= | awk '$0 ~ / -o \.\/chrome( |$)/ { s += $1 } END { print s + 0 }')
+              [ "$kb" -le "$(cat "$peak")" ] || echo "$kb" >"$peak"
+            done
+          ) &
+          trap 'kill $!' EXIT
+          engine/linux/build.sh "$ILO_ENGINE_ROOT/linux"
+          link=$(awk -F'\t' '$4 == "chrome" { ms = $2 - $1 } END { print int(ms / 1000) }' \
+            "$ILO_ENGINE_ROOT/linux/src/out/Default/.ninja_log")
+          gb=$(awk '{ printf "%.1f", $1 / 1048576 }' "$peak")
+          echo "chrome's last link: $link s, at most $gb GB" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Test the core
+        run: engine/linux/test.sh "$ILO_ENGINE_ROOT/linux"
+      - id: core
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/core"
+          python3 engine/core_syntax.py pack --platform linux "$ILO_ENGINE_ROOT/linux/src" "$RUNNER_TEMP/core/core-syntax.tar.zst"
+          echo "name=engine-linux-core-$(git config -f engine/pins.ini chromium.version)" >> "$GITHUB_OUTPUT"
+      - if: steps.core.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.core.outputs.name }}
+          path: ${{ runner.temp }}/core/core-syntax.tar.zst
+          retention-days: 90
+          compression-level: 0
+      - name: Package
+        run: engine/linux/package.sh "$ILO_ENGINE_ROOT/linux" "$RUNNER_TEMP/Chromium-linux-x64.tar.xz"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.ENGINE_RELEASE_TOKEN }}
+        run: |
+          repo=$(git config -f engine/prebuilt.ini prebuilt.repository)
+          repo=${repo#https://github.com/}
+          tag=engine-linux-${GITHUB_SHA::12}
+          tag_ucl=$(. engine/tree.sh && platform_stamp ungoogled-chromium-portablelinux \
+            "$(git config -f engine/pins.ini ungoogled-chromium-portablelinux.tag)")
+          gh release view "$tag" -R "$repo" >/dev/null 2>&1 ||
+            gh release create "$tag" -R "$repo" --target main --title "Linux engine ${GITHUB_SHA::12}" --latest=false \
+              --notes "The Linux engine (ungoogled-chromium-portablelinux $tag_ucl, x64) built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA, which holds its source."
+          gh release upload "$tag" -R "$repo" --clobber "$RUNNER_TEMP/Chromium-linux-x64.tar.xz" "$RUNNER_TEMP/Chromium-linux-x64.tar.xz.sha256"
+          rm "$RUNNER_TEMP"/Chromium-linux-x64.tar.xz*
+
+  windows-cross-changes:
+    name: Changes
+    if: >-
+      ${{ (inputs.job == 'engine-windows-cross' || github.event.schedule == '0 2 * * *' || github.event_name == 'push' && github.ref == 'refs/heads/main') && ((github.repository == 'MartinPTielemans/ilo' || github.repository == 'MartinPTielemans/woven')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.yielded && 310 || 10 }}
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+    steps:
+      - if: inputs.yielded
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/tools/engine-yield.sh?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/engine-yield.sh" || exit 0
+          bash "$RUNNER_TEMP/engine-yield.sh" wait
+      - if: github.event_name == 'schedule' || github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: decide
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          status=0
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            tools/engine-changed.sh windows > "$RUNNER_TEMP/changed" || status=$?
+            tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/changed"
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -qE \
+              '^(engine/(pins\.ini|series|patches/|tree\.sh|windows/cross/|icons\.py)|app/platform/windows/package/Assets/woven\.ico$)' ||
+              status=3
+          fi
+          if [ "$status" = 3 ]; then echo build=false; else echo build=true; fi >> "$GITHUB_OUTPUT"
+
+  windows-cross:
+    needs: windows-cross-changes
+    if: needs.windows-cross-changes.outputs.build == 'true'
+    name: build windows-cross
+    concurrency:
+      group: >-
+        ilo-engine-windows${{ github.event_name == 'schedule' && '-night'
+        || startsWith(github.ref, 'refs/heads/engine-build/batch-') && '-release' || '' }}
+      cancel-in-progress: false
+    runs-on: [self-hosted, linux, x64, ilo-engine, ilo-engine-windows]
+    timeout-minutes: 1440
+    permissions:
+      actions: write
+      contents: read
+    env:
+      BUILD_JOBS: 7
+    steps:
+      - if: ${{ !startsWith(github.ref, 'refs/heads/engine-build/batch-') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/tools/engine-yield.sh?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/engine-yield.sh" || exit 0
+          ENGINE_YIELD_INPUTS=job=engine-windows-cross bash "$RUNNER_TEMP/engine-yield.sh" yield
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - name: Check the release token
+        env:
+          ENGINE_RELEASE_TOKEN: ${{ secrets.ENGINE_RELEASE_TOKEN }}
+        run: |
+          [ -n "$ENGINE_RELEASE_TOKEN" ] || {
+            echo "::error::No ENGINE_RELEASE_TOKEN secret: a fine-grained token with Contents read and write on $(git config -f engine/prebuilt.ini prebuilt.repository) alone, which the engine is released in."
+            exit 1
+          }
+      - name: Prepare
+        run: |
+          [ -n "${ILO_ENGINE_ROOT:-}" ] || { echo "The runner doesn't set ILO_ENGINE_ROOT."; exit 1; }
+          ILO_WIN_TOOLCHAIN=$ILO_ENGINE_ROOT/windows-toolchain \
+            engine/windows/cross/prepare.sh "$ILO_ENGINE_ROOT/windows"
+      - name: Build
+        run: |
+          peak=$RUNNER_TEMP/link-peak
+          echo 0 >"$peak"
+          (
+            while sleep 5; do
+              kb=$(ps -eo rss=,args= | awk '$0 ~ /\/OUT:\.\/chrome\.dll( |$)/ { s += $1 } END { print s + 0 }')
+              [ "$kb" -le "$(cat "$peak")" ] || echo "$kb" >"$peak"
+            done
+          ) &
+          trap 'kill $!' EXIT
+          engine/windows/cross/build.sh "$ILO_ENGINE_ROOT/windows"
+          link=$(awk -F'\t' '$4 == "chrome.dll" { ms = $2 - $1 } END { print int(ms / 1000) }' \
+            "$ILO_ENGINE_ROOT/windows/src/out/Default/.ninja_log")
+          gb=$(awk '{ printf "%.1f", $1 / 1048576 }' "$peak")
+          echo "chrome.dll's last link: $link s, at most $gb GB" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Package
+        run: |
+          engine/windows/cross/package.sh "$ILO_ENGINE_ROOT/windows" "$RUNNER_TEMP/Chromium-windows-x64.zip"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.ENGINE_RELEASE_TOKEN }}
+        run: |
+          repo=$(git config -f engine/prebuilt.ini prebuilt.repository)
+          repo=${repo#https://github.com/}
+          tag=engine-windows-${GITHUB_SHA::12}
+          tag_ucw=$(git config -f engine/pins.ini ungoogled-chromium-windows.tag)
+          gh release view "$tag" -R "$repo" >/dev/null 2>&1 ||
+            gh release create "$tag" -R "$repo" --target main --title "Windows engine ${GITHUB_SHA::12}" --latest=false \
+              --notes "The Windows engine (ungoogled-chromium-windows $tag_ucw, x64, cross-compiled) built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA, which holds its source."
+          gh release upload "$tag" -R "$repo" --clobber "$RUNNER_TEMP"/Chromium-windows-x64.zip "$RUNNER_TEMP"/Chromium-windows-x64.zip.sha256 \
+            "$RUNNER_TEMP"/Chromium-windows-x64-symbols.zip "$RUNNER_TEMP"/Chromium-windows-x64-symbols.zip.sha256
+          rm "$RUNNER_TEMP"/Chromium-windows-x64*.zip*
+
+      - id: core
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/core"
+          (cd "$ILO_ENGINE_ROOT/windows" && python3 -I "$GITHUB_WORKSPACE/engine/core_syntax.py" pack \
+            src "$RUNNER_TEMP/core/core-syntax.tar.zst" out/Default "$ILO_ENGINE_ROOT/windows-toolchain")
+          echo "name=engine-windows-core-$(git config -f engine/pins.ini chromium.version)" >> "$GITHUB_OUTPUT"
+      - if: steps.core.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.core.outputs.name }}
+          path: ${{ runner.temp }}/core/core-syntax.tar.zst
+          retention-days: 90
+          compression-level: 0
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/core"
+
+  mac-tree:
+    if: >-
+      ${{ inputs.job == 'engine-mac' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+      name: ${{ steps.find.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: engine
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TREE: ${{ inputs.tree }}
+        run: |
+          version=$(git config -f engine/pins.ini chromium.version)
+          major=${version%%.*}
+          trees() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts?per_page=100" --jq \
+              '.artifacts[] | select((.expired | not) and (.name | startswith("engine-mac-tree-"))) | "\(.created_at) \(.name)"' |
+              sort
+          }
+          of_major() { awk -v p="engine-mac-tree-$major." 'index($2, p) == 1 { n = $2 } END { print n }'; }
+          run= name=
+          if [ -n "$TREE" ]; then
+            found=$(trees "$TREE")
+            [ -n "$found" ] ||
+              { echo "::error::Run $TREE has no tree: it has expired, or the run kept none."; exit 1; }
+            name=$(echo "$found" | of_major)
+            [ -n "$name" ] ||
+              { echo "::error::Run $TREE's tree is Chromium ${found##*engine-mac-tree-}, and pins.ini names $version: a tree of another major isn't built on."; exit 1; }
+            run=$TREE
+          else
+            for id in $(for workflow in engine.yml engine-mac.yml; do gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=workflow_dispatch&per_page=100" --jq '.workflow_runs[].id' 2> /dev/null || true; done); do
+              [ "$id" != "$GITHUB_RUN_ID" ] || continue
+              name=$(trees "$id" | of_major)
+              [ -z "$name" ] || { run=$id; break; }
+            done
+          fi
+          if [ -z "$run" ]; then
+            echo "Stage 1 starts cold, from engine/setup.sh: no run has a kept tree of Chromium $major." | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$name" = "engine-mac-tree-$version" ]; then
+            echo "Stage 1 starts from run $run's $name." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Stage 1 starts from run $run's $name, which engine/setup.sh update brings to $version in place." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          printf 'run=%s\nname=%s\n' "$run" "$name" >> "$GITHUB_OUTPUT"
+
+  mac-build-1:
+    needs: mac-tree
+    if: ${{ !inputs.find-only }}
+    runs-on: macos-26
+    timeout-minutes: 358
+    permissions:
+      contents: read
+      actions: read
+    env:
+      STAGE: 1
+      FROM_RUN: ${{ needs.mac-tree.outputs.run }}
+      FROM_NAME: ${{ needs.mac-tree.outputs.name }}
+    outputs: &mac_outputs
+      finished: ${{ steps.stage.outputs.finished }}
+    defaults: &mac_defaults
+      run:
+        shell: bash
+    steps: &mac_steps
+      - run: echo "start=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Free disk
+        run: |
+          sudo rm -rf "$ANDROID_HOME"
+          for x in /Applications/Xcode_*.app; do
+            [ "$(readlink -f "$x")" = "$(readlink -f /Applications/Xcode_26.5.app)" ] || sudo rm -rf "$x"
+          done
+          sudo xcode-select --switch /Applications/Xcode_26.5.app
+          xcrun simctl delete all || true
+          sudo rm -rf ~/Library/Developer/CoreSimulator/Caches || true
+          sudo mdutil -a -i off || true
+
+      - name: Tools
+        run: |
+          brew install -q ninja go esbuild typescript coreutils uv node >/dev/null
+          xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+
+      - id: tree
+        name: Find the tree
+        run: |
+          version=$(git config -f engine/pins.ini chromium.version)
+          echo "name=engine-mac-tree-$version" >> "$GITHUB_OUTPUT"
+          if [ "$STAGE" != 1 ]; then
+            printf 'run=%s\nfrom=%s\n' "$GITHUB_RUN_ID" "engine-mac-tree-$version" | tee -a "$GITHUB_OUTPUT"
+          else
+            printf 'run=%s\nfrom=%s\n' "$FROM_RUN" "$FROM_NAME" | tee -a "$GITHUB_OUTPUT"
+          fi
+      - if: ${{ steps.tree.outputs.run != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.tree.outputs.from }}
+          path: ${{ runner.temp }}/tree
+          run-id: ${{ steps.tree.outputs.run }}
+          github-token: ${{ github.token }}
+      - if: ${{ steps.tree.outputs.run != '' }}
+        run: |
+          mkdir -p /Users/runner/work/ilo && ln -sfn "$GITHUB_WORKSPACE" /Users/runner/work/ilo/ilo
+          zstd -dc "$RUNNER_TEMP/tree/tree.tar.zst" | tar -xf - -C engine
+          rm -rf "$RUNNER_TEMP/tree"
+          version=$(git config -f engine/pins.ini chromium.version)
+          built=$(sed -n 's/^[A-Z]*=//p' engine/.deps/src/chrome/VERSION | paste -sd. -)
+          [ "${built%%.*}" = "${version%%.*}" ] ||
+            { echo "::error::The tree has Chromium $built and pins.ini names $version, of another major."; exit 1; }
+          [ "$built" = "$version" ] ||
+            echo "::notice::The tree has Chromium $built, which engine/setup.sh update brings to $version in place."
+          cat engine/.deps/tree.txt
+          pgo=$(cat engine/.deps/src/chrome/build/mac-arm.pgo.txt)
+          mkdir -p engine/.deps/downloads
+          ln -f "engine/.deps/src/chrome/build/pgo_profiles/$pgo" "engine/.deps/downloads/$pgo"
+
+      - id: stage
+        name: Build
+        env:
+          NINJA_STATUS: '[%f/%t] '
+          BUILD_JOBS: '4'
+        run: |
+          engine/setup.sh update
+          log=$RUNNER_TEMP/ninja.log
+          (
+            while sleep 600; do
+              echo "$(date -u +%H:%MZ) stage $STAGE: $(grep -ao '^\[[0-9]*/[0-9]*\]' "$log" | tail -1)" |
+                tee -a "$GITHUB_STEP_SUMMARY"
+            done
+          ) &
+          sampler=$!
+          status=0
+          gtimeout -k 5m -s INT $(( start + 315 * 60 - $(date +%s) )) engine/build.sh >"$log" 2>&1 || status=$?
+          kill "$sampler" || true
+          steps=$(grep -ao '^\[[0-9]*/[0-9]*\]' "$log" | tail -1 || true)
+          case $status in
+          0) finished=true ;;
+          124) finished=false ;;
+          *)
+            grep -a -B2 -A20 -m3 '^FAILED' "$log" || tail -50 "$log"
+            exit "$status"
+            ;;
+          esac
+          echo "Stage $STAGE: $steps, finished: $finished" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "finished=$finished" >> "$GITHUB_OUTPUT"
+          printf 'commit=%s\nchromium=%s\nstage=%s of run %s\nfinished=%s\n' "$GITHUB_SHA" \
+            "$(git config -f engine/pins.ini chromium.version)" "$STAGE" "$GITHUB_RUN_ID" "$finished" \
+            >engine/.deps/tree.txt
+
+      - if: steps.stage.outputs.finished == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine"
+          archive=$RUNNER_TEMP/engine/Chromium-mac-arm64.tar.xz
+          tar -cJf "$archive" --no-mac-metadata --options xz:threads=0 -C engine/.deps/src/out/Release Chromium.app
+          shasum -a 256 "$archive" | cut -d' ' -f1 >"$archive.sha256"
+      - if: steps.stage.outputs.finished == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-mac
+          path: ${{ runner.temp }}/engine
+          retention-days: 7
+          compression-level: 0
+
+      - id: core
+        if: steps.stage.outputs.finished == 'true'
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/core"
+          python3 engine/core_syntax.py pack engine/.deps/src "$RUNNER_TEMP/core/core-syntax.tar.zst"
+          shasum -a 256 "$RUNNER_TEMP/core/core-syntax.tar.zst" | cut -d' ' -f1 >"$RUNNER_TEMP/core/core-syntax.tar.zst.sha256"
+      - if: steps.core.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-mac-core
+          path: ${{ runner.temp }}/core
+          retention-days: 7
+          compression-level: 0
+
+      - if: steps.stage.outcome == 'success'
+        run: |
+          tar -C engine -cf - --exclude .deps/downloads .deps | zstd -3 -T0 -q -o "$RUNNER_TEMP/tree.tar.zst"
+          ls -l "$RUNNER_TEMP/tree.tar.zst"
+      - if: steps.stage.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.tree.outputs.name }}
+          path: ${{ runner.temp }}/tree.tar.zst
+          retention-days: ${{ steps.stage.outputs.finished == 'true' && 90 || 1 }}
+          compression-level: 0
+          overwrite: true
+
+      - if: steps.stage.outputs.finished == 'true'
+        run: |
+          out=engine/.deps/src/out/Release
+          tools/mac-dsyms.sh "$out" "$out/Chromium.app/Contents/Frameworks/Chromium Framework.framework/Chromium Framework" \
+            "$RUNNER_TEMP/dsyms"
+      - if: steps.stage.outputs.finished == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-mac-dsyms
+          path: ${{ runner.temp }}/dsyms
+          retention-days: 7
+          compression-level: 0
+
+  mac-build-2:
+    needs: mac-build-1
+    if: needs.mac-build-1.outputs.finished != 'true'
+    runs-on: macos-26
+    timeout-minutes: 358
+    permissions: { contents: read, actions: read }
+    env: { STAGE: 2 }
+    outputs: *mac_outputs
+    defaults: *mac_defaults
+    steps: *mac_steps
+
+  mac-build-3:
+    needs: mac-build-2
+    if: needs.mac-build-2.outputs.finished != 'true'
+    runs-on: macos-26
+    timeout-minutes: 358
+    permissions: { contents: read, actions: read }
+    env: { STAGE: 3 }
+    outputs: *mac_outputs
+    defaults: *mac_defaults
+    steps: *mac_steps
+
+  mac-build-4:
+    needs: mac-build-3
+    if: needs.mac-build-3.outputs.finished != 'true'
+    runs-on: macos-26
+    timeout-minutes: 358
+    permissions: { contents: read, actions: read }
+    env: { STAGE: 4 }
+    outputs: *mac_outputs
+    defaults: *mac_defaults
+    steps: *mac_steps
+
+  mac-build-5:
+    needs: mac-build-4
+    if: needs.mac-build-4.outputs.finished != 'true'
+    runs-on: macos-26
+    timeout-minutes: 358
+    permissions: { contents: read, actions: read }
+    env: { STAGE: 5 }
+    outputs: *mac_outputs
+    defaults: *mac_defaults
+    steps: *mac_steps
+
+  mac-build-6:
+    needs: mac-build-5
+    if: needs.mac-build-5.outputs.finished != 'true'
+    runs-on: macos-26
+    timeout-minutes: 358
+    permissions: { contents: read, actions: read }
+    env: { STAGE: 6 }
+    outputs: *mac_outputs
+    defaults: *mac_defaults
+    steps: *mac_steps
+
+  mac-build-7:
+    needs: mac-build-6
+    if: needs.mac-build-6.outputs.finished != 'true'
+    runs-on: macos-26
+    timeout-minutes: 358
+    permissions: { contents: read, actions: read }
+    env: { STAGE: 7 }
+    outputs: *mac_outputs
+    defaults: *mac_defaults
+    steps: *mac_steps
+
+  mac-build-8:
+    needs: mac-build-7
+    if: needs.mac-build-7.outputs.finished != 'true'
+    runs-on: macos-26
+    timeout-minutes: 358
+    permissions: { contents: read, actions: read }
+    env: { STAGE: 8 }
+    outputs: *mac_outputs
+    defaults: *mac_defaults
+    steps: *mac_steps
+
+  mac-publish:
+    needs: [mac-build-1, mac-build-2, mac-build-3, mac-build-4, mac-build-5, mac-build-6, mac-build-7, mac-build-8]
+    if: ${{ !cancelled() && needs.mac-build-1.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - if: ${{ !contains(needs.*.outputs.finished, 'true') }}
+        run: |
+          echo "::error::The build didn't finish in 8 stages. Dispatch Engine on macOS again with tree $GITHUB_RUN_ID, within a day, to carry on from its tree."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: engine-mac
+          path: ${{ runner.temp }}/engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: engine-mac-dsyms
+          path: ${{ runner.temp }}/engine
+      - continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: engine-mac-core
+          path: ${{ runner.temp }}/core
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.ENGINE_RELEASE_TOKEN }}
+        run: |
+          cd "$RUNNER_TEMP/engine"
+          for asset in Chromium-mac-arm64.tar.xz Chromium-mac-arm64-dSYMs.tar.xz; do
+            echo "$(cat "$asset.sha256")  $asset" | sha256sum -c
+          done
+          pack=$RUNNER_TEMP/core/core-syntax.tar.zst
+          if [ -f "$pack" ]; then
+            echo "$(cat "$pack.sha256")  $pack" | sha256sum -c
+          else
+            pack=
+            echo "::warning::This run packed no core headers, so Core Mac syntax can't check against its engine." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          cd "$GITHUB_WORKSPACE"
+          repo=$(git config -f engine/prebuilt.ini prebuilt.repository)
+          repo=${repo#https://github.com/}
+          version=$(git config -f engine/pins.ini chromium.version)
+          tag=engine-mac-${GITHUB_SHA::12}
+          published() {
+            gh api "repos/$repo/releases/tags/$tag" --jq '.assets[] | select(.name == "'"$1"'") |
+              "\(if (.label // "") == "" then .name else .label end) uploaded \(.created_at)"' 2>/dev/null || true
+          }
+          gh release view "$tag" -R "$repo" >/dev/null 2>&1 ||
+            gh release create "$tag" -R "$repo" --target main --title "Mac engine ${GITHUB_SHA::12}" --latest=false \
+              --notes "The Mac engine (Chromium $version, Apple silicon) built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA, which holds its source."
+          set --
+          there=$(published Chromium-mac-arm64.tar.xz)
+          if [ -n "$there" ]; then
+            echo "::notice::$tag already has its engine, $there, so this run's isn't uploaded." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            set -- "$RUNNER_TEMP/engine/Chromium-mac-arm64.tar.xz#Chromium-mac-arm64.tar.xz, from Engine on macOS run $GITHUB_RUN_ID" \
+              "$RUNNER_TEMP/engine/Chromium-mac-arm64.tar.xz.sha256" \
+              "$RUNNER_TEMP/engine/Chromium-mac-arm64-dSYMs.tar.xz" "$RUNNER_TEMP/engine/Chromium-mac-arm64-dSYMs.tar.xz.sha256"
+          fi
+          if [ -n "$pack" ]; then
+            packed=$(published core-syntax.tar.zst)
+            if [ -n "$packed" ]; then
+              echo "::notice::$tag already has its core's headers, $packed, so this run's aren't uploaded." | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              set -- "$@" "$pack#core-syntax.tar.zst, from Engine on macOS run $GITHUB_RUN_ID" "$pack.sha256"
+            fi
+          fi
+          [ $# = 0 ] || gh release upload "$tag" -R "$repo" "$@"
+
+  mac-prune:
+    needs: [mac-build-1, mac-build-2, mac-build-3, mac-build-4, mac-build-5, mac-build-6, mac-build-7, mac-build-8]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && contains(needs.*.outputs.finished, 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: engine
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(git config -f engine/pins.ini chromium.version)
+          major=${version%%.*}
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq \
+            '.artifacts[].name' | grep -qx "engine-mac-tree-$version" ||
+            { echo "::error::This run kept no engine-mac-tree-$version, so no older tree is deleted."; exit 1; }
+          for id in $(for workflow in engine.yml engine-mac.yml; do gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=workflow_dispatch&per_page=100" --jq '.workflow_runs[].id' 2> /dev/null || true; done); do
+            [ "$id" != "$GITHUB_RUN_ID" ] || continue
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" --jq \
+              ".artifacts[] | select((.expired | not) and (.name | startswith(\"engine-mac-tree-$major.\"))) | \"\\(.id) \\(.name)\"" |
+              while read -r artifact name; do
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact"
+                echo "Deleted run $id's $name, older than this run's." | tee -a "$GITHUB_STEP_SUMMARY"
+              done
+          done
+
+  windows-build-1:
+    if: >-
+      ${{ inputs.job == 'engine-windows' }}
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: &windows_outputs
+      finished: ${{ steps.stage.outputs.finished || join(needs.*.outputs.finished) }}
+    steps: &windows_steps
+      - uses: actions/checkout@v4
+        if: join(needs.*.outputs.finished) != 'true'
+      - uses: actions/setup-python@v5
+        if: join(needs.*.outputs.finished) != 'true'
+        with:
+          python-version: '3.12'
+      - name: Prepare
+        if: join(needs.*.outputs.finished) != 'true'
+        shell: bash
+        run: |
+          engine/windows/prepare.sh /c/ungoogled-chromium-windows
+          echo "ILO_ENGINE=$(cygpath -m "$PWD/engine")" >> "$GITHUB_ENV"
+      - name: Install Windows SDK 10.0.28000.0
+        if: join(needs.*.outputs.finished) != 'true'
+        shell: pwsh
+        run: |
+          if (Test-Path 'C:\Program Files (x86)\Windows Kits\10\Include\10.0.28000.0') { exit 0 }
+          $installer = "$env:TEMP\winsdksetup.exe"
+          Invoke-WebRequest -Uri 'https://download.microsoft.com/download/38ab8f6d-3676-4860-ae84-3361308b9d7f/KIT_BUNDLE_WINDOWSSDK_MEDIACREATION/winsdksetup.exe' -OutFile $installer
+          $proc = Start-Process -FilePath $installer -ArgumentList '/features OptionId.DesktopCPPx64 OptionId.DesktopCPPx86 OptionId.DesktopCPPArm64 OptionId.WindowsDesktopDebuggers OptionId.UWPCPP OptionId.SigningTools /q /norestart /ceip off' -PassThru -Wait
+          if ($proc.ExitCode -ne 0) { throw "winsdksetup.exe failed with code $($proc.ExitCode)" }
+      - name: Set up the stage
+        if: join(needs.*.outputs.finished) != 'true'
+        working-directory: .github/actions/engine-windows-stage
+        run: npm install
+      - name: Build
+        id: stage
+        if: join(needs.*.outputs.finished) != 'true'
+        uses: ./.github/actions/engine-windows-stage
+        with:
+          finished: false
+          from_artifact: ${{ toJSON(needs) != '{}' }}
+
+  windows-build-2:
+    needs: windows-build-1
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: *windows_outputs
+    steps: *windows_steps
+
+  windows-build-3:
+    needs: windows-build-2
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: *windows_outputs
+    steps: *windows_steps
+
+  windows-build-4:
+    needs: windows-build-3
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: *windows_outputs
+    steps: *windows_steps
+
+  windows-build-5:
+    needs: windows-build-4
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: *windows_outputs
+    steps: *windows_steps
+
+  windows-build-6:
+    needs: windows-build-5
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: *windows_outputs
+    steps: *windows_steps
+
+  windows-build-7:
+    needs: windows-build-6
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: *windows_outputs
+    steps: *windows_steps
+
+  windows-build-8:
+    needs: windows-build-7
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: *windows_outputs
+    steps: *windows_steps
+
+  windows-build-9:
+    needs: windows-build-8
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: *windows_outputs
+    steps: *windows_steps
+
+  windows-build-10:
+    needs: windows-build-9
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: *windows_outputs
+    steps: *windows_steps
+
+  windows-build-11:
+    needs: windows-build-10
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: *windows_outputs
+    steps: *windows_steps
+
+  windows-build-12:
+    needs: windows-build-11
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: *windows_outputs
+    steps: *windows_steps
+
+  windows-build-13:
+    needs: windows-build-12
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: *windows_outputs
+    steps: *windows_steps
+
+  windows-build-14:
+    needs: windows-build-13
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: *windows_outputs
+    steps: *windows_steps
+
+  windows-build-15:
+    needs: windows-build-14
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: *windows_outputs
+    steps: *windows_steps
+
+  windows-build-16:
+    needs: windows-build-15
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: windows-2022
+    outputs: *windows_outputs
+    steps: *windows_steps
+
+  windows-complete:
+    needs: windows-build-16
+    env:
+      ILO_CORE_ONLY: ${{ inputs.core_only && '1' || '' }}
+      ILO_BASH: C:\Program Files\Git\bin\bash.exe
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ensure the build finished
+        run: '[ "${{ needs.windows-build-16.outputs.finished }}" = true ] || { echo "The build did not finish in 16 stages."; exit 1; }'
+
+  point-release:
+    if: >-
+      ${{ (inputs.job == 'point-release' || github.event.schedule == '17 6 * * *') }}
+    concurrency: engine-point-release
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: echo "WORK=$RUNNER_TEMP/point-release" >> "$GITHUB_ENV"
+
+      - run: engine/point-release.sh "$WORK"
+
+      - name: Ask about a new major
+        run: |
+          titles=$(gh issue list --state all --limit 1000 --json title --jq '.[].title')
+          for file in "$WORK"/major-*.md; do
+            [ -e "$file" ] || continue
+            title=$(head -1 "$file")
+            grep -Fxq "$title" <<<"$titles" || tail -n +3 "$file" | gh issue create --title "$title" --body-file -
+          done
+
+      - name: Open the pull request
+        run: |
+          [ -e "$WORK/pr-title" ] || exit 0
+          branch=$(cat "$WORK/pr-branch")
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "$branch is already proposed"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git commit -s -qm "$(cat "$WORK/pr-title")" engine/pins.ini
+          git push -q origin "$branch"
+          gh pr create --base main --head "$branch" --title "$(cat "$WORK/pr-title")" --body-file "$WORK/pr-body" ||
+            { echo "Branch: \`$branch\`. Open its pull request by hand."; echo; cat "$WORK/pr-body"; } |
+            gh issue create --title "$(cat "$WORK/pr-title")" --body-file -

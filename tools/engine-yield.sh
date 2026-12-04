@@ -3,13 +3,13 @@ set -u
 repo=$GITHUB_REPOSITORY
 
 waiting() {
-  runs=$(for workflow in engine-linux.yml engine-windows-cross.yml; do
+  runs=$(for workflow in engine.yml; do
     gh api "repos/$repo/actions/workflows/$workflow/runs?per_page=50" --jq '.workflow_runs[]
       | select(.status != "completed" and (.head_branch | startswith("engine-build/batch-"))) | .id'
   done)
   for run in $runs; do
     building=$(gh api "repos/$repo/actions/runs/$run/jobs" --jq '[.jobs[]
-      | select(.name == "build" and (.status == "in_progress" or .status == "completed"))] | length')
+      | select((.name | startswith("build")) and (.status == "in_progress" or .status == "completed"))] | length')
     [ "$building" = 0 ] && echo "$run" && return
   done
 }

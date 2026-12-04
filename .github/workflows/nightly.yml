@@ -1,0 +1,2649 @@
+# What PRs never run: the live-window checks of the app on macOS, Linux and Windows (app/check/), the
+# Flatpak bundle, the Windows packages and the quarantine lists. Runs nightly on main, by hand for one
+# part, and for a release's Flatpak (release.yml). A failure on main files an issue per OS
+# (.github/scripts/main-check.sh); it never blocks a PR.
+name: Nightly
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+    inputs:
+      only:
+        description: The part to run; all for every one, as the schedule does
+        type: choice
+        options: [all, mac, linux, windows, flatpak, windows-packages, quarantine]
+        default: all
+      runs:
+        description: The check runs, such as "load tabs", or "all"; empty for the ones each OS passes
+        default: ''
+      kind:
+        description: >-
+          macOS: the build's kind: look, or full, under which a run whose engine lacks what it checks
+          fails rather than skips (ILO_FULL=1)
+        type: choice
+        options: [look, full]
+        default: look
+      session:
+        description: >-
+          Linux: where check.sh runs the app: on X11 under Xvfb or sway's Xwayland, or under Xvfb and KWin,
+          which blurs, then on Wayland with no runs named, or on Wayland alone
+        type: choice
+        options: [xvfb, sway, kwin, wayland]
+        default: xvfb
+      runner:
+        description: >-
+          Windows: the hosted runner: windows-2025's desktop is Windows 11's, which rounds a window's corners
+          where windows-2022's doesn't (#2988); its runs don't fail the job
+        type: choice
+        options: [windows-2022, windows-2025]
+        default: windows-2022
+      log:
+        description: >-
+          Windows: the app's debug log areas, such as "keys,drag" (BROWSER_LOG, app/src/logging.rs); empty for none
+        default: ''
+      rebuild:
+        description: Build the app, even if a check of this commit kept one
+        type: boolean
+        default: false
+      trace:
+        description: >-
+          The trace categories for tabs and perf's traced switches (app/check/lib.sh), such as
+          #2377's, latency among them; empty for latency alone in tabs and no traced switches
+        default: ''
+      lists_from:
+        description: >-
+          A Nightly run's id whose adblock-parity lists this run's adblock-parity and adblock-native
+          block with, so runs on the three OSes share one snapshot (#2111); empty to download them
+        default: ''
+  workflow_call:
+    inputs:
+      bundle:
+        description: Build only the Flatpak bundle, for a release
+        type: boolean
+        default: false
+      release:
+        description: A release's bundle, which fails rather than skips without its engine
+        type: boolean
+        default: true
+      symbols:
+        description: Upload the bundle's crash reports' symbols (tools/symbols.sh)
+        type: boolean
+        default: false
+      try:
+        description: A release's try, whose artifacts last a day, as the repository is public
+        type: boolean
+        default: false
+    secrets:
+      SENTRY_AUTH_TOKEN:
+        required: false
+    outputs:
+      built:
+        description: Whether an engine fit and the woven-flatpak artifact holds the bundle
+        value: ${{ jobs.flatpak.outputs.built }}
+
+concurrency:
+  group: >-
+    nightly-${{ inputs.bundle && github.run_id || format('{0}-{1}{2}', github.ref, inputs.only || 'all',
+    inputs.runner == 'windows-2025' && '-windows-2025' || '') }}
+  cancel-in-progress: ${{ !inputs.bundle && github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  VM_RUNS: ''
+  LINUX_RUNS: >-
+    tabs window find agents spaces crash profiles private blank quit quit-history mcp appearance access history
+    load preview import adblock adblock-lists adblock-cosmetic adblock-page passkeys onboarding links link-cards
+    relaunch split extensions capture board popup pinned about windows dialogs trouble cards passwords updates
+    restore favorites keys clear media store adblock-live live-folder-site widevine sync sync-account sync-devices
+    sync-extensions little devices pair notifications calls battery battery-os idle handback
+    update-checks
+    webrtc tab-drag count ranking everyday hosts policies translate pictures boosts rules
+    switch-frames foot-bar later-launch peek-motion safe-start mini-bar page-menu arrange-card
+    arrange arrange-trade arrange-drop arrange-order paste share
+  WAYLAND_RUNS: >-
+    load keys tabs popup history spaces agents profiles restore relaunch find pinned clear split
+    favorites cards extensions adblock adblock-lists adblock-cosmetic adblock-page private little capture board
+    passwords preview access dialogs crash import quit quit-history onboarding passkeys appearance about
+    sync sync-account sync-devices sync-extensions
+    devices pair hosts handback store adblock-live widevine updates update-checks tab-drag count
+    blank mcp trouble ranking policies calls battery battery-os idle webrtc translate everyday
+    window windows
+    media pictures boosts links link-cards notifications switch-frames foot-bar peek-motion rules later-launch
+    safe-start mini-bar page-menu arrange-card
+    arrange arrange-trade arrange-drop arrange-order paste share
+  LINUX_SKIPS: |
+    keychain: it checks the Mac's Keychain across a change of signing identity, in a check VM
+    scripting: AppleScript is the Mac's alone
+    filled: it hides the Dock and the menu bar, so it runs only in a Mac check VM
+    sidebar-right: it checks AppKit's window buttons and the launch picture, which Linux hasn't
+    overlays: it reads the Windows host's overlays; #2563 audits the Mac's and Linux's
+
+jobs:
+  mac-gate:
+    if: >-
+      ${{ !inputs.bundle && ((inputs.only || 'all') == 'all' || inputs.only == 'mac') && (github.event_name != 'schedule' || (github.repository == 'MartinPTielemans/ilo' || github.repository == 'MartinPTielemans/woven')) }}
+    name: gate on mac
+    env:
+      CHECK_ON: ' on mac'
+      CHECK_TITLE: Check on macOS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      check: ${{ github.event_name != 'schedule' || steps.seen.outputs.seen != 'true' }}
+      todo: ${{ steps.plan.outputs.todo }}
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/scripts
+            app/check.sh
+            app/check
+          sparse-checkout-cone-mode: false
+      - id: seen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/main-check.sh seen
+      - id: plan
+        env:
+          RUNS: ${{ inputs.runs }}
+          RUN_TIMES: .github/scripts/runs-mac.tsv
+        run: |
+          case $RUNS in
+          '')
+            todo=
+            for run in $(sh app/check.sh --runs default); do
+              case " $VM_RUNS " in *" $run "*) ;; *) todo="$todo $run" ;; esac
+            done
+            ;;
+          all) todo=$(.github/scripts/runs.sh all) ;;
+          *) todo=$RUNS ;;
+          esac
+          jobs=$(.github/scripts/runs.sh jobs 4 $todo)
+          if [ "$jobs" = 1 ]; then shards='[0]'; else shards="[$(seq -s, 1 "$jobs")]"; fi
+          echo "todo= $(echo $todo) " | tee -a "$GITHUB_OUTPUT"
+          echo "shards=$shards" | tee -a "$GITHUB_OUTPUT"
+
+  mac-build:
+    needs: mac-gate
+    if: needs.mac-gate.outputs.check == 'true'
+    name: build on mac
+    env:
+      CHECK_ON: ' on mac'
+      CHECK_TITLE: Check on macOS
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      found: ${{ steps.engine.outputs.found }}
+      run: ${{ steps.app.outputs.run }}
+      artifact: ${{ steps.app.outputs.artifact }}
+      prod: ${{ steps.prod.outcome }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: engine
+        name: Engine
+        run: |
+          status=0
+          engine=$(../engine/fetch.sh 2> "$RUNNER_TEMP/fetch.log") || status=$?
+          cat "$RUNNER_TEMP/fetch.log" >&2
+          case $status in
+          0)
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "path=$engine" >> "$GITHUB_OUTPUT"
+            ;;
+          2)
+            why=$(tail -1 "$RUNNER_TEMP/fetch.log")
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::error::No Mac engine fits this commit: nothing was checked. $why"
+            printf 'Failed: no Mac engine fits this commit: nothing was checked.\n\n%s\n' "$why" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+            ;;
+          *) exit "$status" ;;
+          esac
+
+      - id: kept
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ inputs.runs }}
+          REBUILD: ${{ inputs.rebuild }}
+        run: |
+          run=
+          [ "$RUNS" = keychain ] || [ "$REBUILD" = true ] ||
+            run=$(../.github/scripts/app-artifact.sh find "app-mac-$GITHUB_SHA")
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+
+      - if: ${{ steps.kept.outputs.run == '' || inputs.runs == 'all' }}
+        run: rustup update stable --no-self-update
+
+      - id: cache
+        if: ${{ steps.kept.outputs.run == '' || inputs.runs == 'all' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: check-mac-${{ hashFiles('app/Cargo.lock', 'app/setup.sh', 'app/patches/**') }}
+          restore-keys: check-mac-
+
+      - id: build
+        if: ${{ steps.kept.outputs.run == '' }}
+        run: ./setup.sh prebuilt && ./build.sh ${{ inputs.runs == 'keychain' && 'prod' || '' }}
+
+      - if: ${{ steps.build.outcome == 'success' }}
+        env:
+          ENGINE: ${{ steps.engine.outputs.path }}
+        run: |
+          ../.github/scripts/app-artifact.sh pack "$ENGINE" "$RUNNER_TEMP/app.tar"
+          tar -cf "$RUNNER_TEMP/sparkle.tar" -C .deps Sparkle
+      - if: ${{ steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-mac-${{ inputs.runs == 'keychain' && 'prod-' || '' }}${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/app.tar
+            ${{ runner.temp }}/sparkle.tar
+          retention-days: ${{ inputs.runs == 'keychain' && 1 || 3 }}
+          overwrite: true
+
+      - if: ${{ steps.build.outcome == 'success' && steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - id: prod
+        if: ${{ inputs.runs == 'all' }}
+        continue-on-error: true
+        env:
+          ENGINE: ${{ steps.engine.outputs.path }}
+        run: |
+          [ -e .deps/Chromium.app ] || ./setup.sh prebuilt
+          ./build.sh prod
+          ../.github/scripts/app-artifact.sh pack "$ENGINE" "$RUNNER_TEMP/prod.tar"
+      - if: ${{ steps.prod.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-mac-prod-${{ github.sha }}
+          path: ${{ runner.temp }}/prod.tar
+          retention-days: 1
+          overwrite: true
+
+      - id: app
+        env:
+          KEPT: ${{ steps.kept.outputs.run }}
+          ARTIFACT: app-mac-${{ inputs.runs == 'keychain' && 'prod-' || '' }}${{ github.sha }}
+        run: |
+          echo "run=${KEPT:-$GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
+          echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
+
+  mac-check:
+    needs: [mac-gate, mac-build]
+    name: ${{ inputs.runs != '' && 'check (runs asked for)' || 'check' }}${{ matrix.shard != 0 && format(' {0}/{1}', matrix.shard, strategy.job-total) || '' }} on mac
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.mac-gate.outputs.shards) }}
+    runs-on: macos-26
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        working-directory: app
+    env:
+      SHARDS: ${{ strategy.job-total }}
+      RUN_TIMES: ../.github/scripts/runs-mac.tsv
+      CHECK_ON: ' on mac'
+      CHECK_TITLE: Check on macOS
+    steps:
+      - run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        working-directory: .
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - if: ${{ github.run_attempt != '1' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ../.github/scripts/main-check.sh rerun
+
+      - id: runs
+        env:
+          TODO: ${{ needs.mac-gate.outputs.todo }}
+          SHARD: ${{ matrix.shard }}
+          KIND: ${{ inputs.kind }}
+        run: |
+          [ "$KIND" != full ] || echo "ILO_FULL=1" | tee -a "$GITHUB_ENV"
+          todo=$TODO
+          share=$(../.github/scripts/runs.sh shard "$SHARD" "$SHARDS" $todo)
+          runs=
+          for run in $share; do
+            case " $(echo $todo) " in *" $run "*) runs="$runs $run" ;; esac
+          done
+          echo "share= $(echo $share) " >> "$GITHUB_OUTPUT"
+          echo "list= $(echo $runs) " | tee -a "$GITHUB_OUTPUT"
+
+      - run: |
+          swift ../.github/scripts/display-mode.swift 1920 1080
+          for setting in reduceTransparency reduceMotion; do
+            defaults write com.apple.universalaccess "$setting" -bool false
+            [ "$(defaults read com.apple.universalaccess "$setting")" = 0 ] ||
+              { echo "::error::$setting stayed on"; exit 1; }
+          done
+
+      - id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.mac-build.outputs.artifact }}
+          path: ${{ runner.temp }}/app
+          run-id: ${{ needs.mac-build.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: App
+        env:
+          GOT: ${{ steps.download.outcome }}
+          ARTIFACT: ${{ needs.mac-build.outputs.artifact }}
+          RUN: ${{ needs.mac-build.outputs.run }}
+        run: |
+          if [ "$GOT" != success ]; then
+            echo "::error::No app to check: the build job's $ARTIFACT, in run $RUN, didn't download, and a check job never builds one of its own. The build job says why."
+            exit 1
+          fi
+          ../.github/scripts/app-artifact.sh unpack "$(../engine/fetch.sh)" "$RUNNER_TEMP/app/app.tar"
+          mkdir -p .deps
+          tar -xf "$RUNNER_TEMP/app/sparkle.tar" -C .deps
+
+      - id: prod
+        if: ${{ inputs.runs == 'all' && needs.mac-build.outputs.prod == 'success' && contains(steps.runs.outputs.list, ' keychain ') }}
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: app-mac-prod-${{ github.sha }}
+          path: ${{ runner.temp }}/prod
+          github-token: ${{ github.token }}
+
+      - id: server
+        if: ${{ contains(steps.runs.outputs.list, ' sync-account ') || contains(steps.runs.outputs.list, ' sync-devices ') || contains(steps.runs.outputs.list, ' sync-extensions ') }}
+        uses: actions/checkout@v4
+        with:
+          repository: MartinPTielemans/ilo-server
+          ref: 882f2736e5a3b228543ae33b821aeeb52f80426d
+          path: app/.deps/ilo-server
+
+      - id: server-cache
+        if: ${{ steps.server.outcome == 'success' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: app/.deps/ilo-server/target
+          key: ilo-server-mac-882f2736e5a3b228543ae33b821aeeb52f80426d
+
+      - if: ${{ steps.server.outcome == 'success' }}
+        working-directory: app/.deps/ilo-server
+        run: |
+          rustup update stable --no-self-update
+          brew list openssl@3 > /dev/null 2>&1 || brew install openssl@3
+          OPENSSL_DIR=$(brew --prefix openssl@3) cargo build --release --locked
+          echo "ILO_SERVER=$PWD/target/release/ilo-server" >> "$GITHUB_ENV"
+
+      - if: ${{ steps.server-cache.outcome == 'success' && steps.server-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: app/.deps/ilo-server/target
+          key: ilo-server-mac-882f2736e5a3b228543ae33b821aeeb52f80426d
+
+      - run: |
+          now=$(date +%s)
+          tcc() {
+            said=$(sudo sqlite3 -cmd '.timeout 30000' "$1" "$2" 2>&1) && return 0
+            case $said in
+            *locked*) echo "::error::$1 stayed locked for 30 s, so the grants couldn't be written: $said" ;;
+            *) echo "::error::sqlite3 failed on $1: $said" ;;
+            esac
+            exit 1
+          }
+          grant() {
+            tcc "$1" "INSERT OR REPLACE INTO access (service, client, client_type,
+              auth_value, auth_reason, auth_version, indirect_object_identifier, flags, last_modified)
+              VALUES ('$2', '$3', 1, 2, 4, 1, 'UNUSED', 0, $now)"
+            tcc "$1" "SELECT auth_value FROM access WHERE service = '$2' AND client = '$3'"
+            [ "$said" = 2 ] || { echo "::error::$2 wasn't granted to $3"; exit 1; }
+          }
+          system="/Library/Application Support/com.apple.TCC/TCC.db"
+          user="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+          approvals="$HOME/Library/Group Containers/group.com.apple.replayd/ScreenCaptureApprovals"
+          paths=$(find -L "$PWD/build/Browser.app" -path '*/Contents/MacOS/*' -type f -perm -u+x)
+          pid=$$
+          while [ "$pid" -gt 1 ]; do
+            path=$(ps -o comm= -p "$pid")
+            case $path in
+            /*)
+              grant "$system" kTCCServiceScreenCapture "$path"
+              grant "$system" kTCCServiceListenEvent "$path"
+              grant "$system" kTCCServiceAccessibility "$path"
+              grant "$user" kTCCServiceCamera "$path"
+              grant "$user" kTCCServiceMicrophone "$path"
+              paths="$paths
+          $path"
+              ;;
+            esac
+            pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
+          done
+          for service in kTCCServiceCamera kTCCServiceMicrophone; do
+            tcc "$user" "INSERT OR REPLACE INTO access (service, client, client_type,
+              auth_value, auth_reason, auth_version, indirect_object_identifier, flags, last_modified)
+              VALUES ('$service', 'dev.browser.app', 0, 2, 4, 1, 'UNUSED', 0, $now)"
+            grant "$user" "$service" "$PWD/build/Browser.app/Contents/MacOS/Browser"
+          done
+          echo "$paths" | sed 's/^ *//' | while read -r path; do
+            [ -n "$path" ] || continue
+            defaults write "$approvals" "$path" -date "3000-01-01 00:00:00 +0000"
+            echo "approved $path"
+          done
+          sudo killall tccd || true
+          launchctl kickstart -k "gui/$(id -u)/com.apple.tccd"
+          killall replayd || true
+          cat > "$RUNNER_TEMP/list-windows.swift" <<'SWIFT'
+          import ScreenCaptureKit
+          do {
+            _ = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            print("ScreenCaptureKit lists the windows on screen")
+          } catch {
+            print(error)
+            exit((error as NSError).code == -3801 ? 3 : 1)
+          }
+          SWIFT
+          refused=0
+          said=$(swift "$RUNNER_TEMP/list-windows.swift" 2>&1) || refused=$?
+          echo "$said"
+          if [ "$refused" = 3 ]; then
+            echo "::error::the runner refused screen capture after its grants (ScreenCaptureKit's -3801), a runner fault, not a check's (#2963)"
+            exit 1
+          fi
+          [ "$refused" = 0 ] || echo "::warning::ScreenCaptureKit's listing failed, but not with -3801: $said"
+
+      - if: ${{ inputs.lists_from != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: adblock-parity-lists
+          path: app/build/given-lists
+          run-id: ${{ inputs.lists_from }}
+          github-token: ${{ github.token }}
+
+      - id: limit
+        working-directory: .
+        run: |
+          minutes=$((117 - ($(date +%s) - JOB_START + 59) / 60))
+          [ "$minutes" -ge 1 ] || minutes=1
+          echo "minutes=$minutes" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Runs
+        id: checks
+        timeout-minutes: ${{ fromJSON(steps.limit.outputs.minutes) }}
+        env:
+          RUNS: ${{ steps.runs.outputs.list }}
+          SHARE: ${{ steps.runs.outputs.share }}
+          SHARD: ${{ matrix.shard }}
+          RESULTS: ${{ runner.temp }}/results/mac-${{ matrix.shard }}.tsv
+          RUNNING: ${{ runner.temp }}/running
+          PROD_BUILD: ${{ inputs.runs == 'all' && (needs.mac-build.outputs.prod || 'skipped') || '' }}
+          PROD_GOT: ${{ steps.prod.outcome }}
+          CHECK_TRACE_CATEGORIES: ${{ inputs.trace }}
+          ADBLOCK_PARITY_LISTS: ${{ inputs.lists_from != '' && 'build/given-lists' || '' }}
+        run: |
+          out=$RUNNER_TEMP/check
+          mkdir -p "$out" "$(dirname "$RESULTS")"
+          all=$SHARE
+          runs=$RUNS
+          {
+            echo "| Run | Result |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          (
+            while :; do
+              sleep 0.5
+              case $(lsappinfo info -only bundleid "$(lsappinfo front)" 2> /dev/null) in
+              *UserNotificationCenter*) ;;
+              *) continue ;;
+              esac
+              asked=$(osascript -e 'tell application "System Events"
+                if not (exists process "UserNotificationCenter") then return ""
+                tell process "UserNotificationCenter"
+                  if (count of windows) is 0 then return ""
+                  set asked to (value of every static text of window 1) as text
+                  if asked does not contain "local network" then return ""
+                  click button "Allow" of window 1
+                  return asked
+                end tell
+              end tell' 2> /dev/null) || true
+              [ -z "$asked" ] || echo "$(date -u +%T) allowed: $asked" >> "$out/local-network.log"
+            done
+          ) &
+          answering=$!
+          bundle() { plutil -extract CFBundleIdentifier raw build/Browser.app/Contents/Info.plist; }
+          made=$HOME/Library/Keychains/check.keychain-db
+          keychain_in() {
+            if [ -n "$PROD_BUILD" ]; then
+              if [ "$PROD_BUILD" != success ] || [ "$PROD_GOT" != success ]; then
+                echo "FAIL: no prod build to check: the build job's prod build was $PROD_BUILD," \
+                  "its download ${PROD_GOT:-skipped}" > "$out/keychain.log"
+                return 1
+              fi
+              before=$(bundle)
+              mv build/Browser.app "$RUNNER_TEMP/dev.app"
+              if ! ../.github/scripts/app-artifact.sh unpack "$(../engine/fetch.sh)" \
+                "$RUNNER_TEMP/prod/prod.tar"; then
+                rm -rf build/Browser.app
+                mv "$RUNNER_TEMP/dev.app" build/Browser.app
+                echo "FAIL: the prod build couldn't be unpacked from the build job's download," \
+                  "so keychain didn't run" > "$out/keychain.log"
+                return 1
+              fi
+            fi
+            searched=$(security list-keychains -d user | tr -d '"')
+            was=$(security default-keychain -d user | tr -d '" ')
+            KEYCHAIN_PASSWORD=$(openssl rand -hex 16)
+            echo "::add-mask::$KEYCHAIN_PASSWORD"
+            export KEYCHAIN_PASSWORD
+            security create-keychain -p "$KEYCHAIN_PASSWORD" "$made"
+            security set-keychain-settings "$made"
+            security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$made"
+            security list-keychains -d user -s "$made"
+            security default-keychain -d user -s "$made"
+          }
+          keychain_out() {
+            security list-keychains -d user -s $searched
+            security default-keychain -d user -s "$was"
+            security delete-keychain "$made" || true
+            unset KEYCHAIN_PASSWORD
+            if [ -d "$RUNNER_TEMP/dev.app" ]; then
+              during=$(bundle)
+              rm -rf build/Browser.app
+              mv "$RUNNER_TEMP/dev.app" build/Browser.app
+              echo "keychain: the app's bundle id before its turn $before, in it $during," \
+                "after it $(bundle)"
+            fi
+          }
+          limit=$(command -v timeout || command -v gtimeout || true)
+          failed=0
+          for run in $all; do
+            case " $runs " in
+            *" $run "*)
+              start=$SECONDS
+              status=0
+              minutes=20m
+              [ "$run" != perf ] || minutes=40m
+              echo "$run" > "$RUNNING"
+              [ "$run" != keychain ] || keychain_in || status=$?
+              [ "$status" != 0 ] ||
+                ${limit:+$limit $minutes} ./check.sh "$run" > "$out/$run.log" 2>&1 || status=$?
+              [ ! -d build/check ] || mv build/check "$out/$run"
+              pkill -9 -f "$PWD/build/Browser.app/" || true
+              [ "$run" != keychain ] || [ -z "${was:-}" ] || keychain_out
+              rm -f "$RUNNING"
+              skipped=$(grep '^skip: ' "$out/$run.log" | cut -c7- | tr '|\n' '/;' | sed 's/;$//')
+              whole=$(grep -m1 '^skip all: ' "$out/$run.log" | cut -c11- | tr '|' '/') || true
+              if [ "$status" = 0 ] && [ -n "$whole" ]; then
+                result="skip: $whole"
+              elif [ "$status" = 0 ]; then
+                result="passed in $((SECONDS - start)) s${skipped:+, skipping: $skipped}"
+              else
+                said=$(grep -m1 '^FAIL' "$out/$run.log" | cut -c7- | tr '|' '/') || true
+                result="failed ($status): $said"
+                if issue=$(sh check/quarantine.sh match mac "$run" "" "$said"); then
+                  result="quarantined, $issue: $result"
+                  echo "::warning::The $run run failed, quarantined under $issue. Its log: $run.log in the artifact."
+                else
+                  failed=1
+                  echo "::error::The $run run failed. Its log: $run.log in the artifact."
+                fi
+              fi
+              ;;
+            *)
+              case " $VM_RUNS " in
+              *" $run "*) result="skipped: the check VM does it, as the workflow's header says why" ;;
+              *) result="skipped: not asked for" ;;
+              esac
+              ;;
+            esac
+            printf '%s\t%s\n' "$run" "$result" >> "$RESULTS"
+            echo "| $run | $result |" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          kill "$answering" || true
+          [ ! -s "$out/local-network.log" ] || cat "$out/local-network.log"
+          { echo; sh check/quarantine.sh list mac; } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
+
+      - name: Cut run
+        if: ${{ always() && steps.checks.outcome != 'skipped' }}
+        env:
+          RESULTS: ${{ runner.temp }}/results/mac-${{ matrix.shard }}.tsv
+          RUNNING: ${{ runner.temp }}/running
+          LIMIT: ${{ steps.limit.outputs.minutes }}
+        run: |
+          [ -e "$RUNNING" ] || exit 0
+          run=$(cat "$RUNNING")
+          out=$RUNNER_TEMP/check
+          pkill -9 -f "$PWD/build/Browser.app/" || true
+          [ ! -d build/check ] || mv build/check "$out/$run" || true
+          last=$(tail -1 "$out/$run.log" 2> /dev/null | tr '|\t' '/ ') || true
+          mkdir -p "$(dirname "$RESULTS")"
+          why="still going when the Runs step was cut at its $LIMIT minutes"
+          printf '%s\tfailed: %s; its last line: %s\n' "$run" "$why" "${last:-none}" >> "$RESULTS"
+          echo "| $run | failed: $why |" >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::The Runs step was cut at its $LIMIT minutes in the $run run."
+          echo "Its log is $run.log in the artifact. Its last lines:"
+          tail -40 "$out/$run.log" 2> /dev/null || echo "(no log)"
+          exit 1
+
+      - if: ${{ !cancelled() && hashFiles('app/build/adblock-parity-lists/snapshot.txt') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: adblock-parity-lists
+          path: app/build/adblock-parity-lists
+          overwrite: true
+
+      - id: results
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-mac-${{ matrix.shard }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: ignore
+      - if: ${{ always() && steps.results.outcome == 'failure' }}
+        run: sleep 15
+      - if: ${{ always() && steps.results.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-mac-${{ matrix.shard }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: ignore
+          overwrite: true
+      - id: folder
+        if: ${{ always() }}
+        timeout-minutes: 10
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-mac${{ matrix.shard != 0 && format('-{0}', matrix.shard) || '' }}
+          path: |
+            ${{ runner.temp }}/check
+            !${{ runner.temp }}/check/**/*.app
+          if-no-files-found: ignore
+      - if: ${{ always() && steps.folder.outcome == 'failure' }}
+        run: |
+          echo "::warning::The check folder's artifact didn't upload, so this job's run logs and captures are missing; each run's result stands, in results-mac-${{ matrix.shard }} and the summary."
+          echo "The check folder's artifact didn't upload; the results above stand." >> "$GITHUB_STEP_SUMMARY"
+
+  mac-complete:
+    needs: [mac-gate, mac-build, mac-check]
+    if: ${{ !cancelled() && needs.mac-gate.outputs.check == 'true' && needs.mac-build.result == 'success' }}
+    name: complete on mac
+    env:
+      CHECK_ON: ' on mac'
+      CHECK_TITLE: Check on macOS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/scripts
+            app/check.sh
+            app/check
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: results-mac-*
+          path: ${{ runner.temp }}/results
+          merge-multiple: true
+      - env:
+          RUNS: ${{ inputs.runs }}
+        run: |
+          named=
+          case $RUNS in '' | all) ;; *) named=$RUNS ;; esac
+          if missing=$(.github/scripts/runs.sh missing "$RUNNER_TEMP/results" $named); then
+            echo "Every run has a result."
+          else
+            echo "::error::No result for: $missing. A check job ran out of time or stopped before them, or check.sh has no such run."
+            printf 'Failed: no result for %s.\n' "$missing" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+  mac-report:
+    needs: [mac-gate, mac-build, mac-check, mac-complete]
+    if: ${{ always() && needs.mac-gate.outputs.check == 'true' && github.ref == 'refs/heads/main' && (github.repository == 'MartinPTielemans/ilo' || github.repository == 'MartinPTielemans/woven') && inputs.runs == '' }}
+    name: report on mac
+    env:
+      CHECK_ON: ' on mac'
+      CHECK_TITLE: Check on macOS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/scripts
+            app/check
+      - id: timeout
+        if: ${{ !cancelled() && needs.mac-build.result == 'cancelled' }}
+        run: echo "build=true" >> "$GITHUB_OUTPUT"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ (needs.mac-build.result == 'failure' || steps.timeout.outputs.build == 'true' || needs.mac-check.result == 'failure' || needs.mac-complete.result == 'failure' || (needs.mac-check.result == 'cancelled' && needs.mac-complete.result == 'success')) && 'failure' || needs.mac-check.result }}
+          FOUND: ${{ needs.mac-build.outputs.found }}
+        run: .github/scripts/main-check.sh report "$RESULT" "$FOUND"
+
+  linux-gate:
+    if: >-
+      ${{ !inputs.bundle && ((inputs.only || 'all') == 'all' || inputs.only == 'linux') && (github.event_name != 'schedule' || (github.repository == 'MartinPTielemans/ilo' || github.repository == 'MartinPTielemans/woven')) }}
+    name: gate on linux
+    env:
+      CHECK_ON: ' on linux'
+      CHECK_TITLE: Check on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      check: ${{ github.event_name != 'schedule' || steps.seen.outputs.seen != 'true' }}
+      legs: ${{ steps.plan.outputs.legs }}
+      all: ${{ steps.plan.outputs.all }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: seen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/main-check.sh seen
+      - id: plan
+        env:
+          RUNS: ${{ inputs.runs }}
+          SESSION: ${{ inputs.session || 'xvfb' }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          all=$(sh app/check.sh --runs)
+          case $SESSION in
+          wayland) sessions=wayland ;;
+          *) sessions=$SESSION; [ -n "$RUNS" ] || sessions="$SESSION wayland" ;;
+          esac
+          legs=
+          for session in $sessions; do
+            passing=$LINUX_RUNS
+            [ "$session" != wayland ] || passing=$WAYLAND_RUNS
+            if [ "$EVENT" = schedule ]; then
+              [ "$session" = wayland ] || passing="$passing adblock-native"
+              [ "$session" != wayland ] || passing="$passing shots"
+            fi
+            case $RUNS in
+            '') runs=$passing ;;
+            all) runs=$all ;;
+            *) runs=$RUNS ;;
+            esac
+            todo=
+            for run in $all; do
+              case " $runs " in *" $run "*) ;; *) continue ;; esac
+              ! printf '%s\n' "$LINUX_SKIPS" | grep -q "^$run: " || continue
+              todo="$todo $run"
+            done
+            of=1
+            case $RUNS in ''|all) of=3; [ "$session" != wayland ] || of=2 ;; esac
+            for shard in $(seq "$of"); do
+              mine= i=0
+              for run in $todo; do
+                [ $((i % of + 1)) != "$shard" ] || mine="$mine $run"
+                i=$((i + 1))
+              done
+              legs="$legs$(jq -cn --arg session "$session" --argjson shard "$shard" --argjson of "$of" \
+                --arg runs "${mine# }" '{$session, $shard, $of, $runs}'),"
+            done
+          done
+          case $RUNS in ''|all|*drops*|*ime*) legs="$legs"'{"session":"ime","shard":1,"of":1,"runs":""},' ;; esac
+          echo "legs=[${legs%,}]" | tee -a "$GITHUB_OUTPUT"
+          echo "all=$all" >> "$GITHUB_OUTPUT"
+
+  linux-build:
+    needs: linux-gate
+    if: needs.linux-gate.outputs.check == 'true'
+    name: build on linux
+    env:
+      CHECK_ON: ' on linux'
+      CHECK_TITLE: Check on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      found: ${{ steps.engine.outputs.found }}
+      run: ${{ steps.kept.outputs.run || (steps.upload.outcome == 'success' && github.run_id) || '' }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: engine
+        name: Engine
+        run: |
+          status=0
+          engine=$(../engine/fetch.sh 2> "$RUNNER_TEMP/fetch.log") || status=$?
+          cat "$RUNNER_TEMP/fetch.log" >&2
+          case $status in
+          0)
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "path=$engine" >> "$GITHUB_OUTPUT"
+            ;;
+          2)
+            why=$(tail -1 "$RUNNER_TEMP/fetch.log")
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::error::No Linux engine fits this commit: nothing was checked. $why"
+            printf 'Failed: no Linux engine fits this commit: nothing was checked.\n\n%s\n' "$why" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+            ;;
+          *) exit "$status" ;;
+          esac
+      - id: kept
+        if: ${{ steps.engine.outputs.found == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REBUILD: ${{ inputs.rebuild }}
+        run: |
+          run=
+          [ "$REBUILD" = true ] || run=$(../.github/scripts/app-artifact.sh find "app-linux-$GITHUB_SHA")
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+      - if: ${{ steps.engine.outputs.found == 'true' && steps.kept.outputs.run == '' }}
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libclang-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
+      - id: cache
+        if: ${{ steps.engine.outputs.found == 'true' && steps.kept.outputs.run == '' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: check-linux-${{ hashFiles('app/Cargo.lock', 'app/linux/Cargo.lock', 'app/setup.sh', 'app/patches/**') }}
+          restore-keys: |
+            check-linux-
+            app-linux-
+      - id: build
+        if: ${{ steps.engine.outputs.found == 'true' && steps.kept.outputs.run == '' }}
+        run: rustup update stable --no-self-update && ./setup.sh && ./build.sh
+      - if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - if: ${{ steps.build.outcome == 'success' }}
+        env:
+          ENGINE: ${{ steps.engine.outputs.path }}
+        run: ../.github/scripts/app-artifact.sh pack "$ENGINE" "$RUNNER_TEMP/app.tar"
+      - id: upload
+        if: ${{ steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-linux-${{ github.sha }}
+          path: ${{ runner.temp }}/app.tar
+          retention-days: 3
+          overwrite: true
+
+  linux-shards:
+    needs: [linux-gate, linux-build]
+    if: needs.linux-gate.outputs.check == 'true'
+    name: check ${{ matrix.session }}${{ matrix.of > 1 && format(' {0}/{1}', matrix.shard, matrix.of) || '' }} on linux
+    env:
+      CHECK_ON: ' on linux'
+      CHECK_TITLE: Check on Linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.linux-gate.outputs.legs) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      found: ${{ steps.engine.outputs.found }}
+      why: ${{ steps.engine.outputs.why }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        working-directory: .
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - if: ${{ github.run_attempt != '1' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ../.github/scripts/main-check.sh rerun
+
+      - id: engine
+        name: Engine
+        run: |
+          status=0
+          engine=$(../engine/fetch.sh 2> "$RUNNER_TEMP/fetch.log") || status=$?
+          cat "$RUNNER_TEMP/fetch.log" >&2
+          case $status in
+          0)
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "path=$engine" >> "$GITHUB_OUTPUT"
+            ;;
+          2)
+            why=$(tail -1 "$RUNNER_TEMP/fetch.log")
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "why=$why" >> "$GITHUB_OUTPUT"
+            echo "::error::No Linux engine fits this commit: nothing was checked. $why"
+            printf 'Failed: no Linux engine fits this commit: nothing was checked.\n\n%s\n' "$why" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+            ;;
+          *) exit "$status" ;;
+          esac
+
+      - if: ${{ steps.engine.outputs.found == 'true' }}
+        uses: ./.github/actions/apt-install
+        with:
+          packages: >-
+            libclang-dev libfontconfig-dev libwayland-dev
+            libx11-xcb-dev libxkbcommon-x11-dev libvulkan1 mesa-vulkan-drivers libegl1
+            libgl1-mesa-dri xvfb xauth openbox imagemagick xdotool xclip ffmpeg sway grim xwayland
+            dbus-daemon at-spi2-core fcitx5 fcitx5-hangul fonts-nanum libxkbcommon-tools wl-clipboard python3-gi
+
+      - if: ${{ steps.engine.outputs.found == 'true' }}
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo sysctl -w kernel.core_pattern=core
+          printf 'pcm.!default { type null }\n' > ~/.asoundrc
+          rustup update stable --no-self-update
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\ncase $1 in compare|montage|identify) tool=$1; shift; exec "$tool" "$@" ;; esac\nexec convert "$@"\n' \
+            > "$RUNNER_TEMP/bin/magick"
+          chmod +x "$RUNNER_TEMP/bin/magick"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - if: ${{ steps.engine.outputs.found == 'true' && matrix.session == 'kwin' }}
+        uses: ./.github/actions/apt-install
+        with:
+          packages: kwin-x11 x11-utils dbus-bin
+
+      - if: ${{ steps.engine.outputs.found == 'true' && contains(format(' {0} ', matrix.runs), ' updates ') }}
+        uses: ./.github/actions/apt-install
+        with:
+          packages: flatpak flatpak-builder ostree xdg-desktop-portal
+
+      - id: own
+        if: ${{ steps.engine.outputs.found == 'true' }}
+        env:
+          SESSION: ${{ matrix.session }}
+          RUNS: ${{ matrix.runs }}
+          NAMED: ${{ inputs.runs }}
+        run: |
+          own=
+          case " $SESSION $RUNS " in *" ime "* | *" nightly "*) own=true ;; esac
+          case " $RUNS " in *" updates "*) [ -z "$NAMED" ] || own=true ;; esac
+          echo "own=$own" | tee -a "$GITHUB_OUTPUT"
+      - if: ${{ steps.engine.outputs.found == 'true' && steps.own.outputs.own != 'true' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: app-linux-${{ github.sha }}
+          path: ${{ runner.temp }}/app
+          run-id: ${{ needs.linux-build.outputs.run }}
+          github-token: ${{ github.token }}
+      - if: ${{ steps.engine.outputs.found == 'true' && steps.own.outputs.own != 'true' }}
+        env:
+          ENGINE: ${{ steps.engine.outputs.path }}
+        run: ../.github/scripts/app-artifact.sh unpack "$ENGINE" "$RUNNER_TEMP/app/app.tar"
+
+      - id: cache
+        if: ${{ steps.own.outputs.own == 'true' || (steps.engine.outputs.found == 'true' && contains(format(' {0} ', matrix.runs), ' updates ')) }}
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: check-linux-${{ hashFiles('app/Cargo.lock', 'app/linux/Cargo.lock', 'app/setup.sh', 'app/patches/**') }}
+          restore-keys: |
+            check-linux-
+            app-linux-
+
+      - if: ${{ steps.own.outputs.own == 'true' }}
+        run: ./setup.sh && ./build.sh
+
+      - id: server
+        if: ${{ steps.engine.outputs.found == 'true' && (contains(format(' {0} ', matrix.runs), ' sync-account ') || contains(format(' {0} ', matrix.runs), ' sync-devices ') || contains(format(' {0} ', matrix.runs), ' sync-extensions ') || contains(format(' {0} ', matrix.runs), ' sync-versions ')) }}
+        uses: actions/checkout@v4
+        with:
+          repository: MartinPTielemans/ilo-server
+          ref: 882f2736e5a3b228543ae33b821aeeb52f80426d
+          path: app/.deps/ilo-server
+
+      - id: server-cache
+        if: ${{ steps.server.outcome == 'success' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: app/.deps/ilo-server/target
+          key: ilo-server-882f2736e5a3b228543ae33b821aeeb52f80426d
+
+      - if: ${{ steps.server.outcome == 'success' }}
+        working-directory: app/.deps/ilo-server
+        run: |
+          cargo build --release --locked
+          echo "ILO_SERVER=$PWD/target/release/ilo-server" >> "$GITHUB_ENV"
+
+      - if: ${{ steps.server-cache.outcome == 'success' && steps.server-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: app/.deps/ilo-server/target
+          key: ilo-server-882f2736e5a3b228543ae33b821aeeb52f80426d
+
+      - if: ${{ steps.engine.outputs.found == 'true' && contains(format(' {0} ', matrix.runs), ' sync-versions ') }}
+        uses: ./.github/actions/apt-install
+        with:
+          packages: flatpak
+      - if: ${{ steps.engine.outputs.found == 'true' && contains(format(' {0} ', matrix.runs), ' sync-versions ') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD: 0.1.12
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo sysctl -w kernel.core_pattern=core
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          dir=$(mktemp -d)
+          gh release download "v$OLD" -R "$GITHUB_REPOSITORY" -p ilo-linux-x86_64.flatpak -D "$dir"
+          flatpak install --user -y --noninteractive "$dir/ilo-linux-x86_64.flatpak"
+          flatpak info --user app.ilo.browser
+          echo "ILO_OLD=$OLD" >> "$GITHUB_ENV"
+
+      - if: ${{ steps.engine.outputs.found == 'true' && contains(format(' {0} ', matrix.runs), ' devices ') }}
+        run: |
+          sudo modprobe uhid
+          sudo setsid nohup python3 check/uhid.py > "$RUNNER_TEMP/uhid.log" 2>&1 &
+          for _ in $(seq 100); do
+            grep -q '^/dev/hidraw' "$RUNNER_TEMP/uhid.log" && break
+            sleep 0.1
+          done
+          cat "$RUNNER_TEMP/uhid.log"
+          grep -q '^/dev/hidraw' "$RUNNER_TEMP/uhid.log"
+          echo "BROWSER_CHECK_HID=ilo check HID" >> "$GITHUB_ENV"
+
+      - if: ${{ steps.engine.outputs.found == 'true' && matrix.session != 'ime' && inputs.lists_from != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: adblock-parity-lists
+          path: app/build/given-lists
+          run-id: ${{ inputs.lists_from }}
+          github-token: ${{ github.token }}
+
+      - id: limit
+        working-directory: .
+        run: |
+          minutes=$((175 - ($(date +%s) - JOB_START + 59) / 60))
+          [ "$minutes" -ge 1 ] || minutes=1
+          echo "minutes=$minutes" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Runs
+        id: checks
+        if: ${{ steps.engine.outputs.found == 'true' && matrix.session != 'ime' }}
+        timeout-minutes: ${{ fromJSON(steps.limit.outputs.minutes) }}
+        env:
+          SESSION: ${{ matrix.session }}
+          RUNS: ${{ matrix.runs }}
+          RESULTS: ${{ runner.temp }}/results/${{ matrix.session }}-${{ matrix.shard }}.tsv
+          RUNNING: ${{ runner.temp }}/running
+          CHECK_TRACE_CATEGORIES: ${{ inputs.trace }}
+          ADBLOCK_PARITY_LISTS: ${{ inputs.lists_from != '' && 'build/given-lists' || '' }}
+          LANG: en_US.UTF-8
+        run: |
+          out=$RUNNER_TEMP/check
+          mkdir -p "$out" "$(dirname "$RESULTS")"
+          XDG_RUNTIME_DIR=$(mktemp -d)
+          export XDG_RUNTIME_DIR
+          where=
+          case $SESSION in
+          xvfb) export BROWSER_XVFB=1 ;;
+          kwin) export BROWSER_XVFB=kwin ;;
+          wayland) export BROWSER_WAYLAND=1; where=wayland/ ;;
+          esac
+          dir=$out/$where
+          mkdir -p "$dir"
+          for run in $RUNS; do
+            start=$SECONDS
+            status=0
+            limit=20m
+            [ "$run" != updates ] || limit=45m
+            [ "$run" != perf ] || limit=40m
+            [ "$run" != adblock-native ] || limit=40m
+            echo "$run" > "$RUNNING"
+            timeout "$limit" ./check.sh "$run" > "$dir/$run.log" 2>&1 || status=$?
+            [ ! -d build/check ] || mv build/check "$dir/$run"
+            pkill -9 -f "$PWD/build/Browser/" || true
+            rm -f "$RUNNING"
+            skipped=$(grep '^skip: ' "$dir/$run.log" | cut -c7- | tr '|\t\n' '/ ;' | sed 's/;$//')
+            whole=$(grep -m1 '^skip all: ' "$dir/$run.log" | cut -c11- | tr '|\t' '/ ') || true
+            if [ "$status" = 0 ] && [ -n "$whole" ]; then
+              result="skip: $whole"
+            elif [ "$status" = 0 ]; then
+              result="passed in $((SECONDS - start)) s${skipped:+, skipping: $skipped}"
+            else
+              result="failed ($status): $(grep -m1 '^FAIL' "$dir/$run.log" | cut -c7- | tr '|\t' '/ ')"
+              echo "::warning::The $run run failed on $SESSION. Its log: $where$run.log in the artifact."
+            fi
+            printf '%s\t%s\n' "$run" "$result" >> "$RESULTS"
+            echo "| $run | $result |"
+          done
+
+      - name: Cut run
+        if: ${{ always() && steps.checks.outcome != 'skipped' }}
+        env:
+          SESSION: ${{ matrix.session }}
+          RESULTS: ${{ runner.temp }}/results/${{ matrix.session }}-${{ matrix.shard }}.tsv
+          RUNNING: ${{ runner.temp }}/running
+          LIMIT: ${{ steps.limit.outputs.minutes }}
+        run: |
+          [ -e "$RUNNING" ] || exit 0
+          run=$(cat "$RUNNING")
+          where=
+          [ "$SESSION" != wayland ] || where=wayland/
+          dir=$RUNNER_TEMP/check/$where
+          pkill -9 -f "$PWD/build/Browser/" || true
+          [ ! -d build/check ] || mv build/check "$dir$run" || true
+          last=$(tail -1 "$dir$run.log" 2> /dev/null | tr '|\t' '/ ') || true
+          mkdir -p "$(dirname "$RESULTS")"
+          why="still going when the Runs step was cut at its $LIMIT minutes"
+          printf '%s\tfailed: %s; its last line: %s\n' "$run" "$why" "${last:-none}" >> "$RESULTS"
+          echo "::error::The Runs step was cut at its $LIMIT minutes in the $run run on $SESSION."
+          echo "Its log is $where$run.log in the artifact. Its last lines:"
+          tail -40 "$dir$run.log" 2> /dev/null || echo "(no log)"
+          exit 1
+
+      - if: ${{ !cancelled() && steps.engine.outputs.found == 'true' && matrix.session == 'ime' && (inputs.runs == '' || inputs.runs == 'all' || contains(inputs.runs, 'drops')) }}
+        env:
+          RESULTS: ${{ runner.temp }}/results/ime-1.tsv
+          LANG: en_US.UTF-8
+        run: |
+          out=$RUNNER_TEMP/check
+          mkdir -p "$out" "$(dirname "$RESULTS")"
+          XDG_RUNTIME_DIR=$(mktemp -d)
+          export XDG_RUNTIME_DIR
+          status=0
+          timeout 10m check/drops.sh > "$out/drops.log" 2>&1 || status=$?
+          [ ! -d build/check/drops ] || mv build/check/drops "$out/drops"
+          pkill -9 -f "$PWD/build/Browser/" || true
+          result=passed
+          if [ "$status" != 0 ]; then
+            result="failed ($status): $(grep -m1 '^FAIL' "$out/drops.log" | cut -c7- | tr '|\t' '/ ')"
+            echo "::warning::Drops under Wayland failed. Its log: drops.log in the artifact."
+          fi
+          printf 'drops\t%s\n' "$result" | tee -a "$RESULTS"
+
+      - if: ${{ !cancelled() && steps.engine.outputs.found == 'true' && matrix.session == 'ime' && (inputs.runs == '' || inputs.runs == 'all' || contains(inputs.runs, 'ime')) }}
+        env:
+          RESULTS: ${{ runner.temp }}/results/ime-1.tsv
+          LANG: en_US.UTF-8
+        run: |
+          out=$RUNNER_TEMP/check
+          mkdir -p "$out" "$(dirname "$RESULTS")"
+          XDG_RUNTIME_DIR=$(mktemp -d)
+          export XDG_RUNTIME_DIR
+          status=0
+          timeout 10m check/ime.sh > "$out/ime.log" 2>&1 || status=$?
+          [ ! -d build/check/ime ] || mv build/check/ime "$out/ime"
+          pkill -9 -f "$PWD/build/Browser/" || true
+          result=passed
+          if [ "$status" != 0 ]; then
+            result="failed ($status): $(grep -m1 '^FAIL' "$out/ime.log" | cut -c6- | tr '|\t' '/ ')"
+            echo "::warning::Input methods failed. Its log: ime.log in the artifact."
+          fi
+          printf 'ime\t%s\n' "$result" | tee -a "$RESULTS"
+
+      - name: Symbols
+        if: ${{ !cancelled() && steps.engine.outputs.found == 'true' }}
+        env:
+          SESSION: ${{ matrix.session }}
+          RESULTS: ${{ runner.temp }}/results/${{ matrix.session }}-${{ matrix.shard }}.tsv
+        run: |
+          out=$RUNNER_TEMP/check
+          where=
+          [ "$SESSION" != wayland ] || where=wayland/
+          crashed=
+          if [ -f "$RESULTS" ]; then
+            while IFS="$(printf '\t')" read -r run result; do
+              case $result in failed*) ;; *) continue ;; esac
+              ! find "$out/$where$run" -name '*.dmp' 2> /dev/null | grep -q . || crashed="$crashed $run"
+            done < "$RESULTS"
+          fi
+          [ -n "$crashed" ] || { echo "No run crashed, so no symbols are kept."; exit 0; }
+          mkdir -p "$out/symbols"
+          objcopy --only-keep-debug build/Browser/libBrowser.so "$out/symbols/libBrowser.so.debug"
+          id=$(readelf -n build/Browser/libBrowser.so | sed -n 's/^ *Build ID: //p')
+          echo "::warning::$crashed crashed: libBrowser.so's symbols, build id $id, are in symbols/ in the artifact. addr2line -f -C -e libBrowser.so.debug names a frame's offset."
+
+      - if: ${{ !cancelled() && steps.engine.outputs.found == 'true' && hashFiles('app/build/adblock-parity-lists/snapshot.txt') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: adblock-parity-lists
+          path: app/build/adblock-parity-lists
+          overwrite: true
+
+      - if: ${{ always() && steps.engine.outputs.found == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-linux-${{ matrix.session }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/check
+          if-no-files-found: ignore
+
+      - id: results
+        if: ${{ always() && steps.engine.outputs.found == 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.session }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: ignore
+      - if: ${{ always() && steps.results.outcome == 'failure' }}
+        run: sleep 15
+      - if: ${{ always() && steps.results.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.session }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: ignore
+          overwrite: true
+
+  linux-check:
+    needs: [linux-gate, linux-build, linux-shards]
+    if: ${{ always() && needs.linux-gate.outputs.check == 'true' && needs.linux-build.result == 'success' }}
+    name: ${{ (inputs.runs != '' || inputs.session == 'sway' || inputs.session == 'kwin' || inputs.session == 'wayland') && 'check (runs asked for)' || 'check' }} on linux
+    env:
+      CHECK_ON: ' on linux'
+      CHECK_TITLE: Check on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      found: ${{ steps.engine.outputs.found }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/scripts
+            app/check
+
+      - if: ${{ github.run_attempt != '1' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/main-check.sh rerun
+
+      - id: engine
+        name: Engine
+        env:
+          FOUND: ${{ needs.linux-shards.outputs.found }}
+          WHY: ${{ needs.linux-shards.outputs.why }}
+        run: |
+          case $FOUND in
+          true) echo "found=true" >> "$GITHUB_OUTPUT" ;;
+          false)
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::error::No Linux engine fits this commit: nothing was checked. $WHY"
+            printf 'Failed: no Linux engine fits this commit: nothing was checked.\n\n%s\n' "$WHY" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+            ;;
+          *)
+            echo "::error::No leg got as far as finding the engine: nothing was checked. Their jobs say why."
+            exit 1
+            ;;
+          esac
+
+      - if: ${{ steps.engine.outputs.found == 'true' }}
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: results-*
+          path: ${{ runner.temp }}/results
+          merge-multiple: true
+
+      - name: Runs
+        if: ${{ steps.engine.outputs.found == 'true' }}
+        env:
+          LEGS: ${{ needs.linux-gate.outputs.legs }}
+          ALL: ${{ needs.linux-gate.outputs.all }}
+          RUNS: ${{ inputs.runs }}
+          RESULTS: ${{ runner.temp }}/results
+        run: |
+          failed=0
+          result() {
+            leg=$(printf '%s' "$LEGS" | jq -r --arg s "$1" --arg r "$2" 'first(.[] | select(.session == $s
+              and ($s == "ime" or ((" " + .runs + " ") | contains(" " + $r + " "))))) | "\(.shard) \(.of)"')
+            set -- "$1" "$2" ${leg:-1 1}
+            said=$(awk -F '\t' -v run="$2" '$1 == run { said = $2 } END { print said }' "$RESULTS/$1-$3.tsv" 2> /dev/null)
+            if [ -n "$said" ]; then
+              echo "$said"
+              return
+            fi
+            name="check $1"
+            [ "$4" = 1 ] || name="$name $3/$4"
+            echo "not run: $name didn't finish"
+          }
+          failure() {
+            if issue=$(sh app/check/quarantine.sh match linux "$2" "$1" "${3#*): }"); then
+              result="quarantined, $issue: $3"
+              echo "::warning::$4 Quarantined under $issue."
+            else
+              failed=1
+              echo "::error::$4"
+            fi
+          }
+          unfinished=
+          unfinished() {
+            failed=1
+            leg=${1#not run: }
+            leg=${leg% didn*}
+            case "$unfinished |" in
+            *"| $leg |"*) ;;
+            *)
+              unfinished="$unfinished | $leg"
+              echo "::error::$leg didn't finish, so some of its runs weren't checked. Its job says why."
+              ;;
+            esac
+          }
+          sessions=$(printf '%s' "$LEGS" | jq -r '[.[].session | select(. != "ime")] | reduce .[] as $s ([]; if index([$s]) then . else . + [$s] end) | .[]')
+          for session in $sessions; do
+            where=
+            case $session in
+            xvfb) title="Under Xvfb and openbox, on X11." ;;
+            sway) title="In a headless sway session, on its Xwayland." ;;
+            kwin) title="Under Xvfb and KWin, which blurs, on X11." ;;
+            wayland)
+              where=wayland/
+              title="In a headless sway session, on Wayland. The runs not listed aren't driven there yet."
+              ;;
+            esac
+            {
+              echo "$title"
+              echo
+              echo "| Run | Result |"
+              echo "|---|---|"
+            } >> "$GITHUB_STEP_SUMMARY"
+            for run in $ALL; do
+              why=$(printf '%s\n' "$LINUX_SKIPS" | sed -n "s/^$run: //p")
+              if [ -n "$why" ]; then
+                [ "$session" != wayland ] || continue
+                echo "| $run | not for Linux: $why |" | tee -a "$GITHUB_STEP_SUMMARY"
+                continue
+              fi
+              if printf '%s' "$LEGS" | jq -e --arg s "$session" --arg r "$run" \
+                'any(.[]; .session == $s and ((" " + .runs + " ") | contains(" " + $r + " ")))' > /dev/null; then
+                result=$(result "$session" "$run")
+                case $result in
+                passed* | skip:*) ;;
+                failed*) failure "$session" "$run" "$result" "The $run run failed on $session. Its log: $where$run.log in the artifact." ;;
+                *) unfinished "$result" ;;
+                esac
+              else
+                [ "$session" != wayland ] || continue
+                result="skipped: not in the runs Linux passes yet"
+              fi
+              echo "| $run | $result |" | tee -a "$GITHUB_STEP_SUMMARY"
+            done
+            echo >> "$GITHUB_STEP_SUMMARY"
+          done
+          if printf '%s' "$LEGS" | jq -e 'any(.[]; .session == "ime")' > /dev/null; then
+            case $RUNS in
+            ''|all|*drops*)
+              result=$(result ime drops)
+              case $result in
+              passed) ;;
+              failed*) failure "" drops "$result" "Drops under Wayland failed. Its log: drops.log in the artifact." ;;
+              *) unfinished "$result" ;;
+              esac
+              printf '\nUnder Wayland, in a headless sway session: check/drops.sh %s.\n' "$result" |
+                tee -a "$GITHUB_STEP_SUMMARY"
+              ;;
+            esac
+            case $RUNS in
+            ''|all|*ime*)
+              result=$(result ime ime)
+              case $result in
+              passed) ;;
+              failed*) failure "" ime "$result" "Input methods failed. Its log: ime.log in the artifact." ;;
+              *) unfinished "$result" ;;
+              esac
+              printf '\nOn Wayland and Xwayland, in headless sway sessions with fcitx5: check/ime.sh %s.\n' \
+                "$result" | tee -a "$GITHUB_STEP_SUMMARY"
+              ;;
+            esac
+          fi
+          { echo; sh app/check/quarantine.sh list linux; } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
+
+      - if: ${{ always() && steps.engine.outputs.found == 'true' }}
+        uses: actions/upload-artifact/merge@v4
+        continue-on-error: true
+        with:
+          name: check-linux
+          pattern: check-linux-*
+          delete-merged: true
+
+  flatpak:
+    if: >-
+      ${{ !cancelled() && needs.linux-gate.result != 'failure' && (inputs.bundle || inputs.only == 'flatpak' || needs.linux-gate.outputs.check == 'true' && (inputs.runs == '' || inputs.runs == 'all') && inputs.session != 'sway' && inputs.session != 'kwin' && inputs.session != 'wayland') }}
+    name: flatpak on linux
+    needs: linux-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      built: ${{ steps.engine.outputs.found }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: engine
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          status=0
+          engine/fetch.sh > /dev/null 2> "$RUNNER_TEMP/fetch.log" || status=$?
+          cat "$RUNNER_TEMP/fetch.log" >&2
+          case $status in
+          0) echo "found=true" >> "$GITHUB_OUTPUT" ;;
+          2)
+            why=$(tail -1 "$RUNNER_TEMP/fetch.log")
+            if [ "$RELEASE" = true ]; then
+              echo "::error::No Linux engine fits this commit, so the release has no Flatpak. $why"
+              exit 1
+            fi
+            echo "::notice::No Linux engine fits this commit, so no Flatpak is built. $why"
+            printf 'Skipped: no Linux engine fits this commit, so no Flatpak is built.\n\n%s\n' "$why" >> "$GITHUB_STEP_SUMMARY"
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            ;;
+          *) exit "$status" ;;
+          esac
+
+      - name: Install tools
+        if: ${{ steps.engine.outputs.found == 'true' }}
+        uses: ./.github/actions/apt-install
+        with:
+          packages: >-
+            libclang-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
+            flatpak flatpak-builder xvfb imagemagick
+      - if: ${{ steps.engine.outputs.found == 'true' }}
+        run: |
+          rustup update stable --no-self-update
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - id: cache
+        if: ${{ steps.engine.outputs.found == 'true' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: flatpak-${{ hashFiles('app/Cargo.lock', 'app/linux/Cargo.lock', 'app/setup.sh', 'app/patches/**') }}
+          restore-keys: flatpak-
+
+      - if: ${{ steps.engine.outputs.found == 'true' }}
+        run: tools/flatpak.sh
+
+      - if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Crash reports' symbols
+        if: ${{ inputs.symbols && steps.engine.outputs.found == 'true' }}
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_URL: ${{ vars.SENTRY_URL }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        run: tools/symbols.sh app/build/Browser
+
+      - if: ${{ steps.engine.outputs.found == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: woven-flatpak
+          path: app/build/woven.flatpak
+          retention-days: ${{ inputs.try && 1 || 14 }}
+
+      - name: Catch the app's cores
+        id: catch
+        if: ${{ steps.engine.outputs.found == 'true' }}
+        continue-on-error: true
+        run: tools/flatpak-cores.sh catch "$RUNNER_TEMP/cores"
+
+      - name: Install and start
+        if: ${{ steps.engine.outputs.found == 'true' }}
+        run: |
+          flatpak install --user -y --noninteractive app/build/woven.flatpak
+          mkdir -p app/build/flatpak-start
+          cd app/build/flatpak-start
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+            flatpak run app.woven.browser > ilo.log 2>&1 &
+            pid=$!
+            for _ in $(seq 120); do
+              grep -q "browser: UI shown" ilo.log && break
+              kill -0 $pid 2>/dev/null || break
+              sleep 1
+            done
+            import -window root started.png || true
+            flatpak kill app.woven.browser || true
+            wait $pid || true'
+          cat ilo.log
+          grep -q "browser: UI shown" ilo.log
+
+      - name: The ilo command
+        id: command
+        if: ${{ steps.engine.outputs.found == 'true' && !inputs.release }}
+        run: |
+          profile="$HOME/.var/app/app.woven.browser/config/$(cat app/branding/name)"
+          product=$(cat app/branding/product)
+          token=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')
+          mkdir -p "$profile" app/build/flatpak-command
+          printf '{"on":true,"agents":[{"client":"ilo-command","token":"%s","name":"%s"}]}' "$token" "$product" > "$profile/Agents"
+          cd app/build/flatpak-command
+          printf '<title>Shot</title><p>A page to take a picture of.</p>' > index.html
+          python3 -m http.server --bind 127.0.0.1 8765 > server.log 2>&1 &
+          server=$!
+          status=0
+          TOKEN=$token PROFILE=$profile PRODUCT=$product dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+            set -u
+            flatpak run --env=BROWSER_CHECK=1 --env=BROWSER_ONBOARDING=skip app.woven.browser > ilo.log 2>&1 &
+            pid=$!
+            for _ in $(seq 120); do
+              grep -q "^browser: agents server on " ilo.log && break
+              kill -0 $pid 2>/dev/null || break
+              sleep 1
+            done
+            address=$(sed -n "s/^browser: agents server on //p" ilo.log | tail -1)
+            status=0
+            if [ -z "$address" ]; then
+              echo "::error::The Flatpak started no agents server with agents on in its Agents file."
+              status=1
+            else
+              (umask 077 && printf "%s\n%s\n" "$address" "$TOKEN" > "$PROFILE/$PRODUCT-command")
+              ilo() { flatpak run --command=/app/ilo/ilo-command app.woven.browser "$@"; }
+              help=$(ilo help 2>&1) || { echo "::error::ilo help failed ($?): $help"; status=1; }
+              case $help in *"$PRODUCT click <ref>"*) ;; *) echo "::error::ilo help listed no click: $help"; status=1 ;; esac
+              opened=$(ilo open http://127.0.0.1:8765/ --as Checker 2>&1) ||
+                { echo "::error::ilo open failed ($?): $opened"; status=1; }
+              case $opened in *"127.0.0.1:8765"*) ;; *) echo "::error::ilo open named no page: $opened"; status=1 ;; esac
+              # A shot without -o, saved under ~/Downloads, is checked once the Flatpak pictures a page (#3788).
+              import -window root command.png || true
+            fi
+            flatpak kill app.woven.browser || true
+            wait $pid || true
+            exit $status' || status=$?
+          kill $server || true
+          cat ilo.log
+          exit $status
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && steps.command.outcome != 'skipped' }}
+        with:
+          name: woven-flatpak-command
+          path: app/build/flatpak-command
+          if-no-files-found: ignore
+          retention-days: ${{ inputs.try && 1 || 0 }}
+
+      - name: Crash dumps
+        if: ${{ steps.engine.outputs.found == 'true' && !inputs.release }}
+        run: |
+          engine=$(engine/fetch.sh commit)
+          if ! git cat-file -e "$engine:engine/patches/ours/chromium-crashpad-flatpak-dumps.patch" 2> /dev/null; then
+            echo "::notice::Skipped crash dumps: the engine (${engine:0:12}) predates the patch for them."
+            exit 0
+          fi
+          touch "$RUNNER_TEMP/cores/hold"
+          trap 'rm -f "$RUNNER_TEMP/cores/hold"' EXIT
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' \
+            tools/flatpak-crashes.sh app/build/flatpak-crashes
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && steps.engine.outputs.found == 'true' && !inputs.release }}
+        with:
+          name: woven-flatpak-crashes
+          path: app/build/flatpak-crashes
+          if-no-files-found: ignore
+          retention-days: ${{ inputs.try && 1 || 0 }}
+
+      - id: server
+        if: ${{ steps.engine.outputs.found == 'true' && !inputs.release }}
+        uses: actions/checkout@v4
+        with:
+          repository: MartinPTielemans/ilo-server
+          ref: 882f2736e5a3b228543ae33b821aeeb52f80426d
+          path: app/.deps/ilo-server
+
+      - id: server-cache
+        if: ${{ steps.server.outcome == 'success' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: app/.deps/ilo-server/target
+          key: ilo-server-882f2736e5a3b228543ae33b821aeeb52f80426d
+
+      - if: ${{ steps.server.outcome == 'success' }}
+        uses: ./.github/actions/apt-install
+        with:
+          packages: xdotool openbox xauth xclip
+
+      - name: Sign in
+        if: ${{ steps.server.outcome == 'success' }}
+        working-directory: app
+        env:
+          LANG: en_US.UTF-8
+        run: |
+          (cd .deps/ilo-server && cargo build --release --locked)
+          XDG_RUNTIME_DIR=$(mktemp -d) ILO_SERVER=$PWD/.deps/ilo-server/target/release/ilo-server \
+            BROWSER_FLATPAK=1 BROWSER_XVFB=1 dbus-run-session -- ./check.sh sync-account
+
+      - if: ${{ steps.server-cache.outcome == 'success' && steps.server-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: app/.deps/ilo-server/target
+          key: ilo-server-882f2736e5a3b228543ae33b821aeeb52f80426d
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && steps.server.outcome == 'success' }}
+        with:
+          name: woven-flatpak-sign-in
+          path: app/build/check
+          if-no-files-found: ignore
+          retention-days: ${{ inputs.try && 1 || 0 }}
+
+      - if: ${{ steps.engine.outputs.found == 'true' && !inputs.release }}
+        uses: ./.github/actions/apt-install
+        with:
+          packages: xdotool openbox xauth
+      - name: Policies
+        id: policies
+        if: ${{ steps.engine.outputs.found == 'true' && !inputs.release }}
+        working-directory: app
+        env:
+          LANG: en_US.UTF-8
+        run: |
+          XDG_RUNTIME_DIR=$(mktemp -d) BROWSER_FLATPAK=1 BROWSER_XVFB=1 \
+            dbus-run-session -- ./check.sh policies
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && steps.policies.outcome != 'skipped' }}
+        with:
+          name: woven-flatpak-policies
+          path: app/build/check
+          if-no-files-found: ignore
+          retention-days: ${{ inputs.try && 1 || 0 }}
+
+      - if: ${{ steps.engine.outputs.found == 'true' && !inputs.release }}
+        uses: ./.github/actions/apt-install
+        with:
+          packages: xdotool openbox xauth xclip sway grim xwayland wl-clipboard
+      - name: Paste
+        id: paste
+        if: ${{ steps.engine.outputs.found == 'true' && !inputs.release }}
+        working-directory: app
+        env:
+          LANG: en_US.UTF-8
+        run: |
+          status=0
+          XDG_RUNTIME_DIR=$(mktemp -d) BROWSER_FLATPAK=1 BROWSER_XVFB=1 \
+            dbus-run-session -- ./check.sh paste || status=1
+          [ ! -d build/check ] || mv build/check build/paste-x11
+          XDG_RUNTIME_DIR=$(mktemp -d) BROWSER_FLATPAK=1 BROWSER_WAYLAND=1 \
+            dbus-run-session -- ./check.sh paste || status=1
+          [ ! -d build/check ] || mv build/check build/paste-wayland
+          exit $status
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && steps.paste.outcome != 'skipped' }}
+        with:
+          name: woven-flatpak-paste
+          path: |
+            app/build/paste-x11
+            app/build/paste-wayland
+          if-no-files-found: ignore
+          retention-days: ${{ inputs.try && 1 || 0 }}
+
+      - name: Page menu
+        id: page-menu
+        if: ${{ steps.engine.outputs.found == 'true' && !inputs.release }}
+        working-directory: app
+        env:
+          LANG: en_US.UTF-8
+        run: |
+          XDG_RUNTIME_DIR=$(mktemp -d) BROWSER_FLATPAK=1 BROWSER_XVFB=1 \
+            dbus-run-session -- ./check.sh page-menu
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && steps.page-menu.outcome != 'skipped' }}
+        with:
+          name: woven-flatpak-page-menu
+          path: app/build/check
+          if-no-files-found: ignore
+          retention-days: ${{ inputs.try && 1 || 0 }}
+
+      - id: cores
+        if: ${{ always() && steps.catch.outcome == 'success' }}
+        run: |
+          if compgen -G "$RUNNER_TEMP/cores/*.core" > /dev/null; then
+            echo found=true >> "$GITHUB_OUTPUT"
+          fi
+      - if: ${{ always() && steps.cores.outputs.found == 'true' }}
+        continue-on-error: true
+        uses: ./.github/actions/apt-install
+        with:
+          packages: gdb
+      - name: Crash traces
+        if: ${{ always() && steps.cores.outputs.found == 'true' }}
+        continue-on-error: true
+        run: tools/flatpak-cores.sh read "$RUNNER_TEMP/cores" app/build/flatpak-traces
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && steps.cores.outputs.found == 'true' }}
+        with:
+          name: woven-flatpak-traces
+          path: app/build/flatpak-traces
+          if-no-files-found: ignore
+          retention-days: ${{ inputs.try && 1 || 0 }}
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && steps.engine.outputs.found == 'true' }}
+        with:
+          name: woven-flatpak-start
+          path: app/build/flatpak-start
+          if-no-files-found: ignore
+          retention-days: ${{ inputs.try && 1 || 0 }}
+
+  linux-report:
+    needs: [linux-gate, linux-build, linux-check, flatpak]
+    if: ${{ always() && needs.linux-gate.outputs.check == 'true' && github.ref == 'refs/heads/main' && (github.repository == 'MartinPTielemans/ilo' || github.repository == 'MartinPTielemans/woven') && inputs.runs == '' && inputs.session != 'sway' && inputs.session != 'kwin' && inputs.session != 'wayland' }}
+    name: report on linux
+    env:
+      CHECK_ON: ' on linux'
+      CHECK_TITLE: Check on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/scripts
+            app/check
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.linux-build.result != 'success' && needs.linux-build.result || (needs.linux-check.result == 'success' && needs.flatpak.result != 'success' && needs.flatpak.result || needs.linux-check.result) }}
+          FOUND: ${{ needs.linux-build.outputs.found == 'true' && needs.linux-check.outputs.found || 'false' }}
+        run: .github/scripts/main-check.sh report "$RESULT" "$FOUND"
+
+  windows-gate:
+    if: >-
+      ${{ !inputs.bundle && ((inputs.only || 'all') == 'all' || inputs.only == 'windows') && (github.event_name != 'schedule' || (github.repository == 'MartinPTielemans/ilo' || github.repository == 'MartinPTielemans/woven')) }}
+    name: gate${{ inputs.runner == 'windows-2025' && ' on windows-2025' || ' on windows' }}
+    env:
+      CHECK_ON: ${{ inputs.runner == 'windows-2025' && ' on windows-2025' || ' on windows' }}
+      CHECK_TITLE: Check on Windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      check: ${{ github.event_name != 'schedule' || steps.seen.outputs.seen != 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - id: seen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_ON: ${{ inputs.runner == 'windows-2025' && ' on windows-2025' || ' on windows' }}
+        run: .github/scripts/main-check.sh seen
+
+  windows-engine:
+    needs: windows-gate
+    if: needs.windows-gate.outputs.check == 'true'
+    name: engine${{ inputs.runner == 'windows-2025' && ' on windows-2025' || ' on windows' }}
+    env:
+      CHECK_ON: ${{ inputs.runner == 'windows-2025' && ' on windows-2025' || ' on windows' }}
+      CHECK_TITLE: Check on Windows
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    outputs:
+      found: ${{ steps.engine.outputs.found }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\ncase "$1" in -s) echo MINGW64_NT-10.0-20348 ;; *) echo "MINGW64_NT-10.0-20348 x86_64" ;; esac\n' \
+            >"$RUNNER_TEMP/bin/uname"
+          chmod +x "$RUNNER_TEMP/bin/uname"
+          status=0
+          PATH=$RUNNER_TEMP/bin:$PATH ../engine/fetch.sh > /dev/null 2> "$RUNNER_TEMP/fetch.log" || status=$?
+          cat "$RUNNER_TEMP/fetch.log" >&2
+          case $status in
+          0) echo "found=true" >> "$GITHUB_OUTPUT" ;;
+          2)
+            why=$(tail -1 "$RUNNER_TEMP/fetch.log")
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::error::No Windows engine fits this commit: nothing was checked. $why"
+            printf 'Failed: no Windows engine fits this commit: nothing was checked.\n\n%s\n' "$why" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+            ;;
+          *) exit "$status" ;;
+          esac
+
+  windows-build:
+    needs: windows-engine
+    if: ${{ needs.windows-engine.outputs.found == 'true' }}
+    name: build${{ inputs.runner == 'windows-2025' && ' on windows-2025' || ' on windows' }}
+    env:
+      CHECK_ON: ${{ inputs.runner == 'windows-2025' && ' on windows-2025' || ' on windows' }}
+      CHECK_TITLE: Check on Windows
+    runs-on: ${{ inputs.runner || 'windows-2022' }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    outputs:
+      run: ${{ steps.app.outputs.run }}
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: kept
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REBUILD: ${{ inputs.rebuild }}
+        run: |
+          run=
+          [ "$REBUILD" = true ] || run=$(../.github/scripts/app-artifact.sh find "app-windows-$GITHUB_SHA")
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+
+      - if: ${{ steps.kept.outputs.run == '' }}
+        run: rustup update stable --no-self-update
+
+      - id: cache
+        if: ${{ steps.kept.outputs.run == '' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: check-windows-${{ hashFiles('app/Cargo.lock', 'app/windows/Cargo.lock', 'app/setup.sh', 'app/patches/**') }}
+          restore-keys: |
+            check-windows-
+            app-windows-
+
+      - id: build
+        if: ${{ steps.kept.outputs.run == '' }}
+        run: ./setup.sh && ./build.sh
+
+      - if: ${{ steps.build.outcome == 'success' }}
+        run: ../.github/scripts/app-artifact.sh pack "$(../engine/fetch.sh)" "$RUNNER_TEMP/app.tar"
+      - if: ${{ steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-windows-${{ github.sha }}
+          path: ${{ runner.temp }}/app.tar
+          retention-days: 3
+          overwrite: true
+
+      - if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - id: app
+        env:
+          KEPT: ${{ steps.kept.outputs.run }}
+        run: echo "run=${KEPT:-$GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
+
+  windows-check:
+    needs: windows-build
+    name: ${{ inputs.runs != '' && 'check (runs asked for)' || 'check' }}${{ matrix.shard != 0 && format(' {0}/{1}', matrix.shard, strategy.job-total) || '' }}${{ inputs.runner == 'windows-2025' && ' on windows-2025' || ' on windows' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.runs == 'all' && '[1, 2, 3, 4, 5]' || inputs.runs == '' && '[1, 2, 3, 4]' || '[0]') }}
+    runs-on: ${{ inputs.runner || 'windows-2022' }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    env:
+      BROWSER_LOG: ${{ inputs.log }}
+      BROWSER_DRIVE_REAL: 1
+      SHARDS: ${{ strategy.job-total }}
+      WINDOWS_RUNS: >-
+        load tabs dialogs crash about onboarding import agents access passkeys passwords quit quit-history relaunch
+        private blank links link-cards capture board spaces pinned profiles devices pair history appearance adblock-live find
+        mcp keys sync sync-account sync-devices split trouble window clear handback restore little
+        battery-os adblock adblock-lists adblock-cosmetic adblock-page store sync-extensions
+        battery calls cards count everyday extensions favorites hosts
+        idle media notifications policies popup preview ranking switch-frames translate webrtc windows
+        pictures boosts arrange-card foot-bar peek-motion rules overlays safe-start update-checks sidebar-right alt-click mini-bar
+        page-menu arrange arrange-trade arrange-drop arrange-order panel-shadows share
+      WINDOWS_NIGHTS: shots
+      WINDOWS_SKIPS: |
+        scripting: AppleScript is the Mac's alone
+        filled: it hides the Dock and the menu bar, so it runs only in a Mac check VM
+        later-launch: a lock left on the keyboard is the X server's
+        widevine: only Linux gets Google's Widevine module
+        tab-drag: it checks Wayland's drag; the windows run checks the drag on Windows
+        updates: Windows' updater is only in a release build, which check.sh doesn't make
+      CHECK_ON: ${{ inputs.runner == 'windows-2025' && ' on windows-2025' || ' on windows' }}
+      CHECK_TITLE: Check on Windows
+    steps:
+      - run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        working-directory: .
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - if: ${{ github.run_attempt != '1' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ../.github/scripts/main-check.sh rerun
+
+      - id: runs
+        env:
+          RUNS: ${{ inputs.runs }}
+          SHARD: ${{ matrix.shard }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          case $RUNS in
+          '')
+            todo=$WINDOWS_RUNS
+            [ "$EVENT" != schedule ] || todo="$todo $WINDOWS_NIGHTS"
+            ;;
+          all) todo=$(../.github/scripts/runs.sh all) ;;
+          *) todo=$RUNS ;;
+          esac
+          share=$(../.github/scripts/runs.sh shard "$SHARD" "$SHARDS" $todo)
+          runs=
+          for run in $share; do
+            case " $(echo $todo) " in *" $run "*) runs="$runs $run" ;; esac
+          done
+          echo "share= $(echo $share) " >> "$GITHUB_OUTPUT"
+          echo "list= $(echo $runs) " | tee -a "$GITHUB_OUTPUT"
+
+      - run: |
+          rustup update stable --no-self-update
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\nexec python "$@"\n' > "$RUNNER_TEMP/bin/python3"
+          chmod +x "$RUNNER_TEMP/bin/python3"
+          cygpath -w "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          python -m pip install --disable-pip-version-check comtypes==1.4.17
+
+      - shell: pwsh
+        run: |
+          $maps = 'HKCU:\Software\Classes\maps'
+          New-Item -Path "$maps\shell\open\command" -Force -Value '"C:\Windows\System32\cmd.exe" /c exit' | Out-Null
+          Set-Item -Path $maps -Value 'URL:Maps'
+          New-ItemProperty -Path $maps -Name 'URL Protocol' -Value '' -Force | Out-Null
+
+      - id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: app-windows-${{ github.sha }}
+          path: ${{ runner.temp }}/app
+          run-id: ${{ needs.windows-build.outputs.run }}
+          github-token: ${{ github.token }}
+      - id: app
+        name: App
+        env:
+          GOT: ${{ steps.download.outcome }}
+          RUN: ${{ needs.windows-build.outputs.run }}
+        run: |
+          if [ "$GOT" != success ]; then
+            echo "::error::No app to check: the build job's app-windows-$GITHUB_SHA, in run $RUN, didn't download, and a check job never builds one of its own. The build job says why."
+            exit 1
+          fi
+          ../.github/scripts/app-artifact.sh unpack "$(../engine/fetch.sh)" "$RUNNER_TEMP/app/app.tar"
+
+      - name: Toolchain
+        id: toolchain
+        env:
+          RUNS: ${{ steps.runs.outputs.list }}
+        run: |
+          need=
+          for run in $(grep -l 'build.sh updates' check/*.sh | sed 's|^check/\(.*\)\.sh$|\1|'); do
+            case $RUNS in *" $run "*) need=1 ;; esac
+          done
+          [ -n "$need" ] || { echo "No run compiles a check copy of its own, so no toolchain is set up."; exit 0; }
+          echo "need=1" >> "$GITHUB_OUTPUT"
+
+      - id: cache
+        if: ${{ steps.toolchain.outputs.need == '1' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: check-windows-${{ hashFiles('app/Cargo.lock', 'app/windows/Cargo.lock', 'app/setup.sh', 'app/patches/**') }}
+          restore-keys: |
+            check-windows-
+            app-windows-
+
+      - if: ${{ steps.toolchain.outputs.need == '1' }}
+        run: ./setup.sh
+
+      - shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          "Screen: " + [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+
+      - shell: pwsh
+        run: |
+          Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer' -Name EnableAutoTray -Value 0 -Type DWord
+          $old = @(Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object Id)
+          Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
+          $started = { @(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $old -notcontains $_.Id }).Count -gt 0 }
+          for ($i = 0; $i -lt 100 -and -not (& $started); $i++) { Start-Sleep -Milliseconds 100 }
+          if (-not (& $started)) { Start-Process explorer.exe }
+          "Explorer: " + (Get-Process explorer | ForEach-Object Id)
+
+      - name: Japanese and Korean IMEs
+        id: ime
+        env:
+          RUNS: ${{ steps.runs.outputs.list }}
+        run: |
+          need=
+          for run in $(grep -l Get-WinUserLanguageList check/*.sh | sed 's|^check/\(.*\)\.sh$|\1|'); do
+            case $RUNS in *" $run "*) need=1 ;; esac
+          done
+          [ -n "$need" ] || { echo "No run composes with an IME, so none is installed."; exit 0; }
+          echo "need=1" >> "$GITHUB_OUTPUT"
+      - if: ${{ steps.ime.outputs.need == '1' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          Add-WindowsCapability -Online -Name "Language.Basic~~~ja-JP~0.0.1.0" | Out-Null
+          Add-WindowsCapability -Online -Name "Language.Basic~~~ko-KR~0.0.1.0" | Out-Null
+          $languages = Get-WinUserLanguageList
+          $languages.Add("ja-JP")
+          $languages.Add("ko-KR")
+          Set-WinUserLanguageList $languages -Force
+          Get-WinUserLanguageList | Format-List LanguageTag, InputMethodTips
+
+      - name: MSIX
+        id: msix
+        env:
+          RUNS: ${{ steps.runs.outputs.list }}
+        run: |
+          need=
+          for run in $(grep -l CHECK_MSIX check/*.sh | sed 's|^check/\(.*\)\.sh$|\1|'); do
+            case $RUNS in *" $run "*) need=1 ;; esac
+          done
+          [ -n "$need" ] || { echo "No run sends anything to the MSIX, so none is installed."; exit 0; }
+          platform/windows/package/msix.sh build/Browser "$RUNNER_TEMP/check.msix"
+          {
+            echo "path=$(cygpath -w "$RUNNER_TEMP/check.msix")"
+            echo "name=$(git config -f branding/windows-store.ini store.identity-name)"
+            echo "publisher=$(git config -f branding/windows-store.ini store.publisher)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: MSIX install
+        if: ${{ steps.msix.outputs.path != '' }}
+        shell: powershell
+        env:
+          MSIX: ${{ steps.msix.outputs.path }}
+          NAME: ${{ steps.msix.outputs.name }}
+          PUBLISHER: ${{ steps.msix.outputs.publisher }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $env:PUBLISHER `
+            -KeyUsage DigitalSignature -FriendlyName 'ilo check' -CertStoreLocation Cert:\CurrentUser\My `
+            -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          $pfx = "$env:RUNNER_TEMP\check-msix.pfx"
+          $cer = "$env:RUNNER_TEMP\check-msix.cer"
+          $password = ConvertTo-SecureString -String 'check' -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $password | Out-Null
+          Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+          Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" |
+            Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
+          & $signtool.FullName sign /q /fd SHA256 /f $pfx /p check $env:MSIX
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Add-AppxPackage -Path $env:MSIX
+          $package = Get-AppxPackage -Name $env:NAME
+          "Installed $($package.PackageFullName) in $($package.InstallLocation)"
+          "CHECK_MSIX=$($package.PackageFullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - id: server
+        if: ${{ contains(steps.runs.outputs.list, ' sync-account ') || contains(steps.runs.outputs.list, ' sync-devices ') || contains(steps.runs.outputs.list, ' sync-extensions ') }}
+        uses: actions/checkout@v4
+        with:
+          repository: MartinPTielemans/ilo-server
+          ref: 882f2736e5a3b228543ae33b821aeeb52f80426d
+          path: app/.deps/ilo-server
+
+      - id: server-cache
+        if: ${{ steps.server.outcome == 'success' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: app/.deps/ilo-server/target
+          key: ilo-server-windows-882f2736e5a3b228543ae33b821aeeb52f80426d
+
+      - if: ${{ steps.server.outcome == 'success' }}
+        working-directory: app/.deps/ilo-server
+        run: |
+          ssl="/c/Program Files/OpenSSL"
+          [ -d "$ssl/include" ] || choco install openssl -y --no-progress > /dev/null
+          [ -d "$ssl/include" ] || ssl="/c/Program Files/OpenSSL-Win64"
+          for lib in "$ssl/lib/VC/x64/MD" "$ssl/lib/VC/x64/MT" "$ssl/lib"; do
+            [ -e "$lib/libssl.lib" ] || continue
+            export OPENSSL_LIB_DIR="$(cygpath -w "$lib")"
+            break
+          done
+          [ -n "${OPENSSL_LIB_DIR:-}" ] || { find "$ssl/lib" -name 'libssl*'; exit 1; }
+          export OPENSSL_INCLUDE_DIR="$(cygpath -w "$ssl/include")"
+          cargo build --release --locked
+          echo "ILO_SERVER=$PWD/target/release/ilo-server.exe" >> "$GITHUB_ENV"
+          cygpath -w "$ssl/bin" >> "$GITHUB_PATH"
+
+      - if: ${{ steps.server-cache.outcome == 'success' && steps.server-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: app/.deps/ilo-server/target
+          key: ilo-server-windows-882f2736e5a3b228543ae33b821aeeb52f80426d
+
+      - if: ${{ inputs.lists_from != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: adblock-parity-lists
+          path: app/build/given-lists
+          run-id: ${{ inputs.lists_from }}
+          github-token: ${{ github.token }}
+
+      - id: limit
+        run: |
+          minutes=$((117 - ($(date +%s) - JOB_START + 59) / 60))
+          [ "$minutes" -ge 1 ] || minutes=1
+          echo "minutes=$minutes" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Runs
+        id: checks
+        continue-on-error: ${{ inputs.runner == 'windows-2025' }}
+        timeout-minutes: ${{ fromJSON(steps.limit.outputs.minutes) }}
+        env:
+          RUNS: ${{ steps.runs.outputs.list }}
+          SHARE: ${{ steps.runs.outputs.share }}
+          SHARD: ${{ matrix.shard }}
+          RESULTS: ${{ runner.temp }}/results/windows-${{ matrix.shard }}.tsv
+          RUNNING: ${{ runner.temp }}/running
+          CHECK_TRACE_CATEGORIES: ${{ inputs.trace }}
+          ADBLOCK_PARITY_LISTS: ${{ inputs.lists_from != '' && 'build/given-lists' || '' }}
+        run: |
+          out=$RUNNER_TEMP/check
+          mkdir -p "$out" "$(dirname "$RESULTS")"
+          all=$SHARE
+          runs=$RUNS
+          windows=
+          [ -e check/git-bash.sh ] && windows=1
+          driver=
+          [ -e platform/windows/drive.cc ] && driver=1
+          [ -z "$windows" ] || . check/git-bash.sh
+          {
+            echo "| Run | Result |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          failed=0
+          for run in $all; do
+            why=
+            if [ -z "$windows" ] || [ -z "$driver" ]; then
+              why="check.sh runs only on the Mac in this commit; feat/windows-drive-454 brings it to Windows"
+            fi
+            [ -n "$why" ] || why=$(printf '%s\n' "$WINDOWS_SKIPS" | sed -n "s/^$run: //p")
+            case "$why: $runs " in
+            ":"*" $run "*)
+              start=$SECONDS
+              status=0
+              limit=20m
+              [ "$run" != perf ] || limit=40m
+              [ "$run" != adblock-native ] || limit=40m
+              [ "$run" != mcp ] || limit=30m
+              echo "$run" > "$RUNNING"
+              timeout "$limit" ./check.sh "$run" > "$out/$run.log" 2>&1 || status=$?
+              pkill -9 -f "$(cygpath -m "$PWD/build/Browser")/" || true
+              for _ in $(seq 20); do
+                pgrep -f "$(cygpath -m "$PWD/build/Browser")/" > /dev/null || break
+                sleep 0.5
+              done
+              if [ -d build/check ] && ! mv build/check "$out/$run"; then
+                cp -r build/check "$out/$run" || true
+                rm -rf build/check || true
+              fi
+              rm -f "$RUNNING"
+              whole=$(grep -m1 '^skip all: ' "$out/$run.log" | cut -c11- | tr '|' '/') || true
+              if [ "$status" = 0 ] && [ -n "$whole" ]; then
+                result="skip: $whole"
+              elif [ "$status" = 0 ]; then
+                result="passed in $((SECONDS - start)) s"
+              else
+                said=$(grep -m1 '^FAIL' "$out/$run.log" | cut -c7-) || said=$(tail -1 "$out/$run.log")
+                said=$(echo "$said" | tr '|' '/')
+                result="failed ($status): $said"
+                if issue=$(sh check/quarantine.sh match windows "$run" "" "$said"); then
+                  result="quarantined, $issue: $result"
+                  echo "::warning::The $run run failed, quarantined under $issue. Its log: $run.log in the artifact."
+                else
+                  failed=1
+                  echo "::error::The $run run failed. Its log: $run.log in the artifact."
+                fi
+              fi
+              ;;
+            *)
+              case " $WINDOWS_NIGHTS " in
+              *" $run "*) [ -n "$why" ] || why="a night's run, or one named (#4074)" ;;
+              esac
+              result="skipped: ${why:-not tried on Windows yet}"
+              ;;
+            esac
+            printf '%s\t%s\n' "$run" "$result" >> "$RESULTS"
+            echo "| $run | $result |" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          { echo; sh check/quarantine.sh list windows; } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
+
+      - name: Cut run
+        if: ${{ always() && steps.checks.outcome != 'skipped' }}
+        continue-on-error: ${{ inputs.runner == 'windows-2025' }}
+        env:
+          RESULTS: ${{ runner.temp }}/results/windows-${{ matrix.shard }}.tsv
+          RUNNING: ${{ runner.temp }}/running
+          LIMIT: ${{ steps.limit.outputs.minutes }}
+        run: |
+          [ -e "$RUNNING" ] || exit 0
+          run=$(cat "$RUNNING")
+          out=$RUNNER_TEMP/check
+          pkill -9 -f "$(cygpath -m "$PWD/build/Browser")/" || true
+          if [ -d build/check ] && ! mv build/check "$out/$run"; then
+            cp -r build/check "$out/$run" || true
+          fi
+          last=$(tail -1 "$out/$run.log" 2> /dev/null | tr '|\t' '/ ') || true
+          mkdir -p "$(dirname "$RESULTS")"
+          printf '%s\tfailed: still going when the Runs step was cut at its %s minutes; its last line: %s\n' \
+            "$run" "$LIMIT" "${last:-none}" >> "$RESULTS"
+          echo "| $run | failed: still going when the Runs step was cut at its $LIMIT minutes |" >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::The Runs step was cut at its $LIMIT minutes in the $run run. Its log: $run.log in the artifact. Its last lines:"
+          tail -40 "$out/$run.log" 2> /dev/null || echo "(no log)"
+          exit 1
+
+      - name: Microsoft sign-in
+        id: sign-in
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        continue-on-error: ${{ inputs.runner == 'windows-2025' }}
+        run: |
+          out=$RUNNER_TEMP/check
+          mkdir -p "$out"
+          key='HKCU\SOFTWARE\Policies\woven'
+          chromium='HKCU\SOFTWARE\Policies\Chromium'
+          export MSYS2_ARG_CONV_EXCL='*'
+          trap 'for k in "$key" "$chromium"; do reg delete "$k" /v CloudAPAuthEnabled /f > /dev/null 2>&1 || true; done' EXIT
+          sign_in() {
+            log="$out/sign-in-$1.log"
+            build/Browser/chrome.exe "--user-data-dir=$(cygpath -w "$RUNNER_TEMP/sign-in-$1")" \
+              --enable-logging=stderr --vmodule=platform_auth_policy_observer=1 \
+              < /dev/null > "$log" 2>&1 &
+            pid=$!
+            said=
+            for _ in $(seq 300); do
+              said=$(grep -o 'PlatformAuthProviderManager enabled: [01]' "$log" | head -1) || true
+              [ -z "$said" ] || break
+              sleep 0.1
+            done
+            taskkill /F /T /PID "$(cat "/proc/$pid/winpid")" > /dev/null 2>&1 || true
+            wait "$pid" || true
+            echo "$1: ${said:-nothing logged in 30 s}"
+            [ "$said" = "PlatformAuthProviderManager enabled: $2" ] || {
+              echo "::error::With $1, Microsoft sign-in should log enabled: $2. Its log: sign-in-$1.log in the artifact."
+              exit 1
+            }
+          }
+          reg delete "$key" /v CloudAPAuthEnabled /f > /dev/null 2>&1 || true
+          reg delete "$chromium" /v CloudAPAuthEnabled /f > /dev/null 2>&1 || true
+          sign_in no-policy 0
+          reg add "$chromium" /v CloudAPAuthEnabled /t REG_DWORD /d 1 /f > /dev/null
+          sign_in chromium-key 0
+          reg delete "$chromium" /v CloudAPAuthEnabled /f > /dev/null 2>&1 || true
+          reg add "$key" /v CloudAPAuthEnabled /t REG_DWORD /d 1 /f > /dev/null
+          sign_in policy-on 1
+
+      - if: ${{ always() && inputs.runner == 'windows-2025' }}
+        env:
+          RUNS_OUTCOME: ${{ steps.checks.outcome }}
+          SIGN_IN_OUTCOME: ${{ steps.sign-in.outcome }}
+          STEPS: ${{ runner.temp }}/results/windows-${{ matrix.shard }}-${{ strategy.job-total }}.steps
+        run: |
+          mkdir -p "$(dirname "$STEPS")"
+          printf 'Runs\t%s\nMicrosoft sign-in\t%s\n' "${RUNS_OUTCOME:-skipped}" "${SIGN_IN_OUTCOME:-skipped}" > "$STEPS"
+
+      - if: ${{ !cancelled() && hashFiles('app/build/adblock-parity-lists/snapshot.txt') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: adblock-parity-lists
+          path: app/build/adblock-parity-lists
+          overwrite: true
+
+      - id: results
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-windows-${{ matrix.shard }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: ignore
+      - if: ${{ always() && steps.results.outcome == 'failure' }}
+        run: sleep 15
+      - if: ${{ always() && steps.results.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-windows-${{ matrix.shard }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: ignore
+          overwrite: true
+      - if: ${{ always() }}
+        timeout-minutes: 10
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-windows${{ matrix.shard != 0 && format('-{0}', matrix.shard) || '' }}
+          path: ${{ runner.temp }}/check
+          if-no-files-found: ignore
+
+  windows-complete:
+    needs: [windows-engine, windows-build, windows-check]
+    if: ${{ !cancelled() && needs.windows-build.result == 'success' }}
+    name: complete${{ inputs.runner == 'windows-2025' && ' on windows-2025' || ' on windows' }}
+    env:
+      CHECK_ON: ${{ inputs.runner == 'windows-2025' && ' on windows-2025' || ' on windows' }}
+      CHECK_TITLE: Check on Windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/scripts
+            app/check.sh
+            app/check
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: results-windows-*
+          path: ${{ runner.temp }}/results
+          merge-multiple: true
+      - id: results
+        continue-on-error: ${{ inputs.runner == 'windows-2025' }}
+        env:
+          RUNS: ${{ inputs.runs }}
+        run: |
+          named=
+          case $RUNS in '' | all) ;; *) named=$RUNS ;; esac
+          if missing=$(.github/scripts/runs.sh missing "$RUNNER_TEMP/results" $named); then
+            echo "Every run has a result."
+          else
+            echo "::error::No result for: $missing. A check job ran out of time or stopped before them, or check.sh has no such run."
+            printf 'Failed: no result for %s.\n' "$missing" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - if: ${{ always() && inputs.runner == 'windows-2025' }}
+        env:
+          RESULTS: ${{ runner.temp }}/results
+          COMPLETE: ${{ steps.results.outcome }}
+        run: |
+          failed=$({ cat "$RESULTS"/*.tsv 2> /dev/null || true; } |
+            awk -F'\t' '$2 ~ /^failed/ { print "- " $1 ": " $2 }')
+          steps=
+          for file in "$RESULTS"/*.steps; do
+            [ -e "$file" ] || continue
+            job=$(basename "$file" .steps)
+            job=${job#windows-}
+            steps+=$(awk -F'\t' -v job="${job%-*}/${job#*-}" '$2 != "success" {
+              said = $2 == "failure" ? "failed" : "was " $2
+              print "- check " job ": the " $1 " step " said
+            }' "$file")$'\n'
+          done
+          ls "$RESULTS"/*.steps > /dev/null 2>&1 || steps="- No check job said how its steps went."$'\n'
+          [ "$COMPLETE" = success ] || steps+="- Not every run has a result, as the step above says."
+          verdict=Passed
+          [ -z "$failed" ] && [ -z "${steps//$'\n'/}" ] || verdict=Failed
+          {
+            echo "## windows-2025's night, which gates nothing: $verdict"
+            printf '%s\n' "$failed" "$steps" | sed '/^$/d'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  windows-report:
+    needs: [windows-gate, windows-engine, windows-build, windows-check, windows-complete]
+    if: ${{ always() && needs.windows-gate.outputs.check == 'true' && github.ref == 'refs/heads/main' && (github.repository == 'MartinPTielemans/ilo' || github.repository == 'MartinPTielemans/woven') && inputs.runs == '' && inputs.runner != 'windows-2025' }}
+    name: report${{ inputs.runner == 'windows-2025' && ' on windows-2025' || ' on windows' }}
+    env:
+      CHECK_ON: ${{ inputs.runner == 'windows-2025' && ' on windows-2025' || ' on windows' }}
+      CHECK_TITLE: Check on Windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/scripts
+            app/check
+      - id: timeout
+        if: ${{ !cancelled() && needs.windows-build.result == 'cancelled' }}
+        run: echo "build=true" >> "$GITHUB_OUTPUT"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ (needs.windows-engine.result == 'failure' || needs.windows-build.result == 'failure' || steps.timeout.outputs.build == 'true' || needs.windows-check.result == 'failure' || needs.windows-complete.result == 'failure' || (needs.windows-check.result == 'cancelled' && needs.windows-complete.result == 'success')) && 'failure' || needs.windows-check.result }}
+          FOUND: ${{ needs.windows-engine.outputs.found }}
+        run: .github/scripts/main-check.sh report "$RESULT" "$FOUND"
+
+  windows-packages:
+    if: >-
+      ${{ !inputs.bundle && ((inputs.only || 'all') == 'all' || inputs.only == 'windows-packages') }}
+    permissions:
+      contents: read
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - run: rustup update stable --no-self-update
+
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/windows/target
+          key: package-windows-${{ hashFiles('app/Cargo.lock', 'app/windows/Cargo.lock', 'app/setup.sh', 'app/patches/**') }}
+          restore-keys: package-windows-
+
+      - run: ./setup.sh
+
+      - name: Engine
+        run: |
+          if [ -f .deps/engine/chrome.exe ]; then
+            echo "Engine: $(cat .deps/engine/.from)" >>"$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mkdir -p .deps/engine
+          {
+            echo "LIBRARY chrome.dll"
+            echo "EXPORTS"
+            grep -o 'BC_EXPORT[^(]*\bbc_[a-z0-9_]*(' ../core/public/browser_core.h |
+              sed -E 's/.*\b(bc_[a-z0-9_]+)\($/\1/'
+          } >.deps/engine/chrome.def
+          vswhere="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+          lib=$("$vswhere" -latest -products '*' -find 'VC/Tools/MSVC/*/bin/Hostx64/x64/lib.exe' | head -1 | tr -d '\r')
+          MSYS2_ARG_CONV_EXCL='*' "$(cygpath -u "$lib")" /nologo /machine:x64 \
+            "/def:$(cygpath -w .deps/engine/chrome.def)" "/out:$(cygpath -w .deps/engine/chrome.dll.lib)"
+          echo "No Windows engine release in this commit's history: Browser.dll is linked against the core's API and packed alone, and neither package runs." >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Browser.dll
+        working-directory: app/windows
+        run: |
+          cargo build --release --features prod
+          cargo build --release --features prod --manifest-path ../Cargo.toml --bin mcp-bridge --bin ilo-command --target-dir target
+
+      - if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/windows/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Inno Setup
+        run: |
+          [ -x "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] || choco install innosetup -y --no-progress
+
+      - name: Package
+        run: |
+          platform/windows/package/package.sh "$RUNNER_TEMP/windows-packages" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: winget manifests
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          installer=$RUNNER_TEMP/windows-packages/$(cat branding/name)-$version-x64-setup.exe
+          if [ ! -f "$installer" ]; then
+            echo "No winget manifests: the installer packs Browser.dll alone." >>"$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          ../tools/winget.sh "$installer" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/woven-windows-x64-setup.exe" \
+            "$RUNNER_TEMP/windows-packages/winget"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-packages
+          path: ${{ runner.temp }}/windows-packages
+          if-no-files-found: error
+
+  quarantine:
+    name: quarantine
+    if: >-
+      ${{ !inputs.bundle && ((inputs.only || 'all') == 'all' || inputs.only == 'quarantine') && (github.event_name != 'schedule' || (github.repository == 'MartinPTielemans/ilo' || github.repository == 'MartinPTielemans/woven')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            app/check.sh
+            app/check
+          sparse-checkout-cone-mode: false
+
+      - name: Lint the quarantine lists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$EVENT" = schedule ] || [ "$REF" = refs/heads/main ]; then
+            sh app/check/quarantine.sh lint
+          else
+            sh app/check/quarantine.sh lint --format
+          fi
+          for os in mac windows linux; do
+            sh app/check/quarantine.sh list "$os"
+            echo
+          done >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Count the quarantine lines by week
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        run: |
+          git fetch -q --filter=blob:none --unshallow origin
+          sh app/check/quarantine.sh weeks >> "$GITHUB_STEP_SUMMARY"

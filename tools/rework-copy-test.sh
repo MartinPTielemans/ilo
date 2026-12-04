@@ -50,7 +50,7 @@ echo asked >>"$GH_ASKED"
 [ "$1" != api ] || { [ -z "${LOOK:-}" ] || echo "$LOOK"; exit 0; }
 for arg; do case $prev in --workflow) workflow=$arg ;; esac; prev=$arg; done
 case $workflow in
-ci.yml) printf '%s\n' $GREEN_CI ;;
+pr.yml) printf '%s\n' $GREEN_CI ;;
 esac
 EOF
 chmod +x "$scratch"/bin/* "$scratch"/tools/*.sh

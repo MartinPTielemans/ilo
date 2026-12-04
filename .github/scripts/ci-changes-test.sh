@@ -92,7 +92,7 @@ git checkout -q -b gh-readonly-queue/main/pr-2 "$m1"
 git merge -q --no-ff --no-edit "$b3"
 git merge -q --no-ff --no-edit "$p2"
 run_case "merge group diffs its base, so it covers every PR in the batch" \
-  "app_linux,app_mac,browser,check_scripts,core_linux,engine_windows,site" "true" \
+  "app_linux,app_mac,check_scripts,core_linux,mac_syntax,site" "true" \
   EVENT_NAME=merge_group GITHUB_REF=refs/heads/gh-readonly-queue/main/pr-2 BEFORE_SHA="" MERGE_GROUP_BASE_SHA="$m1"
 got_queued=$(awk -F= '$1 == "queued_heads" { print $2 }' "$scratch/out" | tr ' ' '\n' | LC_ALL=C sort | paste -sd, -)
 want_queued=$(printf '%s\n' "$b3" "$p2" | LC_ALL=C sort | paste -sd, -)
@@ -105,7 +105,7 @@ echo "ok: merge group names each PR's head and only the ABI breaker's"
 
 git checkout -q main
 run_case "push to main still diffs BEFORE_SHA..HEAD" \
-  "app_linux,app_mac,check_scripts,core_linux,engine_windows" "true" \
+  "app_linux,app_mac,check_scripts,core_linux,mac_syntax" "true" \
   EVENT_NAME=push GITHUB_REF=refs/heads/main BEFORE_SHA="$m0"
 
 git checkout -q -b feat/abi-break "$m0"
@@ -128,12 +128,12 @@ git checkout -q -b feat/windows-line "$m2"
 printf 'fn keys() -> bool { cfg!(target_os = "windows") }\n' >> app/main.rs
 git commit -q -am 'app names windows'
 run_case "an app change to a line that names Windows runs UI on Windows" \
-  "app_linux,app_mac,app_windows,browser" "false" \
+  "app_linux,app_mac,app_windows" "false" \
   EVENT_NAME=pull_request GITHUB_REF=refs/pull/3/merge BEFORE_SHA=""
 
 git checkout -q -b feat/no-windows-line "$m2"
 printf 'fn other() {}\n' >> app/main.rs
 git commit -q -am 'app names no windows'
-run_case "an app change that names no Windows code leaves UI on Windows to queue:ready" \
-  "app_linux,app_mac,browser" "false" \
+run_case "an app change that names no Windows code leaves UI on Windows out" \
+  "app_linux,app_mac" "false" \
   EVENT_NAME=pull_request GITHUB_REF=refs/pull/4/merge BEFORE_SHA=""

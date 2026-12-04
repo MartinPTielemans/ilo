@@ -6,15 +6,15 @@ Chromium built as Chrome's framework from ungoogled-chromium + `engine/series`.
 
 - **No core changes**: `engine/fetch.sh` downloads the nearest prebuilt engine from `engine/prebuilt.ini` (`MartinPTielemans/ilo-engine`). `tools/core-same.sh --abi` allows comment/whitespace and additive `browser_core.h` changes (appending to `bc_host`, `bc_api`, enums, or new constants/types; put new functions in `bc_api`, never new `BC_EXPORT`s).
 - **Mac local build**: `./setup.sh` + `./build.sh` (`Release`), or `./setup.sh dev` + `./build.sh dev` (`Dev`, faster relinks + DCHECKs). Never use plain `ninja` (`build.sh` caps memory).
-- **Security point releases** (same major): auto-detected daily by `engine-point-release.yml` (`point-release.sh`). Update in place with `./setup.sh update` (and `update dev`), then build incrementally. New Chromium majors wait for owner sign-off.
-- **Core unit tests (Linux runner)**: `gh workflow run core-tests.yml --ref <branch> [-f filter=...]` or push `core-tests/<name>`. Local core syntax check: `engine/check-linux.sh`.
+- **Security point releases** (same major): auto-detected daily by `engine.yml`'s `point-release` job (`point-release.sh`). Update in place with `./setup.sh update` (and `update dev`), then build incrementally. New Chromium majors wait for owner sign-off.
+- **Core unit tests (Linux runner)**: `gh workflow run engine.yml --ref <branch> -f job=core-tests [-f filter=...]` or push `core-tests/<name>`. Local core syntax check: `engine/check-linux.sh`.
 - **Publish Mac prebuilt**: `tools/mac-engine-publish.sh` (requires clean `engine/` and `core/` pushed to GitHub; strips local checkout paths from `core-syntax.tar.zst`; `local_dsyms` required to publish local dSYMs containing `$HOME`). Nightly daemon: `tools/mac-nightly.sh install|status|uninstall`.
 
 ## Platform & toolchain traps
 
 - **macOS SDK**: requires the universal Xcode SDK version pinned in Chromium's `build/config/mac/mac_sdk.gni` (26.5 for Chromium 156/157), even when a newer Xcode is installed (macOS 27 SDK stubs break pinned LLVM's linker). `chromium-xcode-build-define.patch` prevents Xcode bumps from forcing full rebuilds.
-- **Linux**: `engine-linux.yml` runs on self-hosted runner (`$ILO_ENGINE_ROOT/linux`, ~100 GB). `linux/test.sh` pins test fonts from `chromium-fonts` (update pin on major bump).
-- **Windows cross-build (on Linux)**: `engine-windows-cross.yml` (`$ILO_ENGINE_ROOT/windows`, ~150 GB). Requires non-redistributable VS + Windows SDK zip in `$ILO_ENGINE_ROOT/windows-toolchain` unpacked into a case-insensitive `ciopfs` mount (`vs_files`; never upload or redistribute). Build zip via `depot_tools\win_toolchain\package_from_installed.py <VS> -w <SDK> --noarm` matching Chromium's `build/vs_toolchain.py`. Sets `enable_playready=true` for DRM.
+- **Linux**: `engine.yml`'s `linux` job runs on self-hosted runner (`$ILO_ENGINE_ROOT/linux`, ~100 GB). `linux/test.sh` pins test fonts from `chromium-fonts` (update pin on major bump).
+- **Windows cross-build (on Linux)**: `engine.yml`'s `windows-cross` job (`$ILO_ENGINE_ROOT/windows`, ~150 GB). Requires non-redistributable VS + Windows SDK zip in `$ILO_ENGINE_ROOT/windows-toolchain` unpacked into a case-insensitive `ciopfs` mount (`vs_files`; never upload or redistribute). Build zip via `depot_tools\win_toolchain\package_from_installed.py <VS> -w <SDK> --noarm` matching Chromium's `build/vs_toolchain.py`. Sets `enable_playready=true` for DRM.
 
 ## Patch & privacy rules
 

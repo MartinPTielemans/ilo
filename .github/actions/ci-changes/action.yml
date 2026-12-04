@@ -8,8 +8,8 @@ outputs:
     value: ${{ steps.detect.outputs.app_linux }}
   app_mac:
     value: ${{ steps.detect.outputs.app_mac }}
-  engine_windows:
-    value: ${{ steps.detect.outputs.engine_windows }}
+  mac_syntax:
+    value: ${{ steps.detect.outputs.mac_syntax }}
   app_windows:
     value: ${{ steps.detect.outputs.app_windows }}
   mobile_ios:
@@ -18,8 +18,6 @@ outputs:
     value: ${{ steps.detect.outputs.site }}
   check_scripts:
     value: ${{ steps.detect.outputs.check_scripts }}
-  browser:
-    value: ${{ steps.detect.outputs.browser }}
   abi_breaking:
     value: ${{ steps.detect.outputs.abi_breaking }}
   queued_heads:

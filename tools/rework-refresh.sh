@@ -69,7 +69,7 @@ green() {
 commit=$(look_green) source="look-build marked it green"
 if [ -z "$commit" ]; then
   source="CI passed on it, as no commit has a look-build mark"
-  commit=$(green ci.yml | head -n 1)
+  commit=$(green pr.yml | head -n 1)
 fi
 [ -n "$commit" ] || skip "no commit on $branch is marked look-build green or has CI green"
 installed=$(cat "$work/installed" 2>/dev/null || true)

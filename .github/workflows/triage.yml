@@ -1,0 +1,311 @@
+# Parts adapted from T3 Code (https://github.com/pingdotgg/t3code, MIT) at commit
+# 570d4b03eef879bd60be3d74444046858c94dacd: the vouch, labels and stale jobs.
+# Bots that need a write token on untrusted pull requests, kept apart from pr.yml, which builds
+# their code: no job here checks out or runs a pull request's code.
+name: Triage
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, labeled, unlabeled, closed]
+  issue_comment:
+    types: [created]
+  push:
+    branches: [main]
+    paths: [.github/VOUCHED.td, .github/ISSUE_TEMPLATE/**, .github/workflows/triage.yml]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: The job to run
+        type: choice
+        options: [labels, stale]
+        default: labels
+
+permissions: {}
+
+jobs:
+  gates:
+    name: Gates
+    if: >-
+      ${{ github.event_name == 'pull_request_target' && github.event.action != 'closed' && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'needs-look' || github.event.label.name == 'engine-ready') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const repo = { owner: context.repo.owner, repo: context.repo.repo };
+            const { action, pull_request: pr, before, after, label } = context.payload;
+            const look = "app/design/tokens.toml";
+
+            let changed = [];
+            if (action === "opened" || action === "reopened" || action === "synchronize") {
+              const prFiles = await github.paginate(github.rest.pulls.listFiles, { ...repo, pull_number: pr.number, per_page: 100 }, (r) =>
+                r.data.map((file) => file.filename),
+              );
+              if (action === "synchronize") {
+                try {
+                  const { data } = await github.rest.repos.compareCommitsWithBasehead({ ...repo, basehead: `${before}...${after}` });
+                  const pushed = new Set((data.files ?? []).map((file) => file.filename));
+                  changed = prFiles.filter((file) => pushed.has(file));
+                } catch (error) {
+                  core.info(`Compare ${before}...${after} didn't answer (${error.status}), so the whole PR counts.`);
+                  changed = prFiles;
+                }
+              } else {
+                changed = prFiles;
+              }
+            }
+            if (changed.includes(look) && !pr.labels.some((l) => l.name === "needs-look")) {
+              await github.rest.issues.addLabels({ ...repo, issue_number: pr.number, labels: ["needs-look"] });
+              core.info(`#${pr.number} changes ${look}: it has needs-look until the owner looks.`);
+            } else if (action === "synchronize") {
+              return;
+            }
+
+            const { data: runs } = await github.rest.actions.listWorkflowRuns({ ...repo, workflow_id: "pr.yml", head_sha: pr.head.sha, per_page: 1 });
+            const run = runs.workflow_runs[0];
+            if (!run || run.status !== "completed") {
+              core.info(`CI on ${pr.head.sha} hasn't finished; its Check reads the labels when it does.`);
+              return;
+            }
+            if (action === "labeled" && label.name === "engine-ready" && run.conclusion === "failure") {
+              await github.rest.actions.reRunWorkflowFailedJobs({ ...repo, run_id: run.id });
+              core.info(`Ran ${run.html_url}'s failed jobs again, now that an engine fits.`);
+              return;
+            }
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { ...repo, run_id: run.id, per_page: 100 });
+            const check = jobs.find((job) => job.name === "Check");
+            if (!check) {
+              core.info(`${run.html_url} has no Check job.`);
+              return;
+            }
+            await github.rest.actions.reRunJobForWorkflowRun({ ...repo, job_id: check.id });
+            core.info(`Ran Check again in ${run.html_url}.`);
+
+  vouch-targets:
+    name: Collect PR targets
+    if: >-
+      (github.event_name == 'pull_request_target' && (github.event.action == 'opened' || github.event.action == 'reopened') &&
+        github.event.pull_request.head.repo.full_name != github.repository) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+        contains(github.event.comment.body, '/recheck-vouch')) ||
+      github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      targets: ${{ steps.collect.outputs.targets }}
+    steps:
+      - id: collect
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            if (context.eventName === "pull_request_target") {
+              const pr = context.payload.pull_request;
+              core.setOutput("targets", JSON.stringify([{ number: pr.number, user: pr.user.login }]));
+              return;
+            }
+
+            if (context.eventName === "issue_comment") {
+              const issue = context.payload.issue;
+              core.setOutput("targets", JSON.stringify([{ number: issue.number, user: issue.user.login }]));
+              return;
+            }
+
+            const pulls = await github.paginate(github.rest.pulls.list, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: "open",
+              per_page: 100,
+            });
+            const forks = pulls.filter((pull) => pull.head.repo?.full_name !== pull.base.repo.full_name);
+            core.setOutput(
+              "targets",
+              JSON.stringify(forks.map((pull) => ({ number: pull.number, user: pull.user.login }))),
+            );
+
+  vouch:
+    name: Label PR ${{ matrix.target.number }}
+    needs: vouch-targets
+    if: ${{ needs.vouch-targets.outputs.targets != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: pr-vouch-${{ matrix.target.number }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJson(needs.vouch-targets.outputs.targets) }}
+    steps:
+      - id: vouch
+        name: Check PR author trust
+        uses: mitchellh/vouch/action/check-user@d66fa29a64600490892131ad87597c30c91fcac4 # v1.5.0
+        with:
+          user: ${{ matrix.target.user }}
+          allow-fail: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sync PR label
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PR_NUMBER: ${{ matrix.target.number }}
+          VOUCH_STATUS: ${{ steps.vouch.outputs.status }}
+        with:
+          script: |
+            const issueNumber = Number(process.env.PR_NUMBER);
+            const status = process.env.VOUCH_STATUS;
+            const managed = ["vouch:trusted", "vouch:unvouched", "vouch:denounced"];
+            const next =
+              status === "denounced"
+                ? "vouch:denounced"
+                : ["bot", "collaborator", "vouched"].includes(status)
+                  ? "vouch:trusted"
+                  : "vouch:unvouched";
+
+            const { data: current } = await github.rest.issues.listLabelsOnIssue({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              per_page: 100,
+            });
+            for (const label of current) {
+              if (!managed.includes(label.name) || label.name === next) continue;
+              try {
+                await github.rest.issues.removeLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueNumber,
+                  name: label.name,
+                });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+              }
+            }
+            if (!current.some((label) => label.name === next)) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber,
+                labels: [next],
+              });
+            }
+            core.info(`PR #${issueNumber}: ${status} -> ${next}`);
+
+  in-progress:
+    if: >-
+      ${{ github.event_name == 'pull_request_target' && github.event.action == 'closed' }}
+    name: Free the PR's issues
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Remove in-progress
+        run: |
+          set -euo pipefail
+          for issue in $(gh pr view "$NUMBER" --json body,closingIssuesReferences \
+            --jq '[.closingIssuesReferences[].number] + [.body // "" | scan("(?i)part of #(\\d+)")[0] | tonumber] | unique[]'); do
+            if gh issue view "$issue" --json labels --jq '.labels[].name' | grep -qx in-progress; then
+              gh issue edit "$issue" --remove-label in-progress
+            fi
+          done
+
+  labels:
+    if: >-
+      ${{ (github.event_name == 'push' || inputs.job == 'labels') }}
+    name: Sync labels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const labels = [
+              ["bug", "d73a4a", "Something is broken or behaving incorrectly."],
+              ["site", "e99695", "A site works in Chrome but not in woven."],
+              ["crash", "b60205", "woven crashed or hung."],
+              ["enhancement", "a2eeef", "Requested improvement or new capability."],
+              ["agents", "5319e7", "Agents, the MCP server and their permissions."],
+              ["via-triage", "c5def5", "Filed by an agent following .github/triage/PLAYBOOK.md."],
+              ["needs-triage", "fbca04", "Needs a maintainer's first look."],
+              ["ready", "c2e0c6", "Triaged and ready for work."],
+              ["needs-repro", "bfd4f2", "Needs a reliable reproduction before work starts."],
+              ["needs-decision", "f9d0c4", "Blocked on a maintainer call; states question, options and recommendation."],
+              ["needs-mac-repro", "fef2c0", "macOS-only, needs reproduction or verification on a Mac."],
+              ["needs-more-info", "d876e3", "Waiting on the reporter for details."],
+              ["superseded", "ededed", "Replaced by another issue, PR or decision."],
+              ["good first issue", "7057ff", "Good for newcomers"],
+              ["help wanted", "008672", "Extra attention is needed"],
+              ["vouch:trusted", "1f883d", "PR author is a collaborator or in the VOUCHED list."],
+              ["vouch:unvouched", "fbca04", "PR author is not in the VOUCHED list yet."],
+              ["vouch:denounced", "d1242f", "PR author is denounced in the VOUCHED list."],
+              ["size:XS", "0e8a16", "0-9 changed lines (tests left out in mixed PRs)."],
+              ["size:S", "5ebd3e", "10-29 changed lines (tests left out in mixed PRs)."],
+              ["size:M", "fbca04", "30-99 changed lines (tests left out in mixed PRs)."],
+              ["size:L", "fe7d37", "100-499 changed lines (tests left out in mixed PRs)."],
+              ["size:XL", "d93f0b", "500-999 changed lines (tests left out in mixed PRs)."],
+              ["size:XXL", "b60205", "1,000+ changed lines (tests left out in mixed PRs)."],
+              ["review:bot", "5319e7", "The review bot reads this PR, drafts included."],
+              ["queue:ready", "0e8a16", "Lane done: waiting for the integrator's next train."],
+              ["queue:held", "d93f0b", "Held: a comment says why and who owns the next step."],
+              ["queue:train", "1d76db", "In the integrator's current train; a comment names the train and its run."],
+              ["in-progress", "1d76db", "A lane has this issue; its draft PR links it."],
+              ["needs-rebase", "d93f0b", "The PR conflicts with main; the lane merges main in."],
+              ["needs-look", "fbca04", "The owner looks at this PR's captures before it merges."],
+              ["engine-ready", "0e8a16", "An engine-backed check run passed on this PR's head."],
+              ["agent-context-increase", "bfdadc", "A maintainer accepts this PR's growth of the agent context."],
+            ];
+
+            const repo = { owner: context.repo.owner, repo: context.repo.repo };
+            for (const [name, color, description] of labels) {
+              try {
+                const { data: existing } = await github.rest.issues.getLabel({ ...repo, name });
+                if (existing.color !== color || (existing.description ?? "") !== description) {
+                  await github.rest.issues.updateLabel({ ...repo, name, color, description });
+                }
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                await github.rest.issues.createLabel({ ...repo, name, color, description });
+              }
+            }
+
+  stale:
+    if: >-
+      ${{ (github.event_name == 'schedule' || inputs.job == 'stale') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        with:
+          only-issue-labels: "needs-more-info"
+          days-before-issue-stale: -1
+          days-before-issue-close: 7
+          days-before-pr-stale: -1
+          days-before-pr-close: -1
+          remove-issue-stale-when-updated: true
+          stale-issue-label: "needs-more-info"
+          close-issue-reason: not_planned
+          close-issue-message: >-
+            Closing: no reply in 7 days after we asked for more information.
+            Comment with the missing details and we will reopen.
+          operations-per-run: 200

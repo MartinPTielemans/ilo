@@ -1,4 +1,4 @@
-# Each run's seconds on the hosted Mac (check-mac.yml), by which runs.sh deals them across its jobs.
+# Each run's seconds on the hosted Mac (nightly.yml), by which runs.sh deals them across its jobs.
 # The median of the passes in the nights 45213117376, 45431633247, 45648573492 and 45849137595
 # (11-23 to 11-26); a run that failed in all four has its failure's time, read off its job's Runs
 # step, or for sync-devices the about 200 s it passes in. A run not here counts as 120 s.

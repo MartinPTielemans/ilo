@@ -1,0 +1,1105 @@
+# Parts adapted from T3 Code (https://github.com/pingdotgg/t3code, MIT) at commit
+# 570d4b03eef879bd60be3d74444046858c94dacd: the change detection, the Check gate and the agent context budget.
+# Every pull request, merge group and push to main: deterministic builds and tests on hosted runners
+# alone. No job opens a window, starts Chromium or drives input (nightly.yml does), and each area runs
+# only when its files change (.github/scripts/ci-changes.cjs). Check, and Sign-off, are the required
+# checks; Check passes when each job passed or was skipped as its area didn't change. A job named
+# <area>-<what> counts under <area>.
+name: PR
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+    types: [checks_requested, destroyed]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number || github.event_name == 'merge_group' && format('queue-{0}', github.sha) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+
+jobs:
+  changes:
+    name: Changes
+    if: github.event.action != 'destroyed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      core_linux: ${{ steps.proven.outputs.core_linux }}
+      app_linux: ${{ steps.proven.outputs.app_linux }}
+      app_mac: ${{ steps.proven.outputs.app_mac }}
+      app_windows: ${{ steps.proven.outputs.app_windows }}
+      mac_syntax: ${{ steps.detect.outputs.mac_syntax }}
+      check_scripts: ${{ steps.detect.outputs.check_scripts }}
+      mobile_ios: ${{ steps.proven.outputs.mobile_ios }}
+      site: ${{ steps.detect.outputs.site }}
+      abi_breaking: ${{ steps.detect.outputs.abi_breaking }}
+      queued_heads: ${{ steps.detect.outputs.queued_heads }}
+      abi_heads: ${{ steps.detect.outputs.abi_heads }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/tree-proven.sh
+            .github/scripts/ci-changes.cjs
+            .github/scripts/ci-changes.test.cjs
+            .github/scripts/ci-changes.sh
+            .github/scripts/ci-changes-test.sh
+            .github/actions/ci-changes/
+            tools/core-same.sh
+            tools/core-same-test.sh
+            tools/nightly-commit.sh
+            tools/nightly-commit-test.sh
+            tools/nightly-release.sh
+            tools/nightly-release.py
+            tools/nightly-release-test.sh
+            tools/engine-fetch-test.sh
+            tools/update-order.py
+            tools/update-order-test.sh
+            app/platform/windows/package/version.sh
+            engine/fetch.sh
+            engine/core_syntax.py
+            engine/core_syntax_test.py
+            core/public/browser_core.h
+          sparse-checkout-cone-mode: false
+
+      - run: tools/core-same-test.sh
+      - run: tools/nightly-commit-test.sh
+      - run: tools/nightly-release-test.sh
+      - run: tools/engine-fetch-test.sh
+      - run: python3 engine/core_syntax_test.py
+      - run: tools/update-order-test.sh
+      - run: node --test .github/scripts/ci-changes.test.cjs
+      - run: .github/scripts/ci-changes-test.sh
+
+      - id: detect
+        uses: ./.github/actions/ci-changes
+
+      - id: proven
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAIN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          TREE: ${{ github.event.head_commit.tree_id }}
+          CORE_LINUX: ${{ steps.detect.outputs.core_linux }}
+          APP_LINUX: ${{ steps.detect.outputs.app_linux }}
+          APP_MAC: ${{ steps.detect.outputs.app_mac }}
+          APP_WINDOWS: ${{ steps.detect.outputs.app_windows }}
+          MOBILE_IOS: ${{ steps.detect.outputs.mobile_ios }}
+        run: |
+          for job in core_linux app_linux app_mac app_windows mobile_ios; do
+            case $job in
+              core_linux) needed=$CORE_LINUX proofs=ci-core_linux ;;
+              app_linux) needed=$APP_LINUX proofs='app-linux-fmt app-linux-test' ;;
+              app_mac) needed=$APP_MAC proofs=ci-app_mac ;;
+              app_windows) needed=$APP_WINDOWS proofs=app-windows-test ;;
+              mobile_ios) needed=$MOBILE_IOS proofs=ci-mobile_ios ;;
+            esac
+            if [ "$MAIN" = true ] && [ "$needed" = true ]; then
+              needed=false
+              for proof in $proofs; do
+                [ -n "$(.github/scripts/tree-proven.sh "$proof" "$TREE")" ] || needed=true
+              done
+            fi
+            echo "$job=$needed" >> "$GITHUB_OUTPUT"
+          done
+
+
+  sign-off:
+    name: Sign-off
+    if: >-
+      ${{ github.event_name != 'push' && github.event.action != 'destroyed' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const repo = { owner: context.repo.owner, repo: context.repo.repo };
+            let commits;
+            if (context.eventName === "pull_request") {
+              commits = await github.paginate(github.rest.pulls.listCommits, {
+                ...repo,
+                pull_number: context.payload.pull_request.number,
+                per_page: 100,
+              });
+            } else {
+              const base = context.payload.merge_group?.base_sha ?? context.payload.repository.default_branch;
+              const basehead = `${base}...${context.sha}`;
+              commits = [];
+              for (let page = 1; ; page++) {
+                const { data } = await github.rest.repos.compareCommitsWithBasehead({
+                  ...repo, basehead, per_page: 100, page,
+                });
+                commits.push(...data.commits);
+                if (data.commits.length < 100 || commits.length >= data.total_commits) break;
+              }
+            }
+
+            const own = commits.filter((c) => c.parents.length < 2);
+            const signedOff = /^Signed-off-by: \S.* <[^<>\s]+@[^<>\s]+>\s*$/m;
+            const coAuthor = /^co-authored-by:\s*([^<]*?)\s*(?:<([^<>\s]*)>)?\s*$/i;
+            const toolAddress =
+              /@(?:[\w-]+\.)*(?:anthropic\.com|openai\.com|cursor\.com|cognition\.ai)$|^(?:\d+\+)?(?:copilot|[\w-]+\[bot\])@users\.noreply\.github\.com$/i;
+            const toolName =
+              /^(?:claude code|claude (?:opus|sonnet|haiku|fable)\b.*|(?:github )?copilot|cursor agent|devin ai|chatgpt)$/i;
+            const toolCredit = (l) => {
+              const m = coAuthor.exec(l);
+              return m !== null && (toolAddress.test(m[2] || "") || toolName.test(m[1]));
+            };
+            const generated = /^\W*generated (with|by)\b.*\b(claude|anthropic|openai|codex|copilot|cursor|chatgpt|gpt|gemini|devin)\b/i;
+            const title =
+              /^((feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert|check|spike)(\([^()]+\))?!?: \S|Revert "|Reapply ")/;
+            const rules = [
+              {
+                breaks: (m) => !signedOff.test(m),
+                what: "no Signed-off-by line",
+                fix: "`git rebase --signoff <base>` adds yours to every commit (CONTRIBUTING.md#sign-off)",
+              },
+              {
+                breaks: (m) => m.split("\n").some((l) => toolCredit(l) || generated.test(l)),
+                what: 'a Co-Authored-By or "Generated with" line naming an AI tool',
+                fix: "authorship is human (CONTRIBUTING.md#sign-off): reword the commit without the line",
+              },
+              {
+                breaks: (m) => !title.test(m.split("\n")[0]),
+                what: "a title that isn't a conventional commit",
+                fix:
+                  "reword it as type(scope): the outcome in plain language, with a type of feat, fix, " +
+                  "docs, style, refactor, perf, test, build, ci, chore, revert, check or spike",
+              },
+            ];
+            let broken = 0;
+            for (const rule of rules) {
+              const found = own.filter((c) => rule.breaks(c.commit.message));
+              for (const c of found) {
+                core.error(`${c.sha.slice(0, 10)} "${c.commit.message.split("\n")[0]}": ${rule.what}. To fix: ${rule.fix}.`);
+              }
+              broken += found.length;
+            }
+            core.info(`${commits.length} commits, ${broken} problems.`);
+            if (broken > 0) {
+              core.setFailed(
+                "A commit above breaks a commit rule. Fix each as its line says, then push the branch again.",
+              );
+            }
+
+  core_linux:
+    if: >-
+      ${{ needs.changes.outputs.core_linux == 'true' }}
+    needs: changes
+    name: Core on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - id: pack
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=engine-linux-core-$(git config -f engine/pins.ini chromium.version)
+          full() {
+            echo "::notice::$1 So the core is compiled in a tree of its own."
+            echo "$1 So the core is compiled in a tree of its own." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          run= sha=
+          for artifact in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=20" \
+            --jq '.artifacts[] | select(.expired | not) | "\(.workflow_run.id),\(.workflow_run.head_sha)"'); do
+            ours=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${artifact%,*}" --jq '
+              (.path == ".github/workflows/engine.yml" or .path == ".github/workflows/engine-linux.yml") and .head_repository.full_name == $ENV.GITHUB_REPOSITORY
+              and (.event == "push" or .event == "schedule" or .event == "workflow_dispatch")')
+            if [ "$ours" = true ]; then
+              run=${artifact%,*} sha=${artifact#*,}
+              break
+            fi
+          done
+          [ -n "$run" ] || full "No Engine on Linux run has packed the core's headers for Chromium ${name#engine-linux-core-}."
+          git fetch -q --depth=1 --no-tags origin "$sha" || full "The pack's commit, $sha, can't be fetched."
+          changed=$(git diff --name-only "$sha" HEAD | grep -E \
+            '^engine/(pins\.ini|args\.gn|tree\.sh|check-linux\.sh|linux/|patches/ungoogled-chromium-portablelinux/)|^(core|engine/patches)/(.*/)?([^/]*\.(mojom|proto|pdl|idl|json5|gni?)|BUILD\.gn)$' || true)
+          [ -z "$changed" ] || full "Since the pack's commit, $sha, this changes what the pack can't follow: $(echo "$changed" | tr '\n' ' ')"
+          printf 'run=%s\nname=%s\nsha=%s\n' "$run" "$name" "$sha" >> "$GITHUB_OUTPUT"
+          echo "Checking against run $run's $name, built at $sha." | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: steps.pack.outputs.run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.pack.outputs.name }}
+          path: ${{ runner.temp }}/pack
+          run-id: ${{ steps.pack.outputs.run }}
+          github-token: ${{ github.token }}
+      - id: check
+        if: steps.pack.outputs.run != ''
+        name: Check against the pack
+        env:
+          SHA: ${{ steps.pack.outputs.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/built"
+          git archive "$SHA" engine/series engine/patches | tar -xf - -C "$RUNNER_TEMP/built"
+          zstd -dc "$RUNNER_TEMP/pack/core-syntax.tar.zst" | tar -xf - -C "$RUNNER_TEMP/pack"
+          status=0
+          python3 engine/core_syntax.py check --platform linux "$RUNNER_TEMP/pack" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/built/engine" || status=$?
+          [ "$status" != 3 ] || { echo full=true >> "$GITHUB_OUTPUT"; exit 0; }
+          exit "$status"
+
+      - if: steps.pack.outputs.run == '' || steps.check.outputs.full
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.26'
+          cache: false
+
+      - id: gperf
+        if: steps.pack.outputs.run == '' || steps.check.outputs.full
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/gperf
+          key: gperf_3.1-1build1_amd64
+      - if: (steps.pack.outputs.run == '' || steps.check.outputs.full) && steps.gperf.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/gperf"
+          cd "$RUNNER_TEMP/gperf"
+          deb=gperf_3.1-1build1_amd64.deb
+          for host in archive.ubuntu.com/ubuntu mirrors.edge.kernel.org/ubuntu azure.archive.ubuntu.com/ubuntu; do
+            if curl -fsS --retry 3 --max-time 60 -o "$deb" "http://$host/pool/universe/g/gperf/$deb" &&
+              echo "f6701027304592fe819d219a5ee00d8b56ba4b2a05a7623dd923f1884d595042  $deb" | sha256sum -c --quiet; then
+              echo "gperf from $host"
+              exit 0
+            fi
+            echo "::warning::gperf didn't come from $host, so the next host is tried (#2425)."
+          done
+          echo "::error::No host gave gperf 3.1-1build1 (#2425)."
+          exit 1
+      - if: (steps.pack.outputs.run == '' || steps.check.outputs.full) && steps.gperf.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/gperf
+          key: ${{ steps.gperf.outputs.cache-primary-key }}
+
+      - name: Install tools
+        if: steps.pack.outputs.run == '' || steps.check.outputs.full
+        run: |
+          sudo dpkg -i "$RUNNER_TEMP"/gperf/gperf_*.deb
+          for tool in clang-format ninja; do
+            command -v "$tool" >/dev/null || { echo "::error::The runner image no longer has $tool (#2425)."; exit 1; }
+            echo "$tool $("$tool" --version | head -1), from the runner image"
+          done
+          sudo npm install -g --prefix /usr esbuild typescript
+
+      - name: Make room
+        if: steps.pack.outputs.run == '' || steps.check.outputs.full
+        run: |
+          df -h / /mnt
+          sudo mkdir /mnt/work
+          sudo chown "$USER" /mnt/work
+
+      - if: steps.pack.outputs.run == '' || steps.check.outputs.full
+        run: engine/check-linux.sh /mnt/work
+      - uses: ./.github/actions/tree-proof
+        with:
+          job: ci-core_linux
+
+  core_linux-mac:
+    if: >-
+      ${{ needs.changes.outputs.core_linux == 'true' }}
+    needs: changes
+    name: Core's Mac syntax
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            core
+            engine/core_syntax.py
+            engine/fetch.sh
+            engine/pins.ini
+            engine/prebuilt.ini
+            engine/series
+            engine/patches
+            tools/core-same.sh
+
+      - id: find
+        run: |
+          set -o pipefail
+          version=$(git config -f engine/pins.ini chromium.version)
+          major=${version%%.*}
+          case $major in
+            '' | *[!0-9]*)
+              echo "::error::engine/pins.ini's chromium.version, '$version', names no Chromium major."
+              exit 1
+              ;;
+          esac
+          targets() {
+            git show "$1:core/BUILD.gn" | awk '
+              /^[[:space:]]*(mojom|proto_library)\(/ { on = 1 }
+              on { print; depth += gsub(/\{/, "{") - gsub(/\}/, "}"); if (depth <= 0 && /\}/) on = 0 }'
+          }
+          gap() {
+            echo "::error::$1"
+            echo "$1" >> "$GITHUB_STEP_SUMMARY"
+            exit 3
+          }
+          status=0
+          sha=$(engine/fetch.sh commit 2>"$RUNNER_TEMP/fetch.log") || status=$?
+          case $status in
+          0) ;;
+          2)
+            echo "::notice::$(sed 's/^fetch: //' "$RUNNER_TEMP/fetch.log") So nothing is checked."
+            exit 0
+            ;;
+          *)
+            cat "$RUNNER_TEMP/fetch.log" >&2
+            exit 1
+            ;;
+          esac
+          tag=engine-mac-${sha::12}
+          built=$(git config --blob "$sha:engine/pins.ini" chromium.version)
+          if [ "${built%%.*}" != "$major" ]; then
+            echo "::notice::The Mac engine engine/fetch.sh takes for this branch, $tag, is Chromium $built, and pins.ini names $version, so no pack of Chromium $major's headers is checked against yet."
+            exit 0
+          fi
+          repo=$(git config -f engine/prebuilt.ini prebuilt.repository)
+          url=$repo/releases/download/$tag/core-syntax.tar.zst
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/core-syntax.tar.zst.sha256" "$url.sha256" ||
+            gap "The Mac engine engine/fetch.sh takes for this branch, $tag, has no core-syntax.tar.zst in its release, so the core can't be checked here until tools/mac-engine-publish.sh adds it to a Mac engine in this branch's history."
+          names=$(git diff --no-renames --name-only "$sha" HEAD -- core)
+          changes=$(grep -E '\.(mojom|proto|pdl|idl|json5)$' <<<"$names" || true)
+          [ "$(targets "$sha")" = "$(targets HEAD)" ] ||
+            changes=$(printf '%s\n' "$changes" "core/BUILD.gn's generator targets" | grep -v '^$')
+          [ -z "$changes" ] ||
+            gap "This branch's core needs a newer pack: since $tag's, built at $sha, it changes $(paste -sd ',' - <<<"$changes" | sed 's/,/, /g'), and the pack holds headers generated from them as that engine had them. So the core can't be checked here until a Mac engine built with them is published."
+          printf 'sha=%s\nurl=%s\n' "$sha" "$url" >> "$GITHUB_OUTPUT"
+          echo "Checking against $tag's core-syntax.tar.zst, built at $sha." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - if: steps.find.outputs.sha != ''
+        name: The pack
+        env:
+          URL: ${{ steps.find.outputs.url }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/pack/core-syntax.tar.zst" "$URL"
+          echo "$(cat "$RUNNER_TEMP/core-syntax.tar.zst.sha256")  $RUNNER_TEMP/pack/core-syntax.tar.zst" | shasum -a 256 -c
+
+      - if: steps.find.outputs.sha != ''
+        name: The engine's patches
+        env:
+          SHA: ${{ steps.find.outputs.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/built"
+          git archive "$SHA" engine/series engine/patches | tar -xf - -C "$RUNNER_TEMP/built"
+
+      - if: steps.find.outputs.sha != ''
+        name: Check
+        run: |
+          zstd -dc "$RUNNER_TEMP/pack/core-syntax.tar.zst" | tar -xf - -C "$RUNNER_TEMP/pack"
+          sdk=$(grep -m1 -oE 'MacOSX[0-9.]+\.sdk' "$RUNNER_TEMP/pack/src/out/Release/obj/browser_core/browser_core.ninja")
+          sdk=${sdk#MacOSX}
+          sdk=${sdk%.sdk}
+          [ ! -d "/Applications/Xcode_$sdk.app" ] || sudo xcode-select --switch "/Applications/Xcode_$sdk.app"
+          python3 engine/core_syntax.py check "$RUNNER_TEMP/pack" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/built/engine"
+
+  app_linux-fmt:
+    needs: changes
+    if: >-
+      ${{ needs.changes.outputs.app_linux == 'true' }}
+    name: UI on Linux, rustfmt
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup component add rustfmt
+      - run: git ls-files -z 'app/*.rs' | xargs -0 rustfmt --check
+      - uses: ./.github/actions/tree-proof
+        with:
+          job: app-linux-fmt
+
+  app_linux:
+    needs: changes
+    if: >-
+      ${{ needs.changes.outputs.app_linux == 'true' }}
+    name: UI on Linux
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libclang-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
+      - run: rustup update stable --no-self-update
+
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: app-linux-${{ hashFiles('app/Cargo.lock', 'app/linux/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}
+          restore-keys: app-linux-
+
+      - run: git ls-files -z . ../core/public | xargs -0 touch
+
+      - run: ./setup.sh
+      - run: cargo test --release --lib
+      - id: gpui-linux
+        name: Does this change GPUI's Linux code?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || 'main' }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if ! compare=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" \
+            --jq '"\(.files | length) \(.commits | length) \(.total_commits)", .files[].filename'); then
+            echo "Compare didn't answer, so the tests run."
+            echo "changed=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          read -r files commits total <<< "$compare"
+          if [ "$files" -ge 300 ] || [ "$commits" -lt "$total" ]; then
+            echo "Compare named $files files and $commits of $total commits, a list that may be cut short, so the tests run."
+            echo "changed=1" >> "$GITHUB_OUTPUT"
+          elif tail -n +2 <<< "$compare" | grep -qE '^app/(patches/gpui-linux-embedded\.patch$|platform/linux/)'; then
+            echo "changed=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: GPUI's Linux tests
+        if: steps.gpui-linux.outputs.changed
+        working-directory: app/.deps/zed
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: cargo test --release -p gpui_linux --lib --target-dir "$RUNNER_TEMP/gpui-linux"
+      - name: Is linux/Cargo.lock seeded from Cargo.lock?
+        run: |
+          cargo metadata --locked --format-version 1 --manifest-path linux/Cargo.toml >/dev/null || {
+            echo "::error file=app/linux/Cargo.lock::app/linux/Cargo.lock is behind app/Cargo.lock. In app/, run: cp Cargo.lock linux/Cargo.lock && cargo metadata --format-version 1 --manifest-path linux/Cargo.toml >/dev/null, and commit linux/Cargo.lock."
+            exit 1
+          }
+      - run: cargo check --release --locked --manifest-path linux/Cargo.toml --target-dir target
+      - run: cargo build --release --bin preview
+      - run: cargo check --release --tests
+      - run: cargo test --release --bin preview
+      - uses: ./.github/actions/tree-proof
+        with:
+          job: app-linux-test
+
+      - if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - id: parity-tools
+        if: github.event_name == 'push'
+        continue-on-error: true
+        uses: ./.github/actions/apt-install
+        with:
+          packages: sway grim xwayland imagemagick mesa-vulkan-drivers
+          options: --no-install-recommends
+      - name: Capture the parity screens
+        if: steps.parity-tools.outcome == 'success'
+        continue-on-error: true
+        run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          ../tools/parity.sh target/release/preview ../parity
+
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'push'
+        with:
+          name: parity-linux
+          path: parity/
+          if-no-files-found: ignore
+
+  app_mac:
+    if: >-
+      ${{ needs.changes.outputs.app_mac == 'true' }}
+    needs: changes
+    name: UI on macOS
+    permissions:
+      contents: read
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - run: rustup update stable --no-self-update
+
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: app-mac-${{ hashFiles('app/Cargo.lock', 'app/setup.sh', 'app/patches/**') }}
+          restore-keys: app-mac-
+
+      - run: ./setup.sh ui
+      - run: cargo test --release --lib
+      - run: cargo check --release --bin Browser
+      - uses: ./.github/actions/tree-proof
+        with:
+          job: ci-app_mac
+
+      - if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  app_windows:
+    needs: changes
+    if: >-
+      ${{ needs.changes.outputs.app_windows == 'true' }}
+    name: UI on Windows
+    permissions:
+      contents: read
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v4
+
+      - run: rustup update stable --no-self-update
+
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: app-windows-${{ hashFiles('app/Cargo.lock', 'app/setup.sh', 'app/patches/**') }}
+          restore-keys: app-windows-
+
+      - run: ./setup.sh
+      - run: cargo test --release --lib
+      - id: gpui-windows
+        name: Does this change GPUI's Windows code?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || 'main' }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if ! compare=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" \
+            --jq '"\(.files | length) \(.commits | length) \(.total_commits)", .files[].filename'); then
+            echo "Compare didn't answer, so the tests run."
+            echo "changed=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          read -r files commits total <<< "$compare"
+          if [ "$files" -ge 300 ] || [ "$commits" -lt "$total" ]; then
+            echo "Compare named $files files and $commits of $total commits, a list that may be cut short, so the tests run."
+            echo "changed=1" >> "$GITHUB_OUTPUT"
+          elif tail -n +2 <<< "$compare" | grep -qE '^app/patches/gpui-windows-embedded\.patch$'; then
+            echo "changed=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: GPUI's Windows device recovery tests
+        if: steps.gpui-windows.outputs.changed
+        working-directory: app/.deps/zed
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: cargo test --release -p gpui_windows --lib device_recovery --target-dir "$RUNNER_TEMP/gpui-windows"
+      - run: cargo build --release --bin preview
+      - run: cargo build --release --bin mcp-bridge --bin ilo-command
+      - name: Is windows/Cargo.lock seeded from Cargo.lock?
+        run: |
+          cargo metadata --locked --format-version 1 --manifest-path windows/Cargo.toml >/dev/null || {
+            echo "::error file=app/windows/Cargo.lock::app/windows/Cargo.lock is behind app/Cargo.lock. In app/, run: cp Cargo.lock windows/Cargo.lock && cargo metadata --format-version 1 --manifest-path windows/Cargo.toml >/dev/null, and commit windows/Cargo.lock."
+            exit 1
+          }
+      - run: cargo check --release --locked --manifest-path windows/Cargo.toml --target-dir target
+      - uses: ./.github/actions/tree-proof
+        with:
+          job: app-windows-test
+
+      - if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Capture the parity screens
+        if: github.event_name == 'push'
+        continue-on-error: true
+        run: |
+          powershell.exe -NoProfile -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force' ||
+            echo "::warning title=Parity captures::The desktop stays at its own size"
+          command -v magick >/dev/null || echo "::warning title=Parity captures::The image has no ImageMagick, so there's no sheet"
+          ../tools/parity.sh target/release/preview.exe ../parity
+
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'push'
+        with:
+          name: parity-windows
+          path: parity/
+          if-no-files-found: ignore
+
+  mac_syntax:
+    if: >-
+      ${{ needs.changes.outputs.mac_syntax == 'true' }}
+    needs: changes
+    name: Mac syntax
+    permissions:
+      contents: read
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            app/platform
+            app/setup.sh
+            core/public
+
+      - name: Fetch Sparkle
+        run: |
+          eval "$(grep -E '^  SPARKLE(_SHA256)?=' app/setup.sh)"
+          curl -sSfL "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE/Sparkle-$SPARKLE.tar.xz" -o "$RUNNER_TEMP/sparkle.tar.xz"
+          echo "$SPARKLE_SHA256  $RUNNER_TEMP/sparkle.tar.xz" | shasum -a 256 -c
+          mkdir "$RUNNER_TEMP/Sparkle"
+          tar xJf "$RUNNER_TEMP/sparkle.tar.xz" -C "$RUNNER_TEMP/Sparkle"
+
+      - name: Check
+        run: |
+          status=0
+          for file in app/platform/mac/*.mm; do
+            echo "::group::$file"
+            if ! xcrun clang++ -fsyntax-only -target arm64-apple-macos11 -std=c++20 -fobjc-arc \
+                -Wall -Wextra -DNDEBUG -Icore/public -F"$RUNNER_TEMP/Sparkle" "$file" 2> "$RUNNER_TEMP/out"; then
+              status=1
+            fi
+            cat "$RUNNER_TEMP/out"
+            echo "::endgroup::"
+            sed -nE 's/^([^:]+):([0-9]+):([0-9]+): (fatal )?error: (.*)$/::error file=\1,line=\2,col=\3::\5/p' "$RUNNER_TEMP/out"
+          done
+          exit $status
+
+  mac_syntax-update-order:
+    if: >-
+      ${{ needs.changes.outputs.mac_syntax == 'true' }}
+    needs: changes
+    name: Mac syntax, update order
+    permissions:
+      contents: read
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/update-order.py
+            tools/update-order-test.sh
+            app/platform/windows/package/version.sh
+            app/setup.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Fetch Sparkle
+        run: |
+          eval "$(grep -E '^  SPARKLE(_SHA256)?=' app/setup.sh)"
+          curl -sSfL "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE/Sparkle-$SPARKLE.tar.xz" -o "$RUNNER_TEMP/sparkle.tar.xz"
+          echo "$SPARKLE_SHA256  $RUNNER_TEMP/sparkle.tar.xz" | shasum -a 256 -c
+          mkdir "$RUNNER_TEMP/Sparkle"
+          tar xJf "$RUNNER_TEMP/sparkle.tar.xz" -C "$RUNNER_TEMP/Sparkle"
+
+      - run: SPARKLE_FRAMEWORKS=$RUNNER_TEMP/Sparkle tools/update-order-test.sh
+
+  check_scripts:
+    if: >-
+      ${{ needs.changes.outputs.check_scripts == 'true' }}
+    name: bash 3.2
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/bash32
+          key: bash-3.2.57-ubuntu-24.04
+
+      - name: Build bash 3.2.57
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO https://ftp.gnu.org/gnu/bash/bash-3.2.57.tar.gz
+          echo '3fa9daf85ebf35068f090ce51283ddeeb3c75eb5bc70b1a4a7cb05868bfe06a4  bash-3.2.57.tar.gz' | sha256sum -c
+          tar xzf bash-3.2.57.tar.gz
+          cd bash-3.2.57
+          ./configure --without-bash-malloc --disable-nls -q
+          make -j"$(nproc)" -s
+          mkdir -p ~/bash32 && cp bash ~/bash32/
+
+      - if: ${{ steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/bash32
+          key: bash-3.2.57-ubuntu-24.04
+
+      - name: Parse each script as the Mac would
+        run: |
+          status=0
+          shopt -s nullglob
+          for file in app/check.sh app/check/*.sh app/check/*/*.sh .github/sparkle-mac-proof/*.sh .github/scripts/runs.sh .github/scripts/main-check.sh .github/scripts/main-check-test.sh; do
+            [ "$file" = app/check/git-bash.sh ] && continue
+            if [ "$(head -n 1 "$file")" = '#!/bin/bash' ]; then mode=; else mode=--posix; fi
+            ~/bash32/bash $mode -n "$file" || { echo "::error file=$file::bash 3.2 can't parse it"; status=1; }
+            if [ -n "$mode" ]; then
+              dash -n "$file" || { echo "::error file=$file::Linux's sh, dash, can't parse it"; status=1; }
+            fi
+          done
+          if grep -nE '^[^#]*(declare -A|local -A|typeset -A|\<mapfile\>|\<readarray\>|\<coproc\>|\$\{[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?(,|\^))' app/check.sh app/check/*.sh app/check/*/*.sh .github/sparkle-mac-proof/*.sh .github/scripts/runs.sh .github/scripts/main-check.sh .github/scripts/main-check-test.sh; then
+            echo "::error::bash 4 features above, which the Mac's bash 3.2 lacks"
+            status=1
+          fi
+          exit $status
+
+      - name: Report main's red runs in one issue per workflow
+        run: BASH_UNDER_TEST=~/bash32/bash ~/bash32/bash .github/scripts/main-check-test.sh
+
+      - name: A run on main that checked nothing doesn't pass
+        run: BASH_UNDER_TEST=~/bash32/bash ~/bash32/bash .github/scripts/main-check-seen-test.sh
+
+      - name: Each run in one job's share
+        run: |
+          runs() { ~/bash32/bash .github/scripts/runs.sh "$@"; }
+          all=$(runs all)
+          status=0
+          for os in mac windows; do
+            file=.github/workflows/nightly.yml
+            times=
+            case $os in
+            mac)
+              times=.github/scripts/runs-mac.tsv
+              counts='1 2 3 4 5;1 2 3 4 5'
+              grep -q 'RUN_TIMES: ../.github/scripts/runs-mac.tsv' "$file" ||
+                { echo "::error file=$file::The check job doesn't deal by .github/scripts/runs-mac.tsv"; status=1; }
+              ;;
+            windows) counts=$(sed -n "s/.*inputs.runs == 'all' && '\[\([0-9, ]*\)\]' || inputs.runs == '' && '\[\([0-9, ]*\)\]'.*/\1;\2/p" "$file") ;;
+            esac
+            [ -n "$counts" ] || { echo "::error file=$file::No shard matrix for runs=all and the default runs"; status=1; continue; }
+            case $os in
+            mac)
+              vm=$(sed -n "s/^ *VM_RUNS: '\(.*\)'$/\1/p" "$file")
+              default=
+              for run in $(sh app/check.sh --runs default); do
+                case " $vm " in *" $run "*) ;; *) default="$default $run" ;; esac
+              done
+              ;;
+            windows) default=$(awk '/^ *WINDOWS_RUNS: >-$/ { on = 1; next } on && !/^        / { exit } on' "$file") ;;
+            esac
+            for list in all default; do
+              if [ "$list" = all ]; then todo=$all ofs=${counts%;*}; else todo=$default ofs=${counts#*;}; fi
+              [ "$os" = mac ] || ofs=$(echo "$ofs" | tr ',' '\n' | grep -c .)
+              todo=" $(echo $todo) "
+              for of in $ofs; do
+                shares=
+                sizes=
+                for n in $(seq "$of"); do
+                  share=$(RUN_TIMES=$times runs shard "$n" "$of" $todo)
+                  shares="$shares $share"
+                  done=0
+                  for run in $share; do
+                    case $todo in *" $run "*) done=$((done + 1)) ;; esac
+                  done
+                  sizes="$sizes $done"
+                done
+                for run in $all; do
+                  count=$(printf '%s\n' $shares | grep -cxF -- "$run" || true)
+                  case $count in
+                  1) ;;
+                  0) echo "::error file=$file::$os, $list runs over $of jobs: $run is in no job's share" ;;
+                  *) echo "::error file=$file::$os, $list runs over $of jobs: $run is in $count jobs' shares" ;;
+                  esac
+                  [ "$count" = 1 ] || status=1
+                done
+                for run in $todo; do
+                  case " $all " in
+                  *" $run "*) ;;
+                  *)
+                    echo "::error file=$file::$os, $list runs: $run, which check.sh doesn't have, is in no job's share"
+                    status=1
+                    ;;
+                  esac
+                done
+                echo "$os, $list runs over $of jobs, runs done in each:$sizes"
+              done
+            done
+          done
+          exit $status
+
+  check_scripts-lints:
+    name: lints
+    if: >-
+      ${{ needs.changes.outputs.check_scripts == 'true' && (github.event_name != 'schedule') }}
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -I tools/check-lints.py
+          python3 -I tools/check-lints-test.py
+      - name: The quarantine lists' format
+        run: sh app/check/quarantine.sh lint --format
+
+  mobile_ios:
+    name: ilo for iPhone
+    needs: changes
+    if: needs.changes.outputs.mobile_ios == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/extras.yml
+    with:
+      ios: true
+
+  site:
+    name: Site
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/extras.yml
+    with:
+      site: true
+      deploy: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  docs-budget:
+    name: Agent context budget
+    if: >-
+      ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_REF: ${{ github.head_ref }}
+      COMMITS: ${{ github.event.pull_request.commits }}
+      SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - id: docs
+        name: Does this change agent context?
+        run: |
+          if git diff --name-only HEAD^1 HEAD | grep -qE '\.md$|^tools/agent-context(-test)?\.sh$'; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Source files over 2,000 lines
+        if: steps.docs.outputs.changed
+        run: |
+          tools/agent-context-test.sh
+          tools/agent-context.sh --source HEAD | tee "$RUNNER_TEMP/source"
+          { echo '```'; cat "$RUNNER_TEMP/source"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare with the base
+        if: steps.docs.outputs.changed
+        run: |
+          echo "Base:"; tools/agent-context.sh HEAD^1 | tee "$RUNNER_TEMP/base"
+          echo "This pull request:"; tools/agent-context.sh HEAD | tee "$RUNNER_TEMP/head"
+          base=$(awk '$2 == "total" { print $1 }' "$RUNNER_TEMP/base")
+          head=$(awk '$2 == "total" { print $1 }' "$RUNNER_TEMP/head")
+          if [ "$head" -le "$base" ]; then
+            echo "Agent context is not larger than the base ($base -> $head bytes)."
+            exit 0
+          fi
+          echo "Agent context grew: $base -> $head bytes (+$((head - base)))."
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq 'any(.[]; .name == "agent-context-increase")')" = true ]; then
+            echo "Accepted by the agent-context-increase label."
+            exit 0
+          fi
+          version=$(git show HEAD^1:app/Cargo.toml | sed -n 's/^version = "\([0-9.]*\)"$/\1/p' | head -1)
+          IFS=. read -r major minor patch <<<"$version"
+          release=${HEAD_REF#batch/}
+          case ${release##*-} in
+            "$release") ;;
+            '' | *[!0-9]*) release= ;;
+            *) release=${release%-*} ;;
+          esac
+          case $release in
+            "$major.$minor.$((patch + 1))" | "$major.$((minor + 1)).0" | "$((major + 1)).0.0") next=1 ;;
+            *) next= ;;
+          esac
+          if [ "$HEAD_REF" != "${HEAD_REF#batch/}" ] && [ -n "$version" ] && [ -n "$next" ] &&
+            [ "$COMMITS" = 1 ] && [ "$SAME_REPO" = true ]; then
+            echo "Accepted as $release's release squash, whose folded PRs each passed this on their own."
+            exit 0
+          fi
+          echo "::error file=AGENTS.md::Agent context grew by $((head - base)) bytes. Cut the added text, or ask a maintainer to add the agent-context-increase label, then re-run this job."
+          exit 1
+
+  docs-ticks:
+    if: >-
+      ${{ github.event_name == 'pull_request' }}
+    name: Parity ticks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Rows whose tick changed
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          git diff --quiet HEAD^1 HEAD -- docs/ux-parity.md && exit 0
+          case "$HEAD_REF" in
+            docs/parity-ticks-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) echo "the day's ticks PR"; exit 0 ;;
+          esac
+          git diff -U0 HEAD^1 HEAD -- docs/ux-parity.md | python3 -I -c '
+          import re, sys
+          rows = {}
+          path = None
+          for line in sys.stdin:
+              if line.startswith("+++ "):
+                  path = line[6:].strip()
+                  continue
+              row = re.match(r"([-+])\| *(\[.\]) *\|+ *([^|]*?) *\|", line)
+              if row:
+                  side, done, item = row.groups()
+                  rows.setdefault((path, item), {})[side] = done
+          changed = [(path, item, ticks.get("-"), ticks.get("+")) for (path, item), ticks in rows.items()
+                     if (len(ticks) == 2 and ticks["-"] != ticks["+"])
+                     or (ticks.get("-") == "[ ]" and "+" not in ticks)]
+          for path, item, was, now in changed:
+              change = f"{was} to {now}" if now is not None else "removed"
+              print(f"::error file={path}::{item}: {change}. Name the row on the PR body\x27s "
+                    "Parity: line; the daily docs/parity-ticks-<date> PR ticks or removes it (#2204).")
+          sys.exit(1 if changed else 0)
+          '
+
+  check:
+    name: Check
+    if: always() && github.event.action != 'destroyed'
+    needs: [changes, core_linux, core_linux-mac, app_linux-fmt, app_linux, app_mac, app_windows, mac_syntax, mac_syntax-update-order, check_scripts, check_scripts-lints, mobile_ios, site]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e '.changes.outputs as $gates
+            | all(to_entries[];
+                .value.result == "success"
+                or (.value.result == "skipped" and $gates[.key | split("-")[0]] == "false"))' > /dev/null
+
+      - name: Hold a PR that breaks the core ABI or changes the look
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          ABI_BREAKING: ${{ needs.changes.outputs.abi_breaking }}
+          QUEUED_HEADS: ${{ needs.changes.outputs.queued_heads }}
+          ABI_HEADS: ${{ needs.changes.outputs.abi_heads }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
+            gh pr list --repo "$GITHUB_REPOSITORY" --base main --state open --limit 1000 \
+              --json number,headRefOid --jq '.[] | "\(.headRefOid) \(.number)"' |
+              awk -v heads="$QUEUED_HEADS" 'BEGIN { split(heads, h, " "); for (i in h) queued[h[i]] } $1 in queued' > held.txt
+            if [ -z "$QUEUED_HEADS" ] || [ "$(wc -l < held.txt)" -ne "$(wc -w <<< "$QUEUED_HEADS")" ]; then
+              echo "::error::The merge group's PRs (heads: ${QUEUED_HEADS:-none}) aren't all open PRs, so their labels can't be read."
+              exit 1
+            fi
+          else
+            [ -n "$PR" ] || PR=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+              --jq '[.[] | select(.state == "open" and .head.sha == env.GITHUB_SHA) | .number][0] // empty')
+            [ -n "$PR" ] || { echo "No open PR has ${GITHUB_SHA:0:12} as its head, so nothing is held."; exit 0; }
+            echo "$GITHUB_SHA $PR" > held.txt
+            [ "$ABI_BREAKING" != true ] || ABI_HEADS=$GITHUB_SHA
+          fi
+          status=0
+          while read -r head pr <&3; do
+            labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$pr/labels" --jq '.[].name')
+            if grep -qx needs-look <<< "$labels"; then
+              echo "::error::#$pr has needs-look: it changes the look, so it waits for the owner to look at it and remove the label."
+              status=1
+            fi
+            case " $ABI_HEADS " in
+              *" $head "*)
+                if ! grep -qx engine-ready <<< "$labels"; then
+                  echo "::error::#$pr breaks the core/public/browser_core.h ABI, so it waits for an engine built from it: the owner or the engine workflow adds engine-ready once one is published."
+                  status=1
+                fi
+                ;;
+            esac
+          done 3< held.txt
+          exit $status

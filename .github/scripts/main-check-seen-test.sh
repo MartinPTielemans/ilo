@@ -68,7 +68,7 @@ main_check() {
   shift
   : > "$fx/output"
   out=$(cd "$here" && PATH=$scratch/bin:$PATH FIXTURES=$fx MAIN_CHECK_DRY=1 GITHUB_REPOSITORY=o/r \
-    GITHUB_SERVER_URL=https://github.com GITHUB_RUN_ID=2 GITHUB_WORKFLOW="Check on macOS" GITHUB_SHA=abc \
+    GITHUB_SERVER_URL=https://github.com GITHUB_RUN_ID=2 GITHUB_WORKFLOW="${TEST_WORKFLOW:-Check on macOS}" GITHUB_SHA=abc \
     GITHUB_REF_NAME=main GITHUB_EVENT_NAME=$event GITHUB_OUTPUT=$fx/output GITHUB_STEP_SUMMARY=$fx/summary \
     "$bash" .github/scripts/main-check.sh "$@" 2>&1) || code=$?
   printf '%s\n%s\nexit=%s\n' "$out" "$(cat "$fx/output")" "$code"
@@ -109,5 +109,15 @@ out=$(main_check schedule report success false)
 reject "a pass with no engine found closes no issue" "$out" 'gh issue close'
 out=$(main_check schedule report success true)
 expect "a pass that checked closes the issue" "$out" 'gh issue close 9 '
+
+linux_ran='{"name":"check on linux","conclusion":"success","steps":[{"name":"Runs","conclusion":"success"}]}'
+mac_idle='{"name":"build on mac","conclusion":"skipped","steps":[]},{"name":"check on mac","conclusion":"skipped","steps":[]}'
+fixture nightly success "$linux_ran,$mac_idle"
+out=$(CHECK_ON=' on linux' main_check schedule seen)
+expect "in a run that checks each OS, an OS that checked the commit is seen" "$out" '^seen=true$'
+out=$(CHECK_ON=' on mac' main_check schedule seen)
+expect "and another OS of that run, which checked nothing, isn't" "$out" '^seen=false$'
+out=$(CHECK_ON=' on mac' CHECK_TITLE='Check on macOS' TEST_WORKFLOW=Nightly main_check schedule report success true)
+expect "an OS's issue keeps its own title in a run that checks each OS" "$out" 'gh issue close 9 '
 
 exit $status

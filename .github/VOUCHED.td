@@ -1,4 +1,4 @@
-# Who woven trusts. pr-vouch.yml labels each pull request with its author's standing here, read
+# Who woven trusts. triage.yml labels each pull request with its author's standing here, read
 # from main through mitchellh/vouch (https://github.com/mitchellh/vouch). Collaborators with
 # write access count as vouched without a line. CONTRIBUTING.md says how to get vouched.
 # Adapted from T3 Code (https://github.com/pingdotgg/t3code, MIT) at commit

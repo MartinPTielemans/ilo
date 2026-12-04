@@ -1,8 +1,37 @@
-name: ilo for iPhone
+# The site and the iPhone app. pr.yml and release.yml call this; run it by hand for either one.
+name: Extras
 
 on:
   workflow_call:
+    inputs:
+      site:
+        description: Check the site
+        type: boolean
+        default: false
+      deploy:
+        description: Deploy the site after its checks
+        type: boolean
+        default: false
+      ios:
+        description: Test the iPhone app
+        type: boolean
+        default: false
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: false
+      CLOUDFLARE_ACCOUNT_ID:
+        required: false
   workflow_dispatch:
+    inputs:
+      job:
+        description: The site, checked and deployed, or the iPhone app's tests
+        type: choice
+        options: [site, ios]
+        default: site
+      live:
+        description: Deploy wovenbrowser.com, rather than upload a preview
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -11,7 +40,136 @@ env:
   ILO_SERVER_COMMIT: 882f2736e5a3b228543ae33b821aeeb52f80426d
 
 jobs:
-  sync:
+  site:
+    if: >-
+      ${{ (inputs.site || inputs.job == 'site') }}
+    name: Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'release' && 'refs/heads/main' || github.sha }}
+          persist-credentials: false
+          sparse-checkout: site
+
+      - id: commit
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          node-version: "24"
+          working-directory: site
+          cache: true
+          cache-dependency-path: site/pnpm-lock.yaml
+
+      - working-directory: site
+        run: |
+          vp check
+          vp test
+          vp build
+
+  site-deploy:
+    name: Deploy
+    needs: site
+    if: >-
+      ${{ inputs.deploy || inputs.job == 'site' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: wovenbrowser.com
+    concurrency:
+      group: site-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Switch
+        id: switch
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SITE_DEPLOY: ${{ vars.SITE_DEPLOY }}
+          LIVE: ${{ inputs.live }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$ACCOUNT" ]; then
+            if [ "$SITE_DEPLOY" = live ]; then
+              echo "::error::SITE_DEPLOY is live, but this job has no CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID: the wovenbrowser.com environment needs both, and a workflow calling extras.yml has to pass them (docs/releasing.md). Nothing is deployed."
+              exit 1
+            fi
+            echo "::notice::No CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID in the wovenbrowser.com environment (docs/releasing.md), so nothing is deployed."
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::The site deploys from main only, not $GITHUB_REF."
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$LIVE" != true ]; then
+            echo "mode=preview" >> "$GITHUB_OUTPUT"
+          elif [ "$SITE_DEPLOY" = live ]; then
+            echo "mode=live" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The wovenbrowser.com environment's SITE_DEPLOY isn't live (docs/releasing.md), so nothing is deployed."
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: ${{ steps.switch.outputs.mode != 'none' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.site.outputs.commit }}
+          persist-credentials: false
+          sparse-checkout: site
+
+      - name: Releases and counts
+        if: ${{ steps.switch.outputs.mode != 'none' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]
+            | select((.draft | not) and (.prerelease | not) and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")))
+            | .tag_name' | sed 's/^v//' | sort -V | tr '\n' ' ')
+          published=${published:-none}
+          echo "WOVEN_PUBLISHED=$published" >> "$GITHUB_ENV"
+          echo "Published: $published" >> "$GITHUB_STEP_SUMMARY"
+          node site/tools/numbers.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - if: ${{ steps.switch.outputs.mode != 'none' }}
+        uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          node-version: "24"
+          working-directory: site
+          run-install: false
+
+      - name: Install
+        if: ${{ steps.switch.outputs.mode != 'none' }}
+        working-directory: site
+        run: vp install --frozen-lockfile
+
+      - name: Build
+        if: ${{ steps.switch.outputs.mode != 'none' }}
+        working-directory: site
+        run: |
+          : "${WOVEN_PUBLISHED:?The Releases and counts step sets it; a build without it would publish every dated entry}"
+          vp build
+
+      - name: Deploy
+        if: ${{ steps.switch.outputs.mode != 'none' }}
+        working-directory: site
+        env:
+          MODE: ${{ steps.switch.outputs.mode }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ "$MODE" = live ]; then
+            vp exec wrangler deploy
+          else
+            vp exec wrangler deploy --env preview
+          fi
+
+  ios-sync:
+    if: >-
+      ${{ (inputs.ios || inputs.job == 'ios') }}
     name: IloSync's tests
     runs-on: macos-26
     timeout-minutes: 45
@@ -63,7 +221,9 @@ jobs:
             sed 's/^[[:space:]]*/- IloSync: /' >> "$GITHUB_STEP_SUMMARY" || true
           exit "$status"
 
-  app:
+  ios-app:
+    if: >-
+      ${{ (inputs.ios || inputs.job == 'ios') }}
     name: The app's tests and Release compile
     runs-on: xcode-27
     timeout-minutes: 90
@@ -184,9 +344,9 @@ jobs:
           path: ${{ runner.temp }}/ilo-tests*.xcresult
           retention-days: 7
 
-  proven:
+  ios-proven:
     name: Both passed
-    needs: [sync, app]
+    needs: [ios-sync, ios-app]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

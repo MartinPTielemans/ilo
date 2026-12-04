@@ -6,22 +6,49 @@ on:
   release:
     types: [published]
   schedule:
-    - cron: '0 */6 * * *'
+    - cron: '0 6 * * *'
   workflow_dispatch:
     inputs:
+      job:
+        description: >-
+          A release, or one of the release's probes: Mac symbols, the signed Mac's checks, the Windows
+          release's smoke test or winget manifests, the Sparkle update proof, or the DMG's window
+        type: choice
+        options: [release, symbols, signed-probe, smoke-windows, winget, sparkle-proof, dmg-window]
+        default: release
       tag:
-        description: The release's tag, v<version>, or woven-nightly, or woven-nightly-<name> to try the nightly
-        required: true
+        description: >-
+          The release's tag: v<version>, or woven-nightly, or woven-nightly-<name> to try the nightly.
+          signed-probe takes a nightly's v<version>-nightly.<build> too; smoke-windows and winget take the latest when empty
+        default: ''
+      runs:
+        description: signed-probe's check runs, as check.sh names them, separated by spaces
+        default: passkeys profiles
+      version:
+        description: symbols' version, whose reports to name, such as 0.1.16
+        default: ''
+      engine:
+        description: symbols' engine release, such as engine-mac-8a407c5159d1, which fetch.sh must pick at the version's tag
+        default: ''
+      tree:
+        description: >-
+          symbols' Engine run (engine.yml, engine-mac) whose kept tree built that engine, to add its dSYMs to the
+          release first; empty when the release has them
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ (github.event_name == 'schedule' || startsWith(inputs.tag, 'woven-nightly')) && format('release-{0}', inputs.tag || 'woven-nightly') || 'release' }}
+  group: >-
+    ${{ (inputs.job || 'release') != 'release' && format('release-{0}-{1}', inputs.job, github.run_id)
+    || (github.event_name == 'schedule' || startsWith(inputs.tag, 'woven-nightly')) && format('release-{0}', inputs.tag || 'woven-nightly')
+    || 'release' }}
 
 jobs:
   version:
-    if: ${{ github.event_name != 'release' }}
+    if: >-
+      ${{ (inputs.job || 'release') == 'release' && (github.event_name != 'release') }}
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.check.outputs.tag }}
@@ -34,6 +61,10 @@ jobs:
       go: ${{ steps.check.outputs.go }}
       windows: ${{ steps.check.outputs.windows }}
     steps:
+      - if: github.event_name == 'workflow_dispatch' && inputs.tag == ''
+        run: |
+          echo "::error::A release needs its tag: v<version>, woven-nightly or woven-nightly-<name>."
+          exit 1
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -152,7 +183,7 @@ jobs:
       - name: Engine
         run: |
           ../engine/fetch.sh || {
-            echo "::error::No Windows engine release for this commit (engine-windows-cross.yml publishes them), so there are no Windows packages."
+            echo "::error::No Windows engine release for this commit (engine.yml's windows-cross job publishes them), so there are no Windows packages."
             exit 1
           }
 
@@ -239,8 +270,9 @@ jobs:
   linux:
     needs: version
     if: ${{ needs.version.outputs.go == 'true' }}
-    uses: ./.github/workflows/flatpak.yml
+    uses: ./.github/workflows/nightly.yml
     with:
+      bundle: true
       release: ${{ needs.version.outputs.nightly != 'true' }}
       symbols: ${{ needs.version.outputs.nightly != 'true' && needs.version.outputs.trial != 'true' }}
       try: ${{ needs.version.outputs.trial == 'true' }}
@@ -410,7 +442,7 @@ jobs:
           ../engine/fetch.sh symbols >/dev/null || status=$?
           case $status in
           0) ;;
-          2) echo "::warning::The engine's release has no dSYMs, so this version's crash reports won't name the framework's frames. Run Mac symbols (mac-symbols.yml) once it has them." ;;
+          2) echo "::warning::The engine's release has no dSYMs, so this version's crash reports won't name the framework's frames. Run release.yml with job=symbols once it has them." ;;
           *) exit "$status" ;;
           esac
 
@@ -820,8 +852,9 @@ jobs:
       !github.event.release.prerelease }}
     permissions:
       contents: read
-    uses: ./.github/workflows/site.yml
+    uses: ./.github/workflows/extras.yml
     with:
+      site: true
       deploy: true
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -853,3 +886,742 @@ jobs:
             2??) echo "The announcement bot heard of $TAG (HTTP $status)." >> "$GITHUB_STEP_SUMMARY" ;;
             *) echo "::warning::The announcement bot wasn't told of $TAG (HTTP ${status:-000}), so it finds it at its next check-in." ;;
           esac
+
+  symbols-add:
+    if: >-
+      ${{ inputs.job == 'symbols' && (inputs.tree != '') }}
+    defaults:
+      run:
+        shell: bash
+    runs-on: macos-15
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - if: inputs.version == '' || inputs.engine == ''
+        run: |
+          echo "::error::symbols needs its version and engine."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: tree
+        name: Find the tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TREE: ${{ inputs.tree }}
+        run: |
+          name=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TREE/artifacts" --paginate --jq \
+            '.artifacts[] | select((.expired | not) and (.name | startswith("engine-mac-tree-"))) | .name' | tail -1)
+          [ -n "$name" ] || { echo "::error::Run $TREE has no kept tree: it has expired, or the run kept none."; exit 1; }
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.tree.outputs.name }}
+          path: ${{ runner.temp }}/tree
+          run-id: ${{ inputs.tree }}
+          github-token: ${{ github.token }}
+      - name: Pack
+        env:
+          ENGINE: ${{ inputs.engine }}
+        run: |
+          repo=$(git config -f engine/prebuilt.ini prebuilt.repository)
+          repo=${repo#https://github.com/}
+          out=$RUNNER_TEMP/out
+          mkdir -p "$out"
+          zstd -dc "$RUNNER_TEMP/tree/tree.tar.zst" |
+            tar -xf - -C "$out" --strip-components 4 '.deps/src/out/Release/*.dSYM'
+          rm -rf "$RUNNER_TEMP/tree"
+          curl -fsSL --retry 5 "https://github.com/$repo/releases/download/$ENGINE/Chromium-mac-arm64.tar.xz" |
+            tar -xJf - -C "$out"
+          tools/mac-dsyms.sh "$out" "$out/Chromium.app/Contents/Frameworks/Chromium Framework.framework/Chromium Framework" \
+            "$RUNNER_TEMP/dsyms"
+      - name: Add to the release
+        env:
+          GH_TOKEN: ${{ secrets.ENGINE_RELEASE_TOKEN }}
+          ENGINE: ${{ inputs.engine }}
+          TREE: ${{ inputs.tree }}
+        run: |
+          repo=$(git config -f engine/prebuilt.ini prebuilt.repository)
+          repo=${repo#https://github.com/}
+          asset=Chromium-mac-arm64-dSYMs.tar.xz
+          there=$(gh api "repos/$repo/releases/tags/$ENGINE" --jq ".assets[] | select(.name == \"$asset\") | .created_at")
+          if [ -n "$there" ]; then
+            echo "::notice::$ENGINE already has its dSYMs, uploaded $there, so these aren't." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh release upload "$ENGINE" -R "$repo" \
+            "$RUNNER_TEMP/dsyms/$asset#$asset, from Engine on macOS run $TREE's tree" "$RUNNER_TEMP/dsyms/$asset.sha256"
+
+  symbols:
+    needs: symbols-add
+    if: >-
+      ${{ inputs.job == 'symbols' && (!cancelled() && (needs.symbols-add.result == 'success' || needs.symbols-add.result == 'skipped')) }}
+    defaults:
+      run:
+        shell: bash
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - if: inputs.version == '' || inputs.engine == ''
+        run: |
+          echo "::error::symbols needs its version and engine."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: this
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ inputs.version }}
+          fetch-depth: 0
+          persist-credentials: false
+          path: shipped
+      - name: Crash reports' symbols
+        env:
+          VERSION: ${{ inputs.version }}
+          ENGINE: ${{ inputs.engine }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_URL: ${{ vars.SENTRY_URL }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        run: |
+          [ -n "$SENTRY_AUTH_TOKEN" ] || { echo "::error::No SENTRY_AUTH_TOKEN, so there's no collector to send them to."; exit 1; }
+          cp this/engine/fetch.sh shipped/engine/fetch.sh
+          commit=$(shipped/engine/fetch.sh commit)
+          [ "engine-mac-${commit:0:12}" = "$ENGINE" ] ||
+            { echo "::error::v$VERSION's engine is engine-mac-${commit:0:12}, not $ENGINE."; exit 1; }
+          dir=$(shipped/engine/fetch.sh symbols)
+          this/tools/symbols.sh "$dir"
+          echo "Uploaded $ENGINE's symbols for v$VERSION." | tee -a "$GITHUB_STEP_SUMMARY"
+
+  signed-probe:
+    if: >-
+      ${{ inputs.job == 'signed-probe' }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inputs
+        env:
+          TAG: ${{ inputs.tag }}
+          RUNS: ${{ inputs.runs }}
+        run: |
+          [[ $TAG =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-nightly(-[a-z0-9][a-z0-9.-]*)?\.[0-9]+)?|woven-nightly(-[a-z0-9][a-z0-9.-]*)?)$ ]] ||
+            { echo "::error::The tag must be vX.Y.Z, vX.Y.Z-nightly.<build>, woven-nightly or woven-nightly-<name>"; exit 1; }
+          [[ $RUNS =~ ^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)*$ ]] ||
+            { echo "::error::The runs must be check.sh's run names, separated by spaces"; exit 1; }
+          known=" $(sh check.sh --runs) "
+          for run in $RUNS; do
+            [[ $known == *" $run "* ]] || { echo "::error::check.sh has no run named $run"; exit 1; }
+          done
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "RUNS=$RUNS" >> "$GITHUB_ENV"
+
+      - name: DMG
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir=$RUNNER_TEMP/release
+          mkdir -p "$dir"
+          release=$TAG
+          name=
+          case $TAG in woven-nightly*)
+            gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$dir" -p appcast.xml
+            newest=$(python3 -I ../tools/appcast.py bases "$dir/appcast.xml" 999999999 1)
+            url=${newest#* }
+            path=${url#"https://github.com/$GITHUB_REPOSITORY/releases/download/"}
+            [ -n "$url" ] && [ "$path" != "$url" ] ||
+              { echo "::error::$TAG's appcast lists no Mac build in this repository's releases"; exit 1; }
+            release=${path%%/*}
+            name=${path#*/}
+            ;;
+          esac
+          gh release view "$release" -R "$GITHUB_REPOSITORY" --json assets > "$dir/assets.json"
+          [ -n "$name" ] || name=$(jq -r '[.assets[] | select(.name | test("^woven-mac-arm64(-[0-9]+)?\\.dmg$"))]
+            | sort_by(.createdAt) | last | .name // ""' "$dir/assets.json")
+          [[ $name =~ ^woven-mac-arm64(-[0-9]+)?\.dmg$ ]] || { echo "::error::$release has no Mac DMG"; exit 1; }
+          gh release download "$release" -R "$GITHUB_REPOSITORY" -D "$dir" -p "$name"
+          sum=$(shasum -a 256 "$dir/$name" | cut -d' ' -f1)
+          checked=
+          digest=$(jq -r --arg name "$name" '.assets[] | select(.name == $name) | .digest // ""' "$dir/assets.json")
+          if [ -n "$digest" ]; then
+            [ "$digest" = "sha256:$sum" ] || { echo "::error::$name is $sum, but $release publishes $digest"; exit 1; }
+            checked="its digest"
+          fi
+          if jq -e '.assets[] | select(.name == "SHA256SUMS")' "$dir/assets.json" > /dev/null; then
+            gh release download "$release" -R "$GITHUB_REPOSITORY" -D "$dir" -p SHA256SUMS
+            listed=$(awk -v name="$name" '$2 == name || $2 == "*" name { print $1 }' "$dir/SHA256SUMS")
+            [ "$listed" = "$sum" ] || { echo "::error::$name is $sum, but $release's SHA256SUMS lists '$listed'"; exit 1; }
+            checked="${checked:+$checked and }SHA256SUMS"
+          fi
+          [ -n "$checked" ] || { echo "::error::$release publishes no sha256 for $name"; exit 1; }
+          hdiutil attach -nobrowse -readonly -mountpoint "$dir/volume" "$dir/$name" > /dev/null
+          apps=("$dir"/volume/*.app)
+          [ "${#apps[@]}" = 1 ] && [ -d "${apps[0]}" ] || { echo "::error::$name holds no one app"; exit 1; }
+          ditto --norsrc --noextattr "${apps[0]}" "$dir/app/$(basename "${apps[0]}")"
+          hdiutil detach "$dir/volume" > /dev/null
+          app=$(echo "$dir"/app/*.app)
+          plist=$app/Contents/Info.plist
+          version="$(plutil -extract CFBundleShortVersionString raw -o - "$plist") ($(plutil -extract CFBundleVersion raw -o - "$plist"))"
+          codesign --verify --deep --strict "$app"
+          groups=$(codesign -d --entitlements - --xml "$app" 2> /dev/null |
+            plutil -extract keychain-access-groups json -o - - 2> /dev/null || echo none)
+          echo "APP=$app" >> "$GITHUB_ENV"
+          {
+            echo "## $release: $name, woven $version"
+            echo
+            echo "- sha256 $sum, matching $checked"
+            echo "- keychain-access-groups: \`$groups\`"
+            echo
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - run: |
+          swift ../.github/scripts/display-mode.swift 1920 1080
+          for setting in reduceTransparency reduceMotion; do
+            defaults write com.apple.universalaccess "$setting" -bool false
+            [ "$(defaults read com.apple.universalaccess "$setting")" = 0 ] ||
+              { echo "::error::$setting stayed on"; exit 1; }
+          done
+
+      - run: |
+          now=$(date +%s)
+          db="/Library/Application Support/com.apple.TCC/TCC.db"
+          grant() {
+            sudo sqlite3 -cmd '.timeout 30000' "$db" "INSERT OR REPLACE INTO access (service, client,
+              client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags,
+              last_modified) VALUES ('$1', '$2', 1, 2, 4, 1, 'UNUSED', 0, $now)"
+            [ "$(sudo sqlite3 -cmd '.timeout 30000' "$db" \
+              "SELECT auth_value FROM access WHERE service = '$1' AND client = '$2'")" = 2 ] ||
+              { echo "::error::$1 wasn't granted to $2"; exit 1; }
+          }
+          approvals="$HOME/Library/Group Containers/group.com.apple.replayd/ScreenCaptureApprovals"
+          paths=$(find -L "$APP" -path '*/Contents/MacOS/*' -type f -perm -u+x)
+          pid=$$
+          while [ "$pid" -gt 1 ]; do
+            path=$(ps -o comm= -p "$pid")
+            case $path in
+            /*)
+              grant kTCCServiceScreenCapture "$path"
+              grant kTCCServiceListenEvent "$path"
+              paths="$paths
+          $path"
+              ;;
+            esac
+            pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
+          done
+          echo "$paths" | sed 's/^ *//' | while read -r path; do
+            [ -n "$path" ] || continue
+            defaults write "$approvals" "$path" -date "3000-01-01 00:00:00 +0000"
+          done
+          sudo killall tccd || true
+          launchctl kickstart -k "gui/$(id -u)/com.apple.tccd"
+          killall replayd || true
+
+      - name: Runs
+        run: |
+          out=$RUNNER_TEMP/check
+          mkdir -p "$out"
+          {
+            echo "| Run | Result |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          failed=0
+          for run in $RUNS; do
+            copy=$RUNNER_TEMP/copy/$(basename "$APP")
+            rm -rf "${copy:?}"
+            ditto --norsrc --noextattr "$APP" "$copy"
+            status=0
+            CHECK_APP=$copy ./check.sh "$run" > "$out/$run.log" 2>&1 || status=$?
+            [ ! -d build/check ] || mv build/check "$out/$run"
+            pkill -9 -f "$copy/" || true
+            skipped=$(grep '^skip: ' "$out/$run.log" | cut -c7- | tr '|\n' '/;' | sed 's/;$//') || true
+            if [ "$status" = 0 ]; then
+              result="passed${skipped:+, skipping: $skipped}"
+            else
+              failed=1
+              result="failed ($status): $(grep -m1 '^FAIL' "$out/$run.log" | cut -c7- | tr '|' '/')" || true
+              echo "::error::The $run run failed. Its log: $run.log in the artifact."
+            fi
+            echo "| $run | $result |" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          exit "$failed"
+
+      - name: Login keychain
+        if: ${{ always() }}
+        run: |
+          if security find-generic-password -s "$(cat branding/name) Safe Storage" > /dev/null 2>&1; then
+            echo "item present"
+          else
+            echo "item absent"
+          fi
+
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-mac-probe
+          path: |
+            ${{ runner.temp }}/check/**/*.log
+            ${{ runner.temp }}/check/**/*.png
+          if-no-files-found: ignore
+
+  smoke-windows:
+    if: >-
+      ${{ inputs.job == 'smoke-windows' }}
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - id: tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASKED: ${{ inputs.tag }}
+        run: |
+          tag=${ASKED:-$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName)}
+          [ -n "$tag" ] || { echo "::error::No tag given and no latest release"; exit 1; }
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "## $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out=$RUNNER_TEMP/smoke
+          mkdir -p "$out"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$out" \
+            -p woven-windows-x64-setup.exe -p woven-windows-x64.msix -p SHA256SUMS
+          (cd "$out" && grep -E ' \*?woven-windows-x64(-setup\.exe|\.msix)$' SHA256SUMS | tee sums | sha256sum -c -)
+          [ "$(wc -l < "$out/sums")" = 2 ] || { echo "::error::$TAG's SHA256SUMS lacks the setup or the MSIX"; exit 1; }
+          echo "- The setup and the MSIX match $TAG's SHA256SUMS" >> "$GITHUB_STEP_SUMMARY"
+          gh api -H 'Accept: application/vnd.github.raw' \
+            "repos/$GITHUB_REPOSITORY/contents/app/branding/windows-store.ini?ref=$TAG" > "$out/windows-store.ini"
+
+      - shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\smoke"
+          $want = @{}
+          foreach ($line in Get-Content "$out\windows-store.ini") {
+            if ($line -match '^\s*([a-z-]+)\s*=\s*(.*?)\s*$') { $want[$Matches[1]] = $Matches[2] }
+          }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead("$out\woven-windows-x64.msix")
+          $reader = New-Object IO.StreamReader($zip.GetEntry('AppxManifest.xml').Open())
+          [xml]$manifest = $reader.ReadToEnd()
+          $reader.Close(); $zip.Dispose()
+          $got = @{
+            'identity-name' = $manifest.Package.Identity.Name
+            'publisher' = $manifest.Package.Identity.Publisher
+            'publisher-display-name' = $manifest.Package.Properties.PublisherDisplayName
+          }
+          $bad = $false
+          foreach ($key in 'identity-name', 'publisher', 'publisher-display-name') {
+            "$key`: $($got[$key]) (the Store's: $($want[$key]))"
+            if ($got[$key] -cne $want[$key]) { $bad = $true }
+          }
+          "Version: $($manifest.Package.Identity.Version)"
+          if ($bad -or $got['identity-name'] -cne 'ilobrowser.ilo' -or $got['publisher-display-name'] -cne 'ilo browser') {
+            "- FAIL: the MSIX's identity isn't the Store's" >> $env:GITHUB_STEP_SUMMARY
+            Write-Error "The MSIX's identity isn't the Store's"
+            exit 1
+          }
+          "- The MSIX's identity is the Store's: $($got['identity-name']), $($got['publisher']), `"$($got['publisher-display-name'])`", version $($manifest.Package.Identity.Version)" >> $env:GITHUB_STEP_SUMMARY
+
+      - shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
+      - shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\smoke"
+          $setup = Start-Process -Wait -PassThru -FilePath "$out\woven-windows-x64-setup.exe" `
+            -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/LOG=$out\install.log"
+          "Installer exit code: $($setup.ExitCode)"
+          $app = "$env:LOCALAPPDATA\Programs\woven\chrome.exe"
+          if ($setup.ExitCode -ne 0 -or -not (Test-Path $app)) {
+            Write-Error "The installer didn't install $app"
+            exit 1
+          }
+          (Get-Item $app).VersionInfo | Format-List FileVersion, ProductVersion
+
+      - shell: bash
+        run: |
+          out=$RUNNER_TEMP/smoke
+          what=$TAG
+          app="$(cygpath -u "$LOCALAPPDATA")/Programs/woven"
+          log=$out/ilo.log
+          summary() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          capture() {
+            tools/window-screenshot.sh "$pid" "$out/$1.png" all || summary "- no window to capture for $1"
+          }
+          fail() {
+            summary "FAIL ($what): $1"
+            capture failed
+            exit 1
+          }
+          await() {
+            for _ in $(seq "${2:-300}"); do
+              grep -q -- "$1" "$log" && return 0
+              kill -0 "$pid" 2>/dev/null || fail "ilo quit; its log's end: $(tail -3 "$log" | tr '\n' ' ')"
+              sleep 0.1
+            done
+            return 1
+          }
+          step=0
+          send() {
+            step=$((step + 1))
+            echo "$*" >&3
+            await "^browser: drive $step done" || fail "the driver didn't finish \"$*\""
+          }
+          agents_on() {
+            send layout
+            content=$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -m1 '^browser: layout content ' |
+              sed 's/^browser: layout content \([0-9]*x[0-9]*\).*/\1/')
+            width=${content%x*}
+            height=${content#*x}
+            [ -n "$height" ] || fail "the window didn't log its size"
+            send click $((width / 2)) $((height / 2 + 18))
+            if ! await '^browser: onboarding agents on$' 20; then
+              grep -q '^browser: onboarding crash-reports' "$log" && fail "a click meant for the agents' row turned the crash reports' switch"
+              send click $((width / 2)) $((height / 2 + 18 + 28))
+              await '^browser: onboarding agents on$' 20 || fail "a click on the agents' row didn't turn them on"
+            fi
+            await '^browser: agents server on ' || fail "the agents' switch didn't start their server"
+            summary "- The opt-ins step's \"Let agents use the browser\" turned on, and their server started: $(grep -m1 '^browser: agents server on ' "$log" | cut -d' ' -f5-)"
+            capture onboarding-agents-on
+          }
+          mkfifo "$out/drive"
+          run_ilo() { exec "$app/chrome.exe" < <(cat); }
+          BROWSER_DRIVE=1 run_ilo < "$out/drive" > "$log" 2>&1 &
+          pid=$!
+          exec 3> "$out/drive"
+          trap 'taskkill //PID "$(cat /proc/$pid/winpid 2>/dev/null)" //T //F > /dev/null 2>&1 || true' EXIT
+
+          await '^browser: onboarding started$' 900 || fail "a new profile's first launch didn't start the onboarding"
+          steps=$(grep -m1 '^browser: onboarding steps ' "$log" | cut -d' ' -f4-)
+          summary "- The first launch started the onboarding: $steps"
+          await '^browser: onboarding step [0-9a-z]* settled$' || fail "the onboarding's first step didn't draw"
+          capture onboarding-intro
+          for each in $steps; do
+            [ "$each" = intro ] && continue
+            await "^browser: onboarding step $each settled\$" || fail "the onboarding's $each step didn't come"
+            capture "onboarding-$each"
+            [ "$each" = opt-ins ] && agents_on
+            send key escape
+            case $each in 1) send key tab; send key return ;; 2) send key tab shift; send key return ;; 3|3b) send click $(grep '^browser: onboarding skip at ' "$log" | tail -1 | cut -d' ' -f5-6) ;; *) send key return ;; esac; await "^browser: onboarding left $each\$" || fail "the onboarding's step $each wasn't left"
+          done
+          await '^browser: onboarding done$' || fail "the onboarding didn't end after its last step"
+          await '^browser: command new-tab via onboarding$' || fail "the onboarding didn't end with the command bar"
+          summary "- Esc went through each step, and the onboarding ended with the command bar"
+          capture command-bar
+
+          send type example.com
+          send key return
+          await '^browser: loaded [0-9]* https\?://' 600 || fail "example.com typed in the command bar loaded no page"
+          loaded=$(grep -m1 '^browser: loaded [0-9]* https\?://' "$log" | cut -d' ' -f4)
+          case "$loaded" in
+            *example.com*) summary "- example.com, typed in the command bar, loaded: $loaded" ;;
+            *) fail "example.com typed in the command bar loaded $loaded" ;;
+          esac
+          capture page
+
+          product=$(tr -d '[:space:]' < app/branding/product)
+          echo "key q cmd" >&3
+          asked=
+          for _ in $(seq 50); do
+            kill -0 "$pid" 2>/dev/null || break
+            grep -q "^browser: dialog shown Quit $product?\$" "$log" && asked=1 && break
+            sleep 0.1
+          done
+          if [ -n "$asked" ]; then
+            await '^browser: dialog settled$' || fail "the quit dialog didn't settle"
+            capture quit-dialog
+            echo "key return" >&3
+            quit="Ctrl+Q asked \"Quit $product?\", and Return quit it"
+          else
+            quit="Ctrl+Q quit it without asking"
+          fi
+          for _ in $(seq 200); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.1
+          done
+          kill -0 "$pid" 2>/dev/null && fail "$product didn't quit in 20 s after Ctrl+Q${asked:+ and Return on \"Quit $product?\"}; its log's end: $(tail -5 "$log" | tr '\n' ' ')"
+          summary "- $quit. Captures and logs: the smoke-windows artifact."
+
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-windows
+          path: |
+            ${{ runner.temp }}/smoke/*.png
+            ${{ runner.temp }}/smoke/*.log
+
+  winget:
+    if: >-
+      ${{ inputs.job == 'winget' }}
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - id: tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASKED: ${{ inputs.tag }}
+        run: |
+          tag=${ASKED:-$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName)}
+          [ -n "$tag" ] || { echo "::error::No tag given and no latest release"; exit 1; }
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "## $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+          sparse-checkout: |
+            tools
+            app/branding
+            app/platform/windows/package/winget
+
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out=$RUNNER_TEMP/winget
+          mkdir -p "$out"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$out" -p woven-windows-x64-setup.exe -p SHA256SUMS
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' app/Cargo.toml | head -1)
+          setup=$out/$(cat app/branding/name)-$version-x64-setup.exe
+          cp "$out/woven-windows-x64-setup.exe" "$setup"
+          dir=$(tools/winget.sh "$setup" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/woven-windows-x64-setup.exe" \
+            "$out" | tail -1)
+          echo "WINGET_MANIFESTS=$(cygpath -w "$dir")" >> "$GITHUB_ENV"
+          installer=$dir/$(basename "$dir/"*.installer.yaml)
+          cat "$dir"/*.yaml
+          url=$(sed -n 's/^ *InstallerUrl: *//p' "$installer")
+          sha=$(sed -n 's/^ *InstallerSha256: *//p' "$installer" | tr A-F a-f)
+          want=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/woven-windows-x64-setup.exe
+          sum=$(grep ' \*\?woven-windows-x64-setup.exe$' "$out/SHA256SUMS" | cut -d' ' -f1)
+          [ "$url" = "$want" ] || { echo "- FAIL: InstallerUrl $url, not $want" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          [ -n "$sum" ] && [ "$sha" = "$sum" ] || { echo "- FAIL: InstallerSha256 $sha, $TAG's SHA256SUMS $sum" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          echo "- InstallerUrl is $TAG's: $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "- InstallerSha256 $sha is $TAG's SHA256SUMS'" >> "$GITHUB_STEP_SUMMARY"
+
+      - shell: pwsh
+        run: |
+          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+            Set-PSRepository PSGallery -InstallationPolicy Trusted
+            Install-Module Microsoft.WinGet.Client -Force -Scope AllUsers
+            Repair-WinGetPackageManager -AllUsers -Latest -Force -Verbose
+            $package = Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | Sort-Object Version | Select-Object -Last 1
+            $package | Format-List Name, Version, InstallLocation
+            foreach ($dir in "$env:LOCALAPPDATA\Microsoft\WindowsApps", $package.InstallLocation) {
+              if ($dir -and (Test-Path "$dir\winget.exe")) {
+                $dir >> $env:GITHUB_PATH
+                $env:PATH = "$dir;$env:PATH"
+                break
+              }
+            }
+          }
+          winget --version
+
+      - shell: pwsh
+        run: |
+          $dir = $env:WINGET_MANIFESTS
+          $said = winget validate --manifest $dir --disable-interactivity | Out-String
+          $code = $LASTEXITCODE
+          $said
+          "winget validate exit code: $code"
+          if ($said -notmatch 'Manifest validation succeeded') {
+            "- FAIL: winget validate, exit code ${code}: $said" >> $env:GITHUB_STEP_SUMMARY
+            exit 1
+          }
+          $verdict = [regex]::Match($said, 'Manifest validation succeeded[^\r\n]*').Value
+          "- winget validate: $verdict (exit code $code)" >> $env:GITHUB_STEP_SUMMARY
+          winget settings --enable LocalManifestFiles
+          foreach ($map in 'Domains', 'EscDomains') {
+            $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\$map\github.com"
+            $null = New-Item -Force $key
+            Set-ItemProperty $key https 2
+          }
+          $winget = Start-Process -PassThru -NoNewWindow -FilePath (Get-Command winget).Source -ArgumentList `
+            'install', '--manifest', $dir, '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'
+          $null = $winget.Handle
+          if (-not $winget.WaitForExit(600000)) {
+            $running = Get-CimInstance Win32_Process | Where-Object { $_.CreationDate -gt $winget.StartTime } |
+              ForEach-Object { "$($_.ProcessId) (from $($_.ParentProcessId)) $($_.Name): $($_.CommandLine)" }
+            $running
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $shot = New-Object Drawing.Bitmap $screen.Width, $screen.Height
+            [Drawing.Graphics]::FromImage($shot).CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
+            $shot.Save("$env:RUNNER_TEMP\winget\hung.png")
+            "- FAIL: winget install --manifest didn't finish in 10 min. Started since, still running: $($running -join '; '). The screen then: hung.png in the winget-checked artifact." >> $env:GITHUB_STEP_SUMMARY
+            exit 1
+          }
+          $code = $winget.ExitCode
+          "winget install exit code: $code"
+          $app = "$env:LOCALAPPDATA\Programs\woven\chrome.exe"
+          if ($code -ne 0 -or -not (Test-Path $app)) {
+            "- FAIL: winget install --manifest, exit code $code, $app there: $(Test-Path $app)" >> $env:GITHUB_STEP_SUMMARY
+            exit 1
+          }
+          $version = (Get-Item $app).VersionInfo.ProductVersion
+          "- winget install --manifest downloaded the setup, checked its hash and installed $app, version $version" >> $env:GITHUB_STEP_SUMMARY
+          winget list --name woven --disable-interactivity
+          exit 0
+
+      - if: ${{ always() }}
+        shell: pwsh
+        run: |
+          $logs = "$env:LOCALAPPDATA\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir"
+          if (Test-Path $logs) { Copy-Item -Recurse $logs "$env:RUNNER_TEMP\winget\logs" }
+
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: winget-checked
+          path: |
+            ${{ runner.temp }}/winget
+            !${{ runner.temp }}/winget/*.exe
+
+  sparkle-proof:
+    if: >-
+      ${{ inputs.job == 'sparkle-proof' }}
+    permissions:
+      contents: read
+      actions: read
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - continue-on-error: true
+        run: |
+          now=$(date +%s)
+          db="/Library/Application Support/com.apple.TCC/TCC.db"
+          approvals="$HOME/Library/Group Containers/group.com.apple.replayd/ScreenCaptureApprovals"
+          pid=$$
+          while [ "$pid" -gt 1 ]; do
+            path=$(ps -o comm= -p "$pid")
+            case $path in
+            /*)
+              sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service, client, client_type,
+                auth_value, auth_reason, auth_version, indirect_object_identifier, flags, last_modified)
+                VALUES ('kTCCServiceScreenCapture', '$path', 1, 2, 4, 1, 'UNUSED', 0, $now)"
+              defaults write "$approvals" "$path" -date "3000-01-01 00:00:00 +0000"
+              echo "granted $path"
+              ;;
+            esac
+            pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
+          done
+          sudo killall tccd || true
+          launchctl kickstart -k "gui/$(id -u)/com.apple.tccd" || true
+          killall replayd || true
+
+      - name: Proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/sparkle-mac-proof/proof.sh "$RUNNER_TEMP/proof" $(cat .github/sparkle-mac-proof/from-to)
+
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sparkle-mac-proof
+          path: |
+            ${{ runner.temp }}/proof/*.log
+            ${{ runner.temp }}/proof/*.txt
+            ${{ runner.temp }}/proof/shots
+          if-no-files-found: warn
+
+  dmg-window:
+    if: >-
+      ${{ inputs.job == 'dmg-window' }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: DMG
+        run: |
+          name=$(cat app/branding/name)
+          app=$RUNNER_TEMP/stand-in/$name.app
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp app/branding/Assets.car "app/branding/$name.icns" "$app/Contents/Resources/"
+          printf '#!/bin/sh\n' > "$app/Contents/MacOS/$name"
+          chmod +x "$app/Contents/MacOS/$name"
+          plist=$app/Contents/Info.plist
+          plutil -create xml1 "$plist"
+          plutil -insert CFBundleIdentifier -string "$(cat app/branding/id).dmg-window" "$plist"
+          plutil -insert CFBundleName -string "$name" "$plist"
+          plutil -insert CFBundleExecutable -string "$name" "$plist"
+          plutil -insert CFBundlePackageType -string APPL "$plist"
+          plutil -insert CFBundleIconFile -string "$name" "$plist"
+          plutil -insert CFBundleIconName -string "$name" "$plist"
+          mkdir -p "$RUNNER_TEMP/out"
+          tools/dmg.sh "$app" "$RUNNER_TEMP/out/woven-mac-arm64.dmg"
+          hdiutil attach "$RUNNER_TEMP/out/woven-mac-arm64.dmg"
+          ls -la "/Volumes/$name"
+          xattr -px com.apple.FinderInfo "/Volumes/$name"
+          echo "volume=/Volumes/$name" >> "$GITHUB_ENV"
+
+      - name: Volume icon
+        run: |
+          VOLUME=$volume OUT=$RUNNER_TEMP/out/volume-icon.png swift - <<'SWIFT'
+          import AppKit
+          let env = ProcessInfo.processInfo.environment
+          let icon = NSWorkspace.shared.icon(forFile: env["VOLUME"]!)
+          icon.size = NSSize(width: 256, height: 256)
+          let rep = NSBitmapImageRep(data: icon.tiffRepresentation!)!
+          try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: env["OUT"]!))
+          SWIFT
+
+      - name: Window
+        run: |
+          for mode in light dark; do
+            dark=false
+            [ "$mode" = dark ] && dark=true
+            osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $dark"
+            old=$(pgrep -x Finder || true)
+            killall Finder || true
+            deadline=$((SECONDS + 60))
+            for pid in $old; do
+              while kill -0 "$pid" 2> /dev/null; do
+                [ "$SECONDS" -lt "$deadline" ] || { echo "::error::Finder didn't quit in 60 s"; exit 1; }
+                sleep 0.2
+              done
+            done
+            until osascript -e 'with timeout of 5 seconds' \
+              -e 'tell application "Finder" to get name of startup disk' -e 'end timeout' > /dev/null 2>&1; do
+              [ "$SECONDS" -lt "$deadline" ] ||
+                { echo "::error::Finder didn't answer an Apple event in 60 s after its restart"; exit 1; }
+              sleep 0.5
+            done
+            open "$volume"
+            out=$RUNNER_TEMP/out/window-$mode.png
+            last=
+            for _ in $(seq 40); do
+              sleep 1
+              tools/window-screenshot.sh "$(pgrep -x Finder)" "$out.new" 2> /dev/null || continue
+              if [ -n "$last" ] && cmp -s "$out.new" "$last"; then break; fi
+              mv "$out.new" "$out.last"
+              last=$out.last
+            done
+            mv "$out.new" "$out"
+            rm -f "$out.last"
+            sips -g pixelWidth -g pixelHeight "$out"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: dmg-window
+          path: ${{ runner.temp }}/out
