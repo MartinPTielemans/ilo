@@ -1,6 +1,10 @@
 #include "browser_core/sync_spaces_index.h"
 
+#include <algorithm>
+#include <cstdint>
+#include <iterator>
 #include <string>
+#include <vector>
 
 #include "base/test/task_environment.h"
 #include "base/uuid.h"
@@ -124,6 +128,136 @@ TEST_F(SyncSpacesIndexTest, ANewTodayTabIsInTheIndexWhereItWasPut) {
 
   EXPECT_EQ(index.at(Key(node)), (Local{work_, 12}));
   EXPECT_EQ(index, Index());
+}
+
+class SeededDice {
+ public:
+  explicit SeededDice(uint64_t seed) : state_(seed) {}
+
+  size_t Below(size_t end) { return end ? static_cast<size_t>(Next() % end) : 0; }
+
+ private:
+  uint64_t Next() {
+    uint64_t mixed = state_ += 0x9e3779b97f4a7c15u;
+    mixed = (mixed ^ (mixed >> 30)) * 0xbf58476d1ce4e5b9u;
+    mixed = (mixed ^ (mixed >> 27)) * 0x94d049bb133111ebu;
+    return mixed ^ (mixed >> 31);
+  }
+
+  uint64_t state_;
+};
+
+TEST_F(SyncSpacesIndexTest, AnyRunOfPlacedChangesKeepsTheIndexAFreshOneWouldBe) {
+  constexpr int kRuns = 200;
+  constexpr int kSteps = 40;
+  bc_id next_tab = 2'000'000'000;
+  for (int seed = 0; seed < kRuns; ++seed) {
+    SeededDice dice(seed);
+    const auto below = [&](size_t end) { return dice.Below(end); };
+    const auto chance = [&] { return dice.Below(2) == 0; };
+    Space* space = Space::Create("Random");
+    const auto entity = [&](Entity::Kind kind, const std::string& node) {
+      Entity made;
+      const bool today = kind == Entity::TODAY || kind == Entity::TODAY_FOLDER;
+      made.set_id(today ? std::string(kTodayPrefix) + node : node);
+      made.set_kind(kind);
+      made.set_space(Key(space->node().id));
+      return made;
+    };
+    const auto key_of = [&](bc_id row) { return Key(space->NodeOf(row)->id); };
+    const auto named = [&](bc_id row, const base::Uuid& node) {
+      space->RestoreNodes(space->node(), {{row, {node, space->NodeOf(row)->position}}});
+      return Local{space, row};
+    };
+    Locals index = Index();
+    for (int step = 0; step < kSteps; ++step) {
+      std::vector<bc_id> tabs = space->pinned();
+      std::ranges::copy(space->today(), std::back_inserter(tabs));
+      std::vector<bc_id> folders;
+      std::ranges::copy_if(space->pinned_rows(), std::back_inserter(folders),
+                           [&](bc_id row) { return space->IsFolder(row); });
+      std::ranges::copy(space->TodayFolders(), std::back_inserter(folders));
+      const auto any_tab = [&] { return tabs.empty() ? bc_id{0} : tabs[below(tabs.size())]; };
+      const auto any_folder = [&] {
+        return folders.empty() || below(3) == 0 ? bc_id{0} : folders[below(folders.size())];
+      };
+      const bc_id tab = any_tab();
+      const bc_id other = any_tab();
+      const bc_id folder = any_folder();
+      const bc_id to = any_folder();
+      const size_t at = below(tabs.size() + 2);
+      const bool yes = chance();
+      const base::Uuid node = base::Uuid::GenerateRandomV4();
+      const bc_id added = next_tab++;
+      switch (below(10)) {
+        case 0:
+          Place(index, entity(Entity::TODAY, Key(node)), [&] {
+            space->AddAt(added, at);
+            return named(added, node);
+          });
+          break;
+        case 1:
+          Place(index, entity(Entity::PIN, Key(node)), [&] {
+            space->AddPinned(added, folder, at, Url(added));
+            return named(added, node);
+          });
+          break;
+        case 2:
+          Place(index, entity(Entity::FOLDER, Key(node)),
+                [&] { return named(space->AddFolder("Folder", folder, at), node); });
+          break;
+        case 3:
+          if (tab) {
+            Place(index, entity(yes ? Entity::PIN : Entity::TODAY, key_of(tab)), [&] {
+              space->Move(tab, yes, folder, at, &Url);
+              return Local{space, tab};
+            });
+          }
+          break;
+        case 4:
+          if (tab) {
+            Place(index, entity(yes ? Entity::PIN : Entity::TODAY, key_of(tab)), [&] {
+              if (yes) {
+                space->Pin(tab, &Url);
+              } else {
+                space->Unpin(tab);
+              }
+              return Local{space, tab};
+            });
+          }
+          break;
+        case 5:
+          if (folder) {
+            Place(index, entity(yes ? Entity::FOLDER : Entity::TODAY_FOLDER, key_of(folder)),
+                  [&] {
+                    space->MoveFolder(folder, yes, to, at, &Url);
+                    return yes ? Local{space, folder} : Local();
+                  });
+          }
+          break;
+        case 6:
+          if (space->AddTodayFolder("Today", {tab, other})) {
+            index = Index();
+          }
+          break;
+        case 7:
+          space->Split(tab, other, Url(tab), yes);
+          index = Index();
+          break;
+        case 8:
+          space->Remove(tab);
+          index = Index();
+          break;
+        case 9:
+          space->DeleteFolder(folder);
+          index = Index();
+          break;
+      }
+      ASSERT_EQ(index, Index()) << "seed " << seed << " step " << step;
+    }
+    Space::Delete(space->id());
+    task_environment_.RunUntilIdle();
+  }
 }
 
 }

@@ -1,6 +1,8 @@
 #include "browser_core/space.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <iterator>
 #include <map>
 #include <set>
 #include <string>
@@ -604,6 +606,286 @@ TEST_F(SpaceTest, ATodaysFolderMovesWholeToTheTopOfAnotherSpacesToday) {
   EXPECT_EQ(home_->Panes(12), split);
   EXPECT_TRUE(work_->Panes(12).empty());
   EXPECT_EQ(work_->today(), (Rows{11, 15}));
+}
+
+TEST_F(SpaceTest, ASpaceMadeWithAnIdAlreadyTakenGetsItsOwn) {
+  Space* again = Space::Create("Again", work_->id());
+  EXPECT_NE(again->id(), work_->id());
+  EXPECT_EQ(Space::FromId(work_->id()), work_);
+  EXPECT_EQ(work_->name(), "Work");
+  Rows ids;
+  for (Space* space : Space::All()) {
+    ids.push_back(space->id());
+  }
+  EXPECT_EQ(ids, (Rows{work_->id(), home_->id(), again->id()}));
+  Space::Delete(again->id());
+}
+
+TEST_F(SpaceTest, NoPinnedRowIsPutInATodaysFolder) {
+  FillToday();
+  const bc_id trip = work_->AddTodayFolder("Trip", {12, 13});
+  ASSERT_TRUE(trip);
+  work_->AddPinned(30, trip, 0, Url(30));
+  EXPECT_TRUE(work_->IsPinned(30));
+  EXPECT_EQ(work_->FolderOf(30), 0u);
+  const bc_id inside = work_->AddFolder("Inside", trip, 0);
+  ASSERT_TRUE(inside);
+  EXPECT_EQ(work_->FolderOf(inside), 0u);
+  EXPECT_FALSE(work_->IsTodayFolder(inside));
+  EXPECT_EQ(work_->pinned_rows(), (Rows{inside, 30}));
+  EXPECT_EQ(work_->TodayFolderTabs(trip), (Rows{12, 13}));
+}
+
+TEST_F(SpaceTest, APinnedFolderGoesToTodayOnlyAsAFolderTodayCanKeep) {
+  Fill();
+  work_->SetFolderLive(notes_, BC_LIVE_PULL_REQUESTS);
+  work_->MoveFolder(docs_, false, 0, 0, &Url);
+  EXPECT_FALSE(work_->IsTodayFolder(docs_));
+  EXPECT_EQ(work_->FolderLive(notes_), BC_LIVE_PULL_REQUESTS);
+  EXPECT_EQ(work_->pinned_rows(), (Rows{1, docs_, 2, notes_, 3, 4, 5, 6}));
+
+  const bc_id solo = work_->AddFolder("Solo", 0, 0);
+  work_->AddPinned(31, solo, 0, Url(31));
+  work_->MoveFolder(solo, false, 0, 0, &Url);
+  EXPECT_FALSE(work_->IsTodayFolder(solo));
+  EXPECT_TRUE(work_->IsPinned(31));
+  EXPECT_EQ(work_->FolderOf(31), solo);
+  EXPECT_TRUE(work_->today().empty());
+}
+
+TEST_F(SpaceTest, ATodaysFolderKeepsASplitWholeAndInItsOrder) {
+  FillToday();
+  ASSERT_TRUE(work_->Split(13, 12, GURL()));
+  const bc_id trip = work_->AddTodayFolder("Trip", {14, 13, 12});
+  ASSERT_TRUE(trip);
+  EXPECT_EQ(work_->today(), (Rows{11, 14, 12, 13, 15}));
+  EXPECT_EQ(work_->Panes(13), (Rows{12, 13}));
+  work_->DeleteFolder(trip);
+
+  const bc_id again = work_->AddTodayFolder("Again", {12, 15, 13});
+  ASSERT_TRUE(again);
+  EXPECT_EQ(work_->today(), (Rows{11, 14, 12, 13, 15}));
+  EXPECT_EQ(work_->TodayFolderTabs(again), (Rows{12, 13, 15}));
+}
+
+class SeededDice {
+ public:
+  explicit SeededDice(uint64_t seed) : state_(seed) {}
+
+  size_t Below(size_t end) { return end ? static_cast<size_t>(Next() % end) : 0; }
+
+ private:
+  uint64_t Next() {
+    uint64_t mixed = state_ += 0x9e3779b97f4a7c15u;
+    mixed = (mixed ^ (mixed >> 30)) * 0xbf58476d1ce4e5b9u;
+    mixed = (mixed ^ (mixed >> 27)) * 0x94d049bb133111ebu;
+    return mixed ^ (mixed >> 31);
+  }
+
+  uint64_t state_;
+};
+
+std::string Broken(const Space& space) {
+  const Rows& pinned = space.pinned_rows();
+  const Rows& today = space.today();
+  const std::set<bc_id> pinned_set(pinned.begin(), pinned.end());
+  const std::set<bc_id> today_set(today.begin(), today.end());
+  if (pinned_set.size() != pinned.size() || today_set.size() != today.size()) {
+    return "a row is listed twice";
+  }
+  for (bc_id row : today) {
+    if (pinned_set.contains(row)) {
+      return "tab " + std::to_string(row) + " is pinned and today";
+    }
+    if (space.IsFolder(row)) {
+      return "folder " + std::to_string(row) + " is a today tab";
+    }
+  }
+  const auto rows_of = [&](bc_id row) -> const Rows& {
+    return pinned_set.contains(row) ? pinned : today;
+  };
+  for (const Rows* list : {&pinned, &today}) {
+    for (bc_id row : *list) {
+      bc_id up = row;
+      for (size_t steps = 0; up; ++steps, up = space.FolderOf(up)) {
+        if (steps > pinned.size() + today.size()) {
+          return "row " + std::to_string(row) + "'s folders go round";
+        }
+      }
+    }
+  }
+  Rows open;
+  for (bc_id row : pinned) {
+    const bc_id folder = space.FolderOf(row);
+    if (space.IsTodayFolder(row) || space.IsTodayFolder(folder)) {
+      return "pinned row " + std::to_string(row) + " is in today's folders";
+    }
+    if (folder && !space.IsFolder(folder)) {
+      return "pinned row " + std::to_string(row) + " is in a folder that's gone";
+    }
+    while (!open.empty() && open.back() != folder) {
+      open.pop_back();
+    }
+    if (folder && open.empty()) {
+      return "pinned row " + std::to_string(row) + " is outside its folder's run";
+    }
+    if (space.IsFolder(row)) {
+      open.push_back(row);
+    }
+  }
+  std::map<bc_id, size_t> first, last, count;
+  for (size_t at = 0; at < today.size(); ++at) {
+    const bc_id folder = space.FolderOf(today[at]);
+    if (!folder) {
+      continue;
+    }
+    if (!space.IsTodayFolder(folder)) {
+      return "today tab " + std::to_string(today[at]) + " is in a pinned folder";
+    }
+    first.try_emplace(folder, at);
+    last[folder] = at;
+    ++count[folder];
+  }
+  for (const auto& [folder, at] : first) {
+    if (last[folder] - at + 1 != count[folder]) {
+      return "today's folder " + std::to_string(folder) + " is split up";
+    }
+  }
+  for (bc_id folder : space.TodayFolders()) {
+    if (!space.IsTodayFolder(folder) || space.TodayFolderTabs(folder).empty()) {
+      return "today's folder " + std::to_string(folder) + " is empty";
+    }
+  }
+  for (const Rows* list : {&pinned, &today}) {
+    for (bc_id row : *list) {
+      if (space.IsFolder(row)) {
+        continue;
+      }
+      const Rows panes = space.Panes(row);
+      if (panes.size() == 1 && panes.front() == row) {
+        continue;
+      }
+      if (panes.size() < 2 || panes.size() > Space::kMaxPanes ||
+          std::set<bc_id>(panes.begin(), panes.end()).size() != panes.size() ||
+          !std::ranges::contains(panes, row)) {
+        return "tab " + std::to_string(row) + "'s split has the wrong panes";
+      }
+      const Rows& its = rows_of(row);
+      auto at = std::ranges::find(its, panes.front());
+      for (bc_id pane : panes) {
+        if (at == its.end() || *at != pane) {
+          return "tab " + std::to_string(row) + "'s split isn't together in its order";
+        }
+        if (space.FolderOf(pane) != space.FolderOf(row) || space.Panes(pane) != panes) {
+          return "tab " + std::to_string(row) + "'s split is in two places";
+        }
+        ++at;
+      }
+    }
+  }
+  return std::string();
+}
+
+TEST_F(SpaceTest, AnyRunOfChangesKeepsTheSpaceWhole) {
+  constexpr int kRuns = 500;
+  constexpr int kSteps = 40;
+  bc_id next_tab = 1'000'000'000;
+  for (int seed = 0; seed < kRuns; ++seed) {
+    SeededDice dice(seed);
+    const auto below = [&](size_t end) { return dice.Below(end); };
+    const auto chance = [&] { return dice.Below(2) == 0; };
+    Space* space = Space::Create("Random");
+    for (int step = 0; step < kSteps; ++step) {
+      Rows tabs = space->pinned();
+      std::ranges::copy(space->today(), std::back_inserter(tabs));
+      Rows folders;
+      std::ranges::copy_if(space->pinned_rows(), std::back_inserter(folders),
+                           [&](bc_id row) { return space->IsFolder(row); });
+      std::ranges::copy(space->TodayFolders(), std::back_inserter(folders));
+      const auto any_tab = [&] { return tabs.empty() ? bc_id{0} : tabs[below(tabs.size())]; };
+      const auto any_folder = [&] {
+        return folders.empty() || below(3) == 0 ? bc_id{0} : folders[below(folders.size())];
+      };
+      const auto any_row = [&] { return chance() ? any_tab() : any_folder(); };
+      const size_t index = below(tabs.size() + 2);
+      const auto url_of = [](bc_id tab) { return Url(tab); };
+      const bc_id tab = any_tab();
+      const bc_id other = any_tab();
+      const bc_id row = any_row();
+      const bc_id folder = any_folder();
+      const bc_id to = any_folder();
+      const bool yes = chance();
+      const bool also = chance();
+      switch (below(14)) {
+        case 0:
+          space->Add(next_tab++, yes ? tab : 0, also);
+          break;
+        case 1:
+          space->AddAt(next_tab++, index);
+          break;
+        case 2:
+          space->AddPinned(next_tab, folder, index, Url(next_tab));
+          ++next_tab;
+          break;
+        case 3:
+          space->AddFolder("Folder", folder, index);
+          break;
+        case 4: {
+          Rows picked;
+          for (size_t count = 2 + below(3); count > 0; --count) {
+            const bc_id each = any_tab();
+            if (each && !std::ranges::contains(picked, each)) {
+              picked.push_back(each);
+            }
+          }
+          if (yes) {
+            Rows whole;
+            for (bc_id each : picked) {
+              for (bc_id pane : space->Panes(each)) {
+                if (!std::ranges::contains(whole, pane)) {
+                  whole.push_back(pane);
+                }
+              }
+            }
+            picked = whole;
+          }
+          space->AddTodayFolder("Today", picked);
+          break;
+        }
+        case 5:
+          space->Pin(tab, url_of);
+          break;
+        case 6:
+          space->Unpin(tab);
+          break;
+        case 7:
+          space->Move(row, yes, folder, index, url_of);
+          break;
+        case 8:
+          space->MoveFolder(folder, yes, to, index, url_of);
+          break;
+        case 9:
+          space->DeleteFolder(folder);
+          break;
+        case 10:
+          space->Split(tab, other, Url(tab), yes);
+          break;
+        case 11:
+          space->Separate(tab);
+          break;
+        case 12:
+          space->MoveInSplit(tab, below(Space::kMaxPanes));
+          break;
+        case 13:
+          space->Remove(tab);
+          break;
+      }
+      const std::string broken = Broken(*space);
+      ASSERT_EQ(broken, "") << "seed " << seed << " step " << step;
+    }
+    Space::Delete(space->id());
+    task_environment_.RunUntilIdle();
+  }
 }
 
 }

@@ -102,7 +102,7 @@ void ReportSpacesChanged() {
 }
 
 Space* Space::Create(std::string name, bc_id id, std::optional<Agent> agent, size_t at) {
-  if (!id) {
+  if (!id || Spaces().contains(id)) {
     id = NewId();
   }
   Space* space = new Space(id, std::move(name), std::move(agent));
@@ -418,7 +418,7 @@ void Space::AddAt(bc_id tab, size_t index) {
 
 void Space::AddPinned(bc_id tab, bc_id folder, size_t index, GURL url) {
   expected_.erase(tab);
-  if (!IsFolder(folder)) {
+  if (!IsFolder(folder) || IsTodayFolder(folder)) {
     folder = 0;
   }
   pinned_.insert(pinned_.begin() + PinnedAt(folder, index), tab);
@@ -540,7 +540,7 @@ bc_id Space::AddFolder(std::string name, bc_id folder, size_t index) {
   if (own()) {
     return 0;
   }
-  if (!IsFolder(folder)) {
+  if (!IsFolder(folder) || IsTodayFolder(folder)) {
     folder = 0;
   }
   const bc_id id = NewId();
@@ -565,12 +565,18 @@ bc_id Space::AddTodayFolder(std::string name, const std::vector<bc_id>& tabs) {
       return 0;
     }
   }
+  std::vector<bc_id> rows;
+  for (bc_id tab : tabs) {
+    if (!std::ranges::contains(rows, tab)) {
+      std::ranges::copy(Panes(tab), std::back_inserter(rows));
+    }
+  }
   const size_t first = std::ranges::find(today_, tabs.front()) - today_.begin();
   const size_t before = std::ranges::count_if(
       today_.begin(), today_.begin() + first,
       [&](bc_id tab) { return std::ranges::contains(tabs, tab); });
   std::erase_if(today_, [&](bc_id tab) { return std::ranges::contains(tabs, tab); });
-  today_.insert(today_.begin() + (first - before), tabs.begin(), tabs.end());
+  today_.insert(today_.begin() + (first - before), rows.begin(), rows.end());
   const bc_id id = NewId();
   folders_[id] = {.name = std::move(name), .today = true};
   for (bc_id tab : tabs) {
@@ -626,7 +632,7 @@ void Space::MoveFolder(bc_id folder,
     const auto first = std::ranges::find(pinned_, folder);
     std::vector<bc_id> rows(first + 1, pinned_.begin() + end);
     std::ranges::copy_if(rows, std::back_inserter(tabs), [&](bc_id row) { return !IsFolder(row); });
-    if (tabs.empty()) {
+    if (tabs.size() < 2 || std::ranges::any_of(rows, [&](bc_id row) { return FolderLive(row); })) {
       return;
     }
     pinned_.erase(first, pinned_.begin() + end);

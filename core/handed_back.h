@@ -6,10 +6,8 @@
 #include <optional>
 #include <vector>
 
-#include "base/functional/function_ref.h"
 #include "browser_core/public/browser_core.h"
 #include "browser_core/space.h"
-#include "components/sync/base/unique_position.h"
 #include "url/gurl.h"
 
 namespace browser_core::handed_back {
@@ -25,15 +23,15 @@ struct Pin {
 
 std::optional<Pin> PinOf(const Space& space, bc_id tab);
 
-size_t Among(const Space& home,
-             const std::vector<bc_id>& rows,
-             const Space::Node& node,
-             base::FunctionRef<const syncer::UniquePosition*(bc_id)> place_of);
+std::vector<bc_id> SplitWith(std::vector<bc_id> panes,
+                             bc_id tab,
+                             const std::map<bc_id, std::vector<bc_id>>& handed);
 
 struct Held {
   bc_id tab = 0;
   Space::Node node;
   Pin pin;
+  std::vector<bc_id> split;
 };
 
 struct Pinned {
@@ -49,6 +47,7 @@ struct HeldToday {
   bc_id tab = 0;
   Space::Node node;
   bc_id folder = 0;
+  std::vector<bc_id> split;
 };
 
 struct Today {

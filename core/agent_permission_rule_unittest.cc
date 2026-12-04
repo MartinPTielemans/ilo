@@ -1,7 +1,10 @@
 #include "browser_core/agent_permission_rule.h"
 
+#include <cstdint>
 #include <set>
 #include <string>
+#include <string_view>
+#include <utility>
 
 #include "testing/gtest/include/gtest/gtest.h"
 
@@ -578,6 +581,145 @@ TEST(AgentPermissionRule, NoStateOfATabAnAgentHasLetsAQuestionBeDrawn) {
     }
   });
   EXPECT_EQ(TakesRequest(false, kHeld), Taken::kCancelled);
+}
+
+constexpr agent_space_rule::Ask kAsks[] = {
+    agent_space_rule::Ask::kPaste,          agent_space_rule::Ask::kCopy,
+    agent_space_rule::Ask::kFilePicker,     agent_space_rule::Ask::kDevice,
+    agent_space_rule::Ask::kLinkPreview,    agent_space_rule::Ask::kPictureInPicture,
+    agent_space_rule::Ask::kAutoplay,
+};
+
+constexpr Markup kShutFields[] = {
+    {.tag = "SELECT"},
+    {.tag = "INPUT", .type = "date"},
+    {.tag = "INPUT", .type = "Time"},
+    {.tag = "INPUT", .type = "color"},
+};
+
+TEST(AgentPermissionRule, EveryAnswerInEveryStateOfATabKeepsTheAgentsSpaceShut) {
+  size_t checked = 0;
+  for (int tab_bits = 0; tab_bits < 4; ++tab_bits) {
+    const Tab tab{.agents = (tab_bits & 1) != 0, .held = (tab_bits & 2) != 0};
+    const Tab unheld{.agents = tab.agents};
+    const bool shut = tab.agents && !tab.held;
+    for (int bits = 0; bits < 64; ++bits) {
+      const Handed handed{.handed = (bits & 1) != 0,
+                          .on_given_origin = (bits & 2) != 0,
+                          .users_press = (bits & 4) != 0,
+                          .camera = (bits & 8) != 0,
+                          .microphone = (bits & 16) != 0,
+                          .call_document = (bits & 32) != 0};
+      for (size_t at = 0; at < kKinds; ++at) {
+        const Kind kind = KindAt(at);
+        const bool call = kind == Kind::kCamera || kind == Kind::kMicrophone;
+        const bool refused = Refuses(kind, tab);
+        const bool ask = RefusesAsk(kind, tab, handed);
+        const bool status = RefusesStatus(kind, tab, handed);
+        const std::string state = std::to_string(at) + " " + std::to_string(tab_bits) + " " +
+                                  std::to_string(bits);
+        EXPECT_TRUE(!status || ask) << state;
+        EXPECT_TRUE(!ask || refused) << state;
+        EXPECT_TRUE(!refused || Refuses(kind, unheld)) << state;
+        if (!tab.agents) {
+          EXPECT_FALSE(refused || ask || status) << state;
+        }
+        if (shut) {
+          EXPECT_EQ(ask, kind != Kind::kLeftAsToday) << state;
+          EXPECT_EQ(status, kind != Kind::kLeftAsToday && !IsTheCallHandedOver(kind, tab, handed))
+              << state;
+        }
+        if (!call) {
+          EXPECT_EQ(ask, refused) << state;
+          EXPECT_EQ(status, refused) << state;
+        }
+        for (bool cancelled : {false, true}) {
+          const std::string_view reason = EntryReason(cancelled, kind, tab, handed);
+          EXPECT_EQ(reason == kEntryReasonUsersHold,
+                    cancelled && call && tab.agents && tab.held && handed.handed &&
+                        handed.on_given_origin && handed.users_press)
+              << state;
+          EXPECT_TRUE(reason == kEntryReason || reason == kEntryReasonUsersHold) << state;
+          ++checked;
+        }
+      }
+    }
+    for (agent_space_rule::Ask asked : kAsks) {
+      const bool refused = agent_space_rule::Refuses(asked, tab);
+      if (!tab.agents) {
+        EXPECT_FALSE(refused) << tab_bits;
+      }
+      if (shut) {
+        EXPECT_TRUE(refused) << tab_bits;
+      }
+    }
+    for (agent_space_rule::Ask always : {agent_space_rule::Ask::kFilePicker,
+                                         agent_space_rule::Ask::kDevice,
+                                         agent_space_rule::Ask::kPictureInPicture}) {
+      EXPECT_EQ(agent_space_rule::Refuses(always, tab), tab.agents) << tab_bits;
+    }
+    for (PagePopup popup : {PagePopup::kSystemMenu, PagePopup::kWindow}) {
+      EXPECT_EQ(RefusesPagePopup(popup, tab), shut) << tab_bits;
+    }
+    for (const Markup& field : kShutFields) {
+      EXPECT_EQ(ShutFieldClicked(field, tab) != ShutField::kNone, shut) << tab_bits;
+    }
+    EXPECT_EQ(RefusesFileHandle(false, tab), tab.agents) << tab_bits;
+    EXPECT_FALSE(RefusesFileHandle(true, tab)) << tab_bits;
+    EXPECT_EQ(RefusesClientCertificate(true, tab), shut) << tab_bits;
+    EXPECT_FALSE(RefusesClientCertificate(false, tab)) << tab_bits;
+    for (DownloadQuestion question : kDownloadQuestions) {
+      EXPECT_EQ(AnswersDownloadQuestion(question, tab) != DownloadAnswer::kLeft,
+                shut && question != DownloadQuestion::kUsersSaveAs)
+          << tab_bits;
+    }
+    for (bool offer : {false, true}) {
+      EXPECT_EQ(TakesRequest(offer, tab) == Taken::kNo, !tab.agents) << tab_bits;
+    }
+  }
+  EXPECT_EQ(checked, 4u * 64u * kKinds * 2u);
+}
+
+TEST(AgentPermissionRule, EveryPairOfEntriesIsFirstOnlyForItsOwnKindAndReason) {
+  const std::string_view reasons[] = {kEntryReason, kEntryReasonUsersHold};
+  size_t pairs = 0;
+  for (size_t first = 0; first < kKinds * 2; ++first) {
+    for (size_t second = 0; second < kKinds * 2; ++second) {
+      EntriesMade made;
+      EXPECT_TRUE(made.First(KindAt(first / 2), reasons[first % 2])) << first;
+      EXPECT_EQ(made.First(KindAt(second / 2), reasons[second % 2]), first != second)
+          << first << " " << second;
+      EXPECT_FALSE(made.First(KindAt(second / 2), reasons[second % 2])) << first << " " << second;
+      ++pairs;
+    }
+  }
+  EXPECT_EQ(pairs, kKinds * kKinds * 4);
+}
+
+TEST(AgentPermissionRule, ALongRunOfEntriesIsFirstOncePerKindAndReason) {
+  const std::string_view reasons[] = {kEntryReason, kEntryReasonUsersHold, "elsewhere"};
+  uint64_t seed = 0x5eed;
+  const auto next = [&seed] {
+    uint64_t z = (seed += 0x9e3779b97f4a7c15u);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9u;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebu;
+    return z ^ (z >> 31);
+  };
+  for (int run = 0; run < 64; ++run) {
+    EntriesMade made;
+    std::set<std::pair<size_t, bool>> seen;
+    size_t firsts = 0;
+    for (int call = 0; call < 512; ++call) {
+      const size_t at = next() % kKinds;
+      const std::string_view reason = reasons[next() % 3];
+      const bool apart = reason == kEntryReasonUsersHold;
+      const bool first = made.First(KindAt(at), reason);
+      EXPECT_EQ(first, seen.insert({at, apart}).second) << run << " " << call;
+      firsts += first;
+    }
+    EXPECT_EQ(firsts, seen.size()) << run;
+    EXPECT_LE(firsts, kKinds * 2) << run;
+  }
 }
 
 }

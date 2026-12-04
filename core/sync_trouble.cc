@@ -109,7 +109,8 @@ bool Cycles::Ended(int trouble, const Refused& refused, base::Time started, base
     since_ = base::Time();
     refused_ = Refused();
   } else {
-    if (failed_ > 0 && started - last_ > kLongestRetryWait) {
+    if (failed_ > 0 &&
+        (started - last_ > kLongestRetryWait || ended - started > kLongestRetryWait)) {
       failed_ = 0;
     }
     if (failed_++ == 0) {

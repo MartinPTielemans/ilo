@@ -1,6 +1,7 @@
 #include "browser_core/closed_rule.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -174,6 +175,207 @@ TEST(ClosedRule, AClosedWindowsRecordOutlastsARelaunch) {
   base::DictValue spaceless = SaveWindow(closed);
   ASSERT_TRUE(spaceless.Remove("space"));
   EXPECT_FALSE(LoadWindow(spaceless));
+}
+
+class Dice {
+ public:
+  explicit Dice(uint64_t seed) : seed_(seed) {}
+
+  uint64_t Next() {
+    uint64_t z = (seed_ += 0x9e3779b97f4a7c15u);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9u;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebu;
+    return z ^ (z >> 31);
+  }
+
+  size_t Below(size_t n) { return static_cast<size_t>(Next() % n); }
+
+  bool Coin() { return Below(2) != 0; }
+
+ private:
+  uint64_t seed_;
+};
+
+std::vector<Closed> NewestFirst(Dice& dice, bool window, uint64_t& id) {
+  std::vector<Closed> closed;
+  int minute = 0;
+  for (size_t count = dice.Below(40); count > 0; --count) {
+    minute -= static_cast<int>(dice.Below(3));
+    closed.push_back({.id = ++id,
+                      .window = window,
+                      .at = kStart + base::Minutes(minute),
+                      .profile = dice.Coin() ? "Default" : "Profile 1",
+                      .by_user = window || dice.Below(4) != 0});
+  }
+  return closed;
+}
+
+TEST(ClosedRule, EveryCloseComesBackNewestFirstAndATabBeforeAWindowClosedWithIt) {
+  for (uint64_t seed = 0; seed < 5000; ++seed) {
+    Dice dice(seed);
+    uint64_t id = 0;
+    const std::vector<Closed> tabs = NewestFirst(dice, false, id);
+    const std::vector<Closed> windows = NewestFirst(dice, true, id);
+    const std::vector<Closed> merged = Merged(tabs, windows);
+    ASSERT_EQ(merged.size(), tabs.size() + windows.size());
+    std::vector<uint64_t> ids;
+    for (const Closed& closed : merged) {
+      ids.push_back(closed.id);
+    }
+    std::ranges::sort(ids);
+    for (size_t at = 0; at < ids.size(); ++at) {
+      ASSERT_EQ(ids[at], at + 1) << seed;
+    }
+    for (size_t at = 1; at < merged.size(); ++at) {
+      const Closed& newer = merged[at - 1];
+      const Closed& older = merged[at];
+      ASSERT_GE(newer.at, older.at) << seed;
+      if (newer.at == older.at) {
+        ASSERT_TRUE(!newer.window || older.window) << seed;
+        if (newer.window == older.window) {
+          ASSERT_LT(newer.id, older.id) << seed;
+        }
+      }
+    }
+    for (const std::string profile : {"Default", "Profile 1", "Profile 2"}) {
+      const auto mine = std::ranges::find_if(merged, [&](const Closed& closed) {
+        return closed.by_user && closed.profile == profile;
+      });
+      const std::optional<size_t> next = Next(merged, profile);
+      ASSERT_EQ(next.has_value(), mine != merged.end()) << seed;
+      if (next) {
+        ASSERT_EQ(*next, static_cast<size_t>(mine - merged.begin())) << seed;
+      }
+    }
+    std::vector<uint64_t> kept;
+    for (const Closed& closed : merged) {
+      if (closed.by_user && kept.size() < kWithHistory) {
+        kept.push_back(closed.id);
+      }
+    }
+    ASSERT_EQ(WithHistory(merged), kept) << seed;
+  }
+}
+
+TEST(ClosedRule, WhoClosedItAndItsProfileOutlastARelaunchAndNothingElseIsSaved) {
+  for (uint64_t seed = 0; seed < 2000; ++seed) {
+    Dice dice(seed);
+    const Closed closed{.id = dice.Next(),
+                        .window = dice.Coin(),
+                        .at = kStart + base::Minutes(static_cast<int>(dice.Below(100))),
+                        .profile = dice.Coin() ? std::string() : "Profile " +
+                                                                    std::to_string(dice.Below(9)),
+                        .by_user = dice.Coin()};
+    base::DictValue dict;
+    Save(closed, dict);
+    EXPECT_EQ(dict.size(), (closed.by_user ? 1u : 0u) + (closed.profile.empty() ? 0u : 1u));
+    Closed back{.id = 9, .profile = "stale", .by_user = !closed.by_user};
+    Load(dict, back);
+    EXPECT_EQ(back.by_user, closed.by_user);
+    EXPECT_EQ(back.profile, closed.profile);
+    EXPECT_EQ(back.id, 9u);
+  }
+}
+
+base::Uuid Made(Dice& dice) {
+  static constexpr char kHex[] = "0123456789abcdef";
+  std::string text;
+  for (const size_t run : {8, 4, 4, 4, 12}) {
+    if (!text.empty()) {
+      text += '-';
+    }
+    for (size_t each = 0; each < run; ++each) {
+      text += kHex[dice.Below(16)];
+    }
+  }
+  text[14] = '4';
+  text[19] = kHex[8 + dice.Below(4)];
+  return base::Uuid::ParseLowercase(text);
+}
+
+TEST(ClosedRule, EveryClosedWindowsRecordComesBackAsItWasSaved) {
+  for (uint64_t seed = 0; seed < 5000; ++seed) {
+    Dice dice(seed);
+    const int big = dice.Below(8) == 0 ? 1 << 30 : 4000;
+    const auto any = [&](int most) { return static_cast<int>(dice.Below(most)); };
+    const ClosedWindow closed{
+        .id = dice.Next(),
+        .closed = kStart + base::Milliseconds(static_cast<int64_t>(dice.Below(1u << 30))),
+        .bounds = dice.Below(4) ? gfx::Rect(any(big) - big / 2, any(big) - big / 2, any(big),
+                                            any(big))
+                                : gfx::Rect(),
+        .maximized = dice.Coin(),
+        .fullscreen = dice.Coin(),
+        .sidebar_width = dice.Coin() ? static_cast<double>(dice.Below(1000)) / 4 : 0,
+        .space = Made(dice),
+        .tab = dice.Coin() ? Made(dice) : base::Uuid(),
+        .profile = dice.Coin() ? std::string() : "Profile " + std::to_string(dice.Below(9))};
+    std::optional<std::string> json = base::WriteJson(SaveWindow(closed));
+    ASSERT_TRUE(json) << seed;
+    std::optional<base::Value> read = base::JSONReader::Read(*json, base::JSON_PARSE_RFC);
+    ASSERT_TRUE(read && read->is_dict()) << seed;
+    std::optional<ClosedWindow> back = LoadWindow(read->GetDict());
+    ASSERT_TRUE(back) << seed;
+    EXPECT_EQ(back->id, 0u) << seed;
+    EXPECT_EQ(back->closed, closed.closed) << seed;
+    EXPECT_EQ(back->bounds, closed.bounds.IsEmpty() ? gfx::Rect() : closed.bounds) << seed;
+    EXPECT_EQ(back->maximized, closed.maximized) << seed;
+    EXPECT_EQ(back->fullscreen, closed.fullscreen) << seed;
+    EXPECT_EQ(back->sidebar_width, closed.sidebar_width) << seed;
+    EXPECT_EQ(back->space, closed.space) << seed;
+    EXPECT_EQ(back->tab, closed.tab) << seed;
+    EXPECT_EQ(back->profile, closed.profile) << seed;
+  }
+}
+
+TEST(ClosedRule, ARecordOfAnyShapeLoadsOrIsRefusedWithoutHarm) {
+  const std::vector<base::Value> values = [] {
+    std::vector<base::Value> made;
+    made.emplace_back();
+    made.emplace_back(true);
+    made.emplace_back(0);
+    made.emplace_back(-1);
+    made.emplace_back(2147483647);
+    made.emplace_back(1.5);
+    made.emplace_back(-1e300);
+    made.emplace_back(1e300);
+    made.emplace_back("");
+    made.emplace_back("not-a-uuid");
+    made.emplace_back("6BA7B810-9DAD-41D1-80B4-00C04FD430C8");
+    made.emplace_back("6ba7b810-9dad-41d1-80b4-00c04fd430c8");
+    made.emplace_back(base::ListValue());
+    made.emplace_back(base::ListValue().Append(1).Append(2).Append(3).Append(4));
+    made.emplace_back(
+        base::ListValue().Append(-2147483647 - 1).Append(2147483647).Append(2147483647).Append(-5));
+    made.emplace_back(base::ListValue().Append(1).Append(2.5).Append(3).Append(4));
+    made.emplace_back(base::ListValue().Append(1).Append(2).Append(3));
+    made.emplace_back(base::DictValue());
+    return made;
+  }();
+  static const char* const kKeys[] = {"closed",     "space",   "tab",       "bounds",
+                                      "sidebar_width", "fullscreen", "maximized", "profile",
+                                      "reopens"};
+  size_t loaded = 0;
+  for (uint64_t seed = 0; seed < 20000; ++seed) {
+    Dice dice(seed);
+    base::DictValue dict;
+    for (const char* key : kKeys) {
+      if (dice.Below(3)) {
+        dict.Set(key, values[dice.Below(values.size())].Clone());
+      }
+    }
+    const std::optional<ClosedWindow> window = LoadWindow(dict);
+    ASSERT_EQ(window.has_value(), dict.FindString("space") && dict.FindDouble("closed")) << seed;
+    if (!window) {
+      continue;
+    }
+    ++loaded;
+    EXPECT_GE(window->bounds.width(), 0);
+    EXPECT_GE(window->bounds.height(), 0);
+    EXPECT_EQ(window->space.is_valid(),
+              base::Uuid::ParseLowercase(*dict.FindString("space")).is_valid());
+  }
+  EXPECT_GT(loaded, 500u);
 }
 
 }

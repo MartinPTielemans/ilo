@@ -1,6 +1,11 @@
 #include "browser_core/shortcut_key.h"
 
+#include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <map>
+#include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -302,6 +307,224 @@ TEST(ShortcutKeyTest, ALayoutChangedBetweenTwoPressesIsSeenOnTheSecond) {
   EXPECT_EQ(reads, 2);
   EXPECT_EQ(SplitKeyName("Slash", layouts.For("us", read(us))), "");
   EXPECT_EQ(reads, 3);
+}
+
+class Dice {
+ public:
+  explicit Dice(uint64_t seed) : seed_(seed) {}
+
+  uint64_t Next() {
+    uint64_t z = (seed_ += 0x9e3779b97f4a7c15u);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9u;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebu;
+    return z ^ (z >> 31);
+  }
+
+  size_t Below(size_t n) { return n ? static_cast<size_t>(Next() % n) : 0; }
+
+  template <typename T>
+  const T& Pick(const std::vector<T>& from) {
+    return from[Below(from.size())];
+  }
+
+ private:
+  uint64_t seed_;
+};
+
+std::vector<HeldKeys> EveryHeld() {
+  std::vector<HeldKeys> every;
+  for (int bits = 0; bits < 16; ++bits) {
+    every.push_back({.shift = (bits & 1) != 0,
+                     .control = (bits & 2) != 0,
+                     .alt = (bits & 4) != 0,
+                     .meta = (bits & 8) != 0});
+  }
+  return every;
+}
+
+const std::vector<std::string>& Codes() {
+  static const std::vector<std::string> codes = {
+      "BracketLeft", "BracketRight", "Minus", "Equal", "Quote", "Semicolon", "Backslash",
+      "Slash", "Digit8", "Digit9", "Digit0", "KeyA", "KeyP", "KeyU", "IntlBackslash", "",
+      "bracketleft", "BracketLeft "};
+  return codes;
+}
+
+std::string Key(Dice& dice) {
+  static const std::vector<std::string> keys = {
+      "[", "]", "-", "{", "}", "(", ")", "_", "=", "+", "a", "p", "A", "P", "8", "9", "",
+      "\xc3\xbc", "\xc3\x9c", "\xc3\xa5", "\xe2\x80\x9c", "[[", "[]", "-]", "\x7f", "\xff",
+      std::string(1, '\0'), "\xc3", "\xc2\xab"};
+  if (dice.Below(10) == 0) {
+    std::string bytes;
+    const size_t length = dice.Below(4);
+    for (size_t i = 0; i < length; ++i) {
+      bytes.push_back(static_cast<char>(dice.Below(256)));
+    }
+    return bytes;
+  }
+  return dice.Pick(keys);
+}
+
+LayoutKeys Layout(Dice& dice) {
+  LayoutKeys layout;
+  const size_t size = dice.Below(Codes().size() + 1);
+  for (size_t i = 0; i < size; ++i) {
+    layout[dice.Pick(Codes())] = Key(dice);
+  }
+  return layout;
+}
+
+bool IsSplit(const std::string& name) {
+  return name == "[" || name == "]" || name == "-";
+}
+
+TEST(ShortcutKeyTest, NoKeysHeldOnAnyPlatformRunBothTheSplitAndTheTabKeys) {
+  size_t split = 0;
+  size_t tab = 0;
+  for (KeysPlatform platform : {KeysPlatform::kMac, KeysPlatform::kWindows, KeysPlatform::kLinux}) {
+    for (const HeldKeys& held : EveryHeld()) {
+      const bool splits = SplitKeysHeld(held, platform);
+      const bool tabs = TabKeysHeld(held, platform);
+      EXPECT_FALSE(splits && tabs);
+      EXPECT_TRUE(!splits || held.shift);
+      EXPECT_TRUE(!tabs || (held.shift && platform == KeysPlatform::kMac));
+      split += splits;
+      tab += tabs;
+    }
+  }
+  EXPECT_EQ(split, 2u + 2u + 6u);
+  EXPECT_EQ(tab, 2u);
+}
+
+TEST(ShortcutKeyTest, AnyKeyCodeIsNamedWhatItTypedOrALetterOrDigitByItsPlace) {
+  std::vector<int> codes = {std::numeric_limits<int>::min(), std::numeric_limits<int>::max(),
+                            std::numeric_limits<int>::min() + 'A', 'A' + 256, '0' - 256};
+  for (int code = -1000; code <= 1000; ++code) {
+    codes.push_back(code);
+  }
+  size_t by_place = 0;
+  for (int code : codes) {
+    for (const HeldKeys& held : EveryHeld()) {
+      for (bool mac : {true, false}) {
+        for (const std::string& typed : {std::string(), std::string("x"), std::string("\xc3\xa5")}) {
+          for (const std::string& split : {std::string(), std::string("["), std::string("-")}) {
+            const std::string name = ShortcutKeyName(typed, code, split, held, mac);
+            if (!split.empty()) {
+              EXPECT_EQ(name, split);
+              continue;
+            }
+            if (name == typed) {
+              continue;
+            }
+            ++by_place;
+            ASSERT_EQ(name.size(), 1u) << code;
+            EXPECT_TRUE((code >= 'A' && code <= 'Z') || (code >= '0' && code <= '9')) << code;
+            EXPECT_EQ(name[0], code);
+            EXPECT_TRUE(held.alt || (mac && held.control && held.shift && !held.meta)) << code;
+          }
+        }
+      }
+    }
+  }
+  EXPECT_GT(by_place, 0u);
+}
+
+TEST(ShortcutKeyTest, AnyLayoutNamesOnlySplitKeysAndNeverOneByPlaceThatItTypesElsewhere) {
+  size_t by_place = 0;
+  size_t own = 0;
+  for (uint64_t seed = 1; seed <= 20000; ++seed) {
+    Dice dice(seed);
+    const LayoutKeys keys = Layout(dice);
+    const SplitLayout layout(keys);
+    if (keys.empty()) {
+      EXPECT_TRUE(layout.by_place.empty());
+    }
+    std::set<std::string> typed_here;
+    for (const auto& [code, key] : keys) {
+      typed_here.insert(key);
+    }
+    for (const std::string& code : Codes()) {
+      const std::string name = SplitKeyName(code, layout);
+      EXPECT_TRUE(name.empty() || IsSplit(name)) << code << name;
+      if (name.empty()) {
+        continue;
+      }
+      auto typed = keys.find(code);
+      if (typed != keys.end() && typed->second == name) {
+        ++own;
+        continue;
+      }
+      ++by_place;
+      EXPECT_FALSE(typed_here.contains(name)) << code << name;
+      EXPECT_TRUE(typed == keys.end() || !IsSplit(typed->second)) << code << name;
+      EXPECT_TRUE((name == "[" && code == "BracketLeft") || (name == "]" && code == "BracketRight") ||
+                  (name == "-" && code == "Minus"))
+          << code << name;
+    }
+  }
+  EXPECT_GT(by_place, 1000u);
+  EXPECT_GT(own, 1000u);
+}
+
+TEST(ShortcutKeyTest, ALayoutIsReadAgainOnlyWhenItChanges) {
+  Dice dice(7);
+  SplitLayoutCache cache;
+  std::optional<std::string> last;
+  int reads = 0;
+  int changes = 0;
+  for (int i = 0; i < 5000; ++i) {
+    const std::string id = dice.Pick(std::vector<std::string>{"us", "de", "fr", "", "us "});
+    const LayoutKeys keys = Layout(dice);
+    changes += last != id;
+    const SplitLayout& layout = cache.For(id, [&] {
+      ++reads;
+      return keys;
+    });
+    if (last != id) {
+      EXPECT_EQ(layout.keys, keys);
+      EXPECT_EQ(layout.by_place, SplitLayout(keys).by_place);
+    }
+    last = id;
+  }
+  EXPECT_EQ(reads, changes);
+}
+
+TEST(ShortcutKeyTest, AnyLayoutNamesTabKeysOnlyOffLettersAndEachKeyForOneWayAtMost) {
+  size_t named = 0;
+  for (uint64_t seed = 1; seed <= 20000; ++seed) {
+    Dice dice(seed);
+    const LayoutKeys shifted = Layout(dice);
+    const LayoutKeys with_command = Layout(dice);
+    const LayoutKeys with_command_shift = Layout(dice);
+    const TabKeys tabs = TabKeysOn(shifted, with_command, with_command_shift);
+    std::map<std::string, std::set<std::string>> codes_of;
+    for (const auto& [code, name] : tabs) {
+      EXPECT_TRUE(name == "{" || name == "}" || name == "[" || name == "]") << code << name;
+      EXPECT_EQ(TabKeyName(code, tabs), name);
+      codes_of[name].insert(code);
+      auto command = with_command.find(code);
+      const bool letter = command != with_command.end() && !command->second.empty() &&
+                          std::ranges::all_of(command->second,
+                                              [](char c) { return c >= 'a' && c <= 'z'; });
+      EXPECT_FALSE(letter) << code << name;
+      ++named;
+    }
+    EXPECT_FALSE(codes_of.contains("{") && codes_of.contains("["));
+    EXPECT_FALSE(codes_of.contains("}") && codes_of.contains("]"));
+    for (const std::string& bare : {std::string("["), std::string("]")}) {
+      auto at = codes_of.find(bare);
+      if (at != codes_of.end()) {
+        EXPECT_EQ(at->second, std::set<std::string>{bare == "[" ? "BracketLeft" : "BracketRight"});
+      }
+    }
+    for (const std::string& code : Codes()) {
+      if (!tabs.contains(code)) {
+        EXPECT_EQ(TabKeyName(code, tabs), "");
+      }
+    }
+  }
+  EXPECT_GT(named, 1000u);
 }
 
 }

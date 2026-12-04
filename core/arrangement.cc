@@ -70,13 +70,12 @@ bool CopyString(const base::DictValue& from,
   return true;
 }
 
-std::optional<double> Number(const base::DictValue& from, std::string_view key) {
+std::optional<base::Value> Number(const base::DictValue& from, std::string_view key) {
   const base::Value* value = from.Find(key);
-  if (!value || !(value->is_int() || value->is_double())) {
+  if (!value || !(value->is_int() || value->is_double()) || !std::isfinite(value->GetDouble())) {
     return std::nullopt;
   }
-  const double number = value->GetDouble();
-  return std::isfinite(number) ? std::optional<double>(number) : std::nullopt;
+  return value->Clone();
 }
 
 std::optional<base::DictValue> Fingerprint(const base::Value* value) {
@@ -197,23 +196,23 @@ std::optional<base::DictValue> Change(const base::Value& value) {
     if (!at || !OnlyKeys(*at, {"x", "y"})) {
       return std::nullopt;
     }
-    const std::optional<double> x = Number(*at, "x");
-    const std::optional<double> y = Number(*at, "y");
-    if (!x || !y || std::abs(*x) > kMaxPlace || std::abs(*y) > kMaxPlace) {
+    std::optional<base::Value> x = Number(*at, "x");
+    std::optional<base::Value> y = Number(*at, "y");
+    if (!x || !y || std::abs(x->GetDouble()) > kMaxPlace || std::abs(y->GetDouble()) > kMaxPlace) {
       return std::nullopt;
     }
-    change.Set("at", base::DictValue().Set("x", *x).Set("y", *y));
+    change.Set("at", base::DictValue().Set("x", std::move(*x)).Set("y", std::move(*y)));
     const std::string* pin = from.FindString("pin");
     if (!pin || (*pin != "page" && *pin != "screen")) {
       return std::nullopt;
     }
     change.Set("pin", *pin);
     if (from.Find("width")) {
-      const std::optional<double> width = Number(from, "width");
-      if (!width || *width < 1 || *width > kMaxPlace) {
+      std::optional<base::Value> width = Number(from, "width");
+      if (!width || width->GetDouble() < 1 || width->GetDouble() > kMaxPlace) {
         return std::nullopt;
       }
-      change.Set("width", *width);
+      change.Set("width", std::move(*width));
     }
   } else {
     return std::nullopt;

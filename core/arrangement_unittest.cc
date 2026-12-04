@@ -1,7 +1,12 @@
 #include "browser_core/arrangement.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <limits>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "base/strings/string_util.h"
 #include "components/sync_preferences/testing_pref_service_syncable.h"
@@ -182,6 +187,223 @@ TEST(ArrangementTest, ALiftIsTheElevationsShadow) {
 TEST(ArrangementTest, ALiftWithNoAlphaDrawsNothing) {
   EXPECT_EQ(Shadow({}), "");
   EXPECT_EQ(Shadow({.rim = 0xffffff00, .outline = 0x00000000, .shadow_y = 8}), "");
+}
+
+class Dice {
+ public:
+  explicit Dice(uint64_t seed) : seed_(seed) {}
+
+  uint64_t Next() {
+    uint64_t z = (seed_ += 0x9e3779b97f4a7c15u);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9u;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebu;
+    return z ^ (z >> 31);
+  }
+
+  size_t Below(size_t n) { return static_cast<size_t>(Next() % n); }
+
+  bool OneIn(size_t n) { return Below(n) == 0; }
+
+ private:
+  uint64_t seed_;
+};
+
+std::string Words(Dice& dice, size_t most) {
+  static constexpr std::string_view kPieces[] = {
+      "a", "Z", "0", " ", "-", ">", "#", ".", "\"", "\\", "/", "<", "\u00e9", "\u20ac",
+      "\U0001F600", "\n", "\t", "</script>",
+  };
+  std::string words;
+  for (size_t count = dice.Below(most + 1); count > 0; --count) {
+    words += kPieces[dice.Below(std::size(kPieces))];
+  }
+  return words;
+}
+
+base::Value Place(Dice& dice, double low, double high) {
+  const double span = high - low;
+  switch (dice.Below(3)) {
+    case 0:
+      return base::Value(static_cast<int>(low + dice.Below(static_cast<size_t>(span) + 1)));
+    case 1:
+      return base::Value(low + static_cast<double>(dice.Below(1 << 20)) / (1 << 20) * span);
+    default:
+      return base::Value(dice.OneIn(2) ? low : high);
+  }
+}
+
+base::DictValue Target(Dice& dice) {
+  base::DictValue target;
+  const size_t has = 1 + dice.Below(3);
+  if (has & 1) {
+    target.Set("path", "p" + Words(dice, 6));
+  }
+  if (has & 2) {
+    static constexpr char kTagLetters[] = "abcz09-";
+    std::string tag;
+    for (size_t length = 1 + dice.Below(8); length > 0; --length) {
+      tag += kTagLetters[dice.Below(sizeof(kTagLetters) - 1)];
+    }
+    base::DictValue fp;
+    fp.Set("tag", tag);
+    for (std::string_view key :
+         {"id", "role", "label", "name", "href", "src", "landmark", "text"}) {
+      if (dice.OneIn(3)) {
+        fp.Set(key, Words(dice, 6));
+      }
+    }
+    if (dice.OneIn(2)) {
+      fp.Set("nth", static_cast<int>(dice.Below(10000)));
+    }
+    target.Set("fp", std::move(fp));
+  }
+  return target;
+}
+
+base::DictValue Element(Dice& dice) {
+  return base::DictValue()
+      .Set("name", Words(dice, 8))
+      .Set("role", Words(dice, 3))
+      .Set("target", Target(dice));
+}
+
+base::DictValue Arrangement(Dice& dice, size_t changes) {
+  base::ListValue list;
+  for (size_t at = 0; at < changes; ++at) {
+    base::DictValue change = Element(dice);
+    switch (dice.Below(3)) {
+      case 0:
+        change.Set("kind", "settle");
+        change.Set(dice.OneIn(2) ? "before" : "after", Element(dice));
+        break;
+      case 1:
+        change.Set("kind", "trade");
+        change.Set("with", Element(dice));
+        break;
+      default:
+        change.Set("kind", "float");
+        change.Set("at", base::DictValue()
+                             .Set("x", Place(dice, -1e6, 1e6))
+                             .Set("y", Place(dice, -1e6, 1e6)));
+        change.Set("pin", dice.OneIn(2) ? "page" : "screen");
+        if (dice.OneIn(2)) {
+          change.Set("width", Place(dice, 1, 1e6));
+        }
+    }
+    list.Append(std::move(change));
+  }
+  return base::DictValue().Set("version", 1).Set("changes", std::move(list));
+}
+
+TEST(ArrangementTest, EveryFileOfTheSchemaReadsBackAsTheSameBytes) {
+  Dice dice(1);
+  size_t read = 0;
+  for (int run = 0; run < 3000; ++run) {
+    const base::DictValue made = Arrangement(dice, dice.Below(kMaxChanges + 1));
+    const std::string bytes = Write(made);
+    ASSERT_LE(bytes.size(), kMaxBytes) << run;
+    const std::optional<base::DictValue> file = Parse(bytes);
+    ASSERT_TRUE(file) << run << " " << bytes;
+    EXPECT_EQ(*file, made) << run << " " << bytes;
+    EXPECT_EQ(Write(*file), bytes) << run;
+    ++read;
+  }
+  EXPECT_EQ(read, 3000u);
+}
+
+TEST(ArrangementTest, AFileTheBrowserWritesAtTheLimitStaysWithinIt) {
+  base::DictValue full;
+  {
+    Dice dice(2);
+    base::ListValue changes;
+    for (size_t at = 0; at < kMaxChanges; ++at) {
+      changes.Append(base::DictValue()
+                         .Set("kind", "float")
+                         .Set("name", "")
+                         .Set("role", "div")
+                         .Set("target", base::DictValue().Set("path", "p"))
+                         .Set("at", base::DictValue()
+                                        .Set("x", static_cast<int>(dice.Below(1000)))
+                                        .Set("y", static_cast<int>(dice.Below(1000))))
+                         .Set("pin", "page")
+                         .Set("width", 320));
+    }
+    full = base::DictValue().Set("version", 1).Set("changes", std::move(changes));
+  }
+  size_t room = kMaxBytes - Write(full).size();
+  for (base::Value& change : *full.FindList("changes")) {
+    const size_t name = std::min(room, kMaxString);
+    change.GetDict().Set("name", std::string(name, 'x'));
+    room -= name;
+  }
+  const std::string bytes = Write(full);
+  ASSERT_EQ(bytes.size(), kMaxBytes);
+  const std::optional<base::DictValue> file = Parse(bytes);
+  ASSERT_TRUE(file);
+  EXPECT_LE(Write(*file).size(), kMaxBytes);
+  EXPECT_EQ(Parse(Write(*file)), file);
+  EXPECT_FALSE(Parse(bytes + " "));
+}
+
+TEST(ArrangementTest, TooManyChangesOrTooManyBytesRefuseAFileOfTheSchema) {
+  Dice dice(3);
+  for (int run = 0; run < 200; ++run) {
+    const std::string over = Write(Arrangement(dice, kMaxChanges + 1 + dice.Below(4)));
+    ASSERT_LE(over.size(), kMaxBytes) << run;
+    EXPECT_FALSE(Parse(over)) << run;
+    const std::string bytes = Write(Arrangement(dice, dice.Below(kMaxChanges + 1)));
+    const std::string padded = bytes + std::string(kMaxBytes - bytes.size(), ' ');
+    EXPECT_TRUE(Parse(padded)) << run;
+    EXPECT_FALSE(Parse(padded + "\n")) << run;
+  }
+}
+
+TEST(ArrangementTest, MangledBytesAreRefusedOrReadAsAFileOfTheSchema) {
+  static constexpr std::string_view kSplices[] = {
+      "{", "}", "[", "]", ",", ":", "\"", "\\", "0", "-1", "1e400", "null", "true", "\"kind\"",
+      "\"float\"", "\"x\":", "\xff", "\xc3", "/*", "{\"a\":{\"b\":{\"c\":{}}}}",
+  };
+  Dice dice(4);
+  size_t kept = 0;
+  size_t refused = 0;
+  for (int run = 0; run < 20000; ++run) {
+    std::string bytes = Write(Arrangement(dice, 1 + dice.Below(4)));
+    for (size_t cuts = 1 + dice.Below(4); cuts > 0 && !bytes.empty(); --cuts) {
+      const size_t at = dice.Below(bytes.size());
+      switch (dice.Below(5)) {
+        case 0:
+          bytes[at] = static_cast<char>(dice.Below(256));
+          break;
+        case 1:
+          bytes.erase(at, 1 + dice.Below(8));
+          break;
+        case 2:
+          bytes.insert(at, kSplices[dice.Below(std::size(kSplices))]);
+          break;
+        case 3:
+          bytes.insert(at, bytes.substr(dice.Below(bytes.size()), dice.Below(32)));
+          break;
+        default:
+          bytes.resize(at);
+      }
+    }
+    const std::optional<base::DictValue> file = Parse(bytes);
+    if (!file) {
+      ++refused;
+      continue;
+    }
+    ++kept;
+    EXPECT_EQ(file->size(), 2u) << run;
+    EXPECT_EQ(file->FindInt("version"), 1) << run;
+    const base::ListValue* changes = file->FindList("changes");
+    ASSERT_TRUE(changes) << run;
+    EXPECT_LE(changes->size(), kMaxChanges) << run;
+    const std::string again = Write(*file);
+    EXPECT_LE(again.size(), kMaxBytes) << run;
+    EXPECT_EQ(Parse(again), file) << run << " " << bytes;
+  }
+  EXPECT_GT(kept, 0u);
+  EXPECT_GT(refused, 0u);
 }
 
 }

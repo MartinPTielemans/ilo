@@ -230,7 +230,9 @@ std::vector<base::DictValue> TypingKeys(const std::u16string& text) {
   for (size_t at = 0; at < text.size();) {
     const size_t size =
         CBU16_IS_LEAD(text[at]) && at + 1 < text.size() && CBU16_IS_TRAIL(text[at + 1]) ? 2 : 1;
-    characters.push_back(text.substr(at, size));
+    if (size == 2 || text[at] >= u' ' || text[at] == u'\n' || text[at] == u'\t') {
+      characters.push_back(text.substr(at, size));
+    }
     at += size;
   }
   std::vector<base::DictValue> keys;
@@ -244,8 +246,8 @@ std::vector<base::DictValue> TypingKeys(const std::u16string& text) {
   };
   for (size_t at = 0; at < characters.size();) {
     const std::u16string& character = characters[at];
-    const bool printable = character.size() == 2 || character[0] >= u' ';
-    const bool before = printable && at + 1 < characters.size() && characters[at + 1] == u"\n";
+    const bool before =
+        character != u"\n" && at + 1 < characters.size() && characters[at + 1] == u"\n";
     if (character == u"\n" || before) {
       size_t end = at;
       while (end < characters.size() && (end == at || characters[end] == u"\n")) {
@@ -253,6 +255,9 @@ std::vector<base::DictValue> TypingKeys(const std::u16string& text) {
       }
       if (character == u"\n" && end < characters.size()) {
         ++end;
+        while (end < characters.size() && characters[end] == u"\n") {
+          ++end;
+        }
       }
       std::vector<std::u16string> pieces;
       for (size_t each = at; each < end; ++each) {
@@ -262,8 +267,19 @@ std::vector<base::DictValue> TypingKeys(const std::u16string& text) {
         pieces.back() += characters[each];
       }
       if (pieces.size() > 1 && pieces.back().size() == 1) {
-        pieces.back().insert(0, 1, pieces[pieces.size() - 2].back());
-        pieces[pieces.size() - 2].pop_back();
+        std::u16string& before_last = pieces[pieces.size() - 2];
+        const size_t moved = before_last.size() > 1 && CBU16_IS_TRAIL(before_last.back()) &&
+                                     CBU16_IS_LEAD(before_last[before_last.size() - 2])
+                                 ? 2
+                                 : 1;
+        const std::u16string kept = before_last.substr(0, before_last.size() - moved);
+        if (!kept.empty() && kept != u"\n") {
+          pieces.back().insert(0, before_last.substr(kept.size()));
+          before_last = kept;
+        } else if (end < characters.size() &&
+                   pieces.back().size() + characters[end].size() <= 3) {
+          pieces.back() += characters[end++];
+        }
       }
       for (const std::u16string& piece : pieces) {
         if (piece == u"\n") {
@@ -284,9 +300,6 @@ std::vector<base::DictValue> TypingKeys(const std::u16string& text) {
     ++at;
     if (character == u"\t") {
       inserted(character);
-      continue;
-    }
-    if (character.size() == 1 && character[0] < u' ') {
       continue;
     }
     const std::string utf8 = base::UTF16ToUTF8(character);

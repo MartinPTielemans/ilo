@@ -1,13 +1,18 @@
 #include "browser_core/withheld_fields.h"
 
+#include <algorithm>
+#include <cstdint>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "base/strings/string_util.h"
 #include "base/values.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "ui/gfx/geometry/rect_conversions.h"
 
 namespace browser_core {
 namespace {
@@ -230,17 +235,17 @@ TEST(WithheldFieldsTest, ItsBoxInThePicture) {
   const gfx::Rect view(800, 600);
   const gfx::Size picture(800, 600);
   EXPECT_EQ(InPicture(gfx::RectF(10, 580, 100, 40), 1, view, picture),
-            gfx::Rect(10, 580, 100, 20));
-  EXPECT_EQ(InPicture(gfx::RectF(10, -20, 100, 40), 1, view, picture), gfx::Rect(10, 0, 100, 20));
+            gfx::Rect(9, 579, 102, 21));
+  EXPECT_EQ(InPicture(gfx::RectF(10, -20, 100, 40), 1, view, picture), gfx::Rect(9, 0, 102, 21));
   EXPECT_EQ(InPicture(gfx::RectF(10, 20, 100, 40), 1, view, gfx::Size(1600, 1200)),
-            gfx::Rect(20, 40, 200, 80));
+            gfx::Rect(19, 39, 202, 82));
   EXPECT_EQ(InPicture(gfx::RectF(10.5f, 20, 100, 40.2f), 1.25f, view, gfx::Size(1600, 1200)),
-            gfx::Rect(26, 50, 251, 101));
+            gfx::Rect(25, 49, 253, 103));
   const gfx::Rect area(100, 200, 200, 100);
   EXPECT_EQ(InPicture(gfx::RectF(110, 220, 50, 30), 1, area, gfx::Size(400, 200)),
-            gfx::Rect(20, 40, 100, 60));
+            gfx::Rect(19, 39, 102, 62));
   EXPECT_EQ(InPicture(gfx::RectF(250, 280, 100, 40), 1, area, gfx::Size(400, 200)),
-            gfx::Rect(300, 160, 100, 40));
+            gfx::Rect(299, 159, 101, 41));
   EXPECT_TRUE(InPicture(gfx::RectF(10, 20, 50, 30), 1, area, gfx::Size(400, 200)).IsEmpty());
 }
 
@@ -292,6 +297,222 @@ TEST(WithheldFieldsTest, TheHatchIsTheSameWhateverTheFieldHolds) {
       for (int y = 0; y < first.height(); ++y) {
         for (int x = 0; x < first.width(); ++x) {
           ASSERT_EQ(first.getColor(x, y), other.getColor(x, y)) << x << "," << y;
+        }
+      }
+    }
+  }
+}
+
+class Dice {
+ public:
+  explicit Dice(uint64_t seed) : seed_(seed) {}
+
+  uint64_t Next() {
+    uint64_t z = (seed_ += 0x9e3779b97f4a7c15u);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9u;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebu;
+    return z ^ (z >> 31);
+  }
+
+  size_t Below(size_t n) { return n ? static_cast<size_t>(Next() % n) : 0; }
+
+  bool OneIn(size_t n) { return Below(n) == 0; }
+
+ private:
+  uint64_t seed_;
+};
+
+std::vector<FieldFacts> EveryField() {
+  const std::vector<std::u16string> values = {u"", u"Ada", u"Bob"};
+  const std::vector<std::optional<std::u16string>> sources = {std::nullopt, u"", u"Ada", u"Bob"};
+  std::vector<FieldFacts> fields;
+  for (const std::u16string& value : values) {
+    for (int flags = 0; flags < 16; ++flags) {
+      for (const std::optional<std::u16string>& markup : sources) {
+        for (const std::optional<std::u16string>& typed : sources) {
+          fields.push_back({.value = value,
+                            .secret = (flags & 1) != 0,
+                            .kind = (flags & 1) ? SecretKind::kOther : SecretKind::kNone,
+                            .autofilled = (flags & 2) != 0,
+                            .fixed = (flags & 4) != 0,
+                            .select = (flags & 8) != 0,
+                            .markup = markup,
+                            .typed = typed});
+        }
+      }
+    }
+  }
+  return fields;
+}
+
+TEST(WithheldFieldsTest, OnlyAValueFromTheAgentOrThePageIsEverShown) {
+  for (const FieldFacts& field : EveryField()) {
+    const Seen seen = SeenOf(field);
+    const bool from_agent = field.typed == field.value;
+    const bool from_page = field.fixed || (field.select && field.markup == field.value);
+    EXPECT_EQ(seen == Seen::kValue,
+              !field.value.empty() && !field.secret && !field.autofilled &&
+                  (from_agent || from_page));
+    EXPECT_EQ(seen == Seen::kEmpty, field.value.empty());
+    EXPECT_EQ(Withheld(field), !field.value.empty() && seen != Seen::kValue);
+    if (seen == Seen::kValue) {
+      EXPECT_TRUE(CouldShow(field));
+      EXPECT_TRUE(Described(field));
+    }
+    if (!Described(field)) {
+      EXPECT_NE(seen, Seen::kValue);
+    }
+    if (CouldShow(field)) {
+      EXPECT_TRUE(Described(field));
+    }
+    EXPECT_EQ(Hatches(field, Hatched::kEveryValue), !field.value.empty());
+    if (Hatches(field, Hatched::kWithheld)) {
+      EXPECT_TRUE(Hatches(field, Hatched::kEveryValue));
+    }
+    EXPECT_EQ(Hatches(field, Hatched::kWithheld), Withheld(field));
+  }
+}
+
+TEST(WithheldFieldsTest, ASecretOrAutofilledFieldIsWithheldWhateverElseIsTrueOfIt) {
+  for (FieldFacts field : EveryField()) {
+    const bool was_withheld = Withheld(field);
+    if (field.secret || field.autofilled) {
+      EXPECT_EQ(Withheld(field), !field.value.empty());
+      EXPECT_FALSE(CouldShow(field));
+      EXPECT_FALSE(Described(field));
+    }
+    for (const bool secret : {false, true}) {
+      FieldFacts more = field;
+      more.secret = more.secret || secret;
+      more.autofilled = more.autofilled || !secret;
+      EXPECT_TRUE(!was_withheld || Withheld(more));
+      EXPECT_EQ(Withheld(more), !more.value.empty());
+    }
+    field.secret = true;
+    field.kind = SecretKind::kOther;
+    EXPECT_EQ(Withheld(field), !field.value.empty());
+  }
+}
+
+TEST(WithheldFieldsTest, AFieldsKindIsItsTypeOrAnyOfItsAutocompleteTokens) {
+  static const char* const kTokens[] = {
+      "cc-number", "CC-CSC",   "cc-",     "xcc-number",   "one-time-code", "ONE-TIME-CODE",
+      "one-time",  "password", "new-PASSWORD", "passwords", "username",   "email",
+      "section-a", "shipping", "webauthn", "off",          "on",         "current-password"};
+  static const char* const kSpaces[] = {" ", "\t", "\n", "\f", "\r", "  "};
+  static const std::optional<std::string> kTypes[] = {
+      std::nullopt, "password", "PassWord", "text", "email", " password", "passwords", ""};
+  for (uint64_t seed = 0; seed < 100000; ++seed) {
+    Dice dice(seed);
+    std::string autocomplete;
+    std::vector<std::string> tokens;
+    for (size_t count = dice.Below(5); count > 0; --count) {
+      tokens.push_back(kTokens[dice.Below(std::size(kTokens))]);
+      autocomplete += kSpaces[dice.Below(std::size(kSpaces))] + tokens.back();
+    }
+    if (dice.OneIn(2)) {
+      autocomplete += kSpaces[dice.Below(std::size(kSpaces))];
+    }
+    const std::optional<std::string>& type = kTypes[dice.Below(std::size(kTypes))];
+    const auto any = [&](auto test) { return std::ranges::any_of(tokens, test); };
+    const SecretKind expected =
+        any([](const std::string& token) {
+          return base::StartsWith(token, "cc-", base::CompareCase::INSENSITIVE_ASCII);
+        })
+            ? SecretKind::kCard
+        : any([](const std::string& token) {
+            return base::EqualsCaseInsensitiveASCII(token, "one-time-code");
+          })
+            ? SecretKind::kCode
+        : any([](const std::string& token) {
+            return base::EndsWith(token, "password", base::CompareCase::INSENSITIVE_ASCII);
+          })
+            ? SecretKind::kOther
+            : SecretKind::kNone;
+    EXPECT_EQ(SecretKindOf(autocomplete), expected) << autocomplete;
+    EXPECT_EQ(SecretAutocomplete(autocomplete), expected != SecretKind::kNone) << autocomplete;
+    const bool password = type && base::EqualsCaseInsensitiveASCII(*type, "password");
+    for (const bool has_autocomplete : {false, true}) {
+      const FieldKind kind =
+          KindOf(type, has_autocomplete ? std::optional<std::string>(autocomplete) : std::nullopt);
+      const SecretKind named = has_autocomplete ? expected : SecretKind::kNone;
+      EXPECT_EQ(kind.password, password) << autocomplete;
+      EXPECT_EQ(kind.secret, password || named != SecretKind::kNone) << autocomplete;
+      EXPECT_EQ(kind.kind, password ? SecretKind::kNone : named) << autocomplete;
+      base::DictValue told;
+      TellKinds(told, kind.secret, false, kind.kind);
+      EXPECT_EQ(told.FindBool("secret"), kind.secret);
+      EXPECT_EQ(told.FindInt("secret_kind").has_value(),
+                kind.secret && kind.kind != SecretKind::kNone);
+    }
+  }
+}
+
+TEST(WithheldFieldsTest, TheHatchCoversTheFieldWhereverTheCopyPutsItAtAnyScale) {
+  static const float kScales[] = {1.f, 1.25f, 1.5f, 1.75f, 2.f, 2.25f, 2.5f, 3.f};
+  static const float kZooms[] = {0.5f, 0.9f, 1.f, 1.1f, 1.25f, 1.5f, 2.f};
+  size_t checked = 0;
+  for (uint64_t seed = 0; seed < 20000; ++seed) {
+    Dice dice(seed);
+    const float scale = kScales[dice.Below(std::size(kScales))];
+    const float zoom = kZooms[dice.Below(std::size(kZooms))];
+    const int width = 1 + static_cast<int>(dice.Below(dice.OneIn(3) ? 12 : 300));
+    const int height = 1 + static_cast<int>(dice.Below(dice.OneIn(3) ? 900 : 300));
+    const gfx::Rect source(static_cast<int>(dice.Below(400)), static_cast<int>(dice.Below(400)),
+                           width, height);
+    const gfx::Rect area = gfx::ScaleToRoundedRect(source, scale);
+    if (area.IsEmpty()) {
+      continue;
+    }
+    const gfx::RectF box(static_cast<float>(dice.Below(800)) / 1.7f,
+                         static_cast<float>(dice.Below(1400)) / 1.3f,
+                         1 + static_cast<float>(dice.Below(300)) / 1.1f,
+                         1 + static_cast<float>(dice.Below(120)) / 0.9f);
+    const gfx::Rect pixels = InPicture(box, zoom, source, area.size());
+    EXPECT_TRUE(gfx::Rect(area.size()).Contains(pixels) || pixels.IsEmpty()) << seed;
+    gfx::RectF shown = gfx::ScaleRect(box, zoom * scale);
+    shown.Offset(-area.OffsetFromOrigin());
+    shown.Intersect(gfx::RectF(gfx::SizeF(area.size())));
+    if (shown.IsEmpty()) {
+      continue;
+    }
+    ++checked;
+    const gfx::Rect must = gfx::ToEnclosingRect(shown);
+    EXPECT_TRUE(pixels.Contains(must))
+        << seed << " scale " << scale << " zoom " << zoom << " source " << source.ToString()
+        << " box " << box.ToString() << " hatched " << pixels.ToString() << " shown "
+        << must.ToString();
+  }
+  EXPECT_GT(checked, 1500u);
+}
+
+TEST(WithheldFieldsTest, EveryPixelOfEveryHatchedBoxIsGreyAndNoOtherChanges) {
+  for (uint64_t seed = 0; seed < 300; ++seed) {
+    Dice dice(seed);
+    SkBitmap picture;
+    picture.allocN32Pixels(20 + static_cast<int>(dice.Below(60)),
+                           20 + static_cast<int>(dice.Below(60)));
+    picture.eraseColor(SK_ColorWHITE);
+    std::vector<gfx::Rect> boxes;
+    for (size_t count = dice.Below(4); count > 0; --count) {
+      boxes.emplace_back(static_cast<int>(dice.Below(100)) - 20,
+                         static_cast<int>(dice.Below(100)) - 20, static_cast<int>(dice.Below(40)),
+                         static_cast<int>(dice.Below(40)));
+      picture.erase(SK_ColorRED, SkIRect::MakeXYWH(boxes.back().x(), boxes.back().y(),
+                                                   boxes.back().width(), boxes.back().height()));
+    }
+    const float scale = 1 + static_cast<float>(dice.Below(3)) / 2;
+    Hatch(picture, boxes, scale);
+    for (int y = 0; y < picture.height(); ++y) {
+      for (int x = 0; x < picture.width(); ++x) {
+        const SkColor color = picture.getColor(x, y);
+        const bool hatched =
+            std::ranges::any_of(boxes, [&](const gfx::Rect& box) { return box.Contains(x, y); });
+        if (hatched) {
+          ASSERT_EQ(SkColorGetR(color), SkColorGetG(color)) << seed << " " << x << "," << y;
+          ASSERT_EQ(SkColorGetG(color), SkColorGetB(color)) << seed << " " << x << "," << y;
+        } else {
+          ASSERT_EQ(color, SK_ColorWHITE) << seed << " " << x << "," << y;
         }
       }
     }

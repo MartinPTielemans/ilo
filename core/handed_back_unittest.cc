@@ -1,9 +1,14 @@
 #include "browser_core/handed_back.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <iterator>
 #include <map>
 #include <optional>
+#include <ostream>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/test/task_environment.h"
@@ -51,14 +56,21 @@ class HandedBackTest : public testing::Test {
               .split = work_->Panes(tab),
               .pin = PinOf(*work_, tab),
               .today_folder = TodayFolderOf(*work_, tab)};
+    std::map<bc_id, Rows> handed;
+    for (const auto& [given, earlier] : handed_) {
+      handed[given] = earlier.split;
+    }
+    left.split = SplitWith(std::move(left.split), tab, handed);
     if (left.split.size() < 2) {
       left.split.clear();
     }
     work_->Remove(tab);
+    handed_[tab] = left;
     return left;
   }
 
   void Return(bc_id tab, const Left& left) {
+    handed_.erase(tab);
     work_->AddAt(tab, 0);
     Put(*work_, tab, left.node, left.split, left.pin, left.today_folder);
   }
@@ -74,7 +86,9 @@ class HandedBackTest : public testing::Test {
   }
 
   Today SavedToday(bc_id tab, const Left& left) const {
-    return TodayWith(*work_, {{.tab = tab, .node = left.node, .folder = left.today_folder}});
+    return TodayWith(
+        *work_,
+        {{.tab = tab, .node = left.node, .folder = left.today_folder, .split = left.split}});
   }
 
   Rows RunOf(const Today& saved, bc_id folder) const {
@@ -111,7 +125,8 @@ class HandedBackTest : public testing::Test {
   }
 
   Pinned SavedWith(bc_id tab, const Left& left) const {
-    return PinnedWith(*work_, {{.tab = tab, .node = left.node, .pin = *left.pin}});
+    return PinnedWith(*work_,
+                      {{.tab = tab, .node = left.node, .pin = *left.pin, .split = left.split}});
   }
 
   size_t RowOf(bc_id row) const {
@@ -122,6 +137,7 @@ class HandedBackTest : public testing::Test {
 
   base::test::TaskEnvironment task_environment_;
   Space* work_ = nullptr;
+  std::map<bc_id, Left> handed_;
   bc_id docs_ = 0;
   bc_id notes_ = 0;
 };
@@ -489,6 +505,570 @@ TEST_F(HandedBackTest, ATabThatIsNotAmongTheRowsHasNoPlace) {
   const Pinned saved = SavedWith(5, left);
   EXPECT_FALSE(PlaceOf(saved.rows, saved.folders, 11));
   EXPECT_FALSE(PlaceOf(saved.rows, saved.folders, 99));
+}
+
+TEST_F(HandedBackTest, AMiddlePaneComesBackAndIsSavedBetweenItsPanes) {
+  ASSERT_TRUE(work_->Split(11, 12, GURL(), true));
+  ASSERT_EQ(work_->Panes(12), (Rows{11, 12, 13}));
+  const Left today = Give(12);
+  const Today saved_today = SavedToday(12, today);
+  EXPECT_EQ(saved_today.rows, (Rows{11, 12, 13}));
+  EXPECT_EQ(PlaceOf(saved_today.rows, saved_today.folders, 12)->index, 1u);
+  Return(12, today);
+  EXPECT_EQ(work_->today(), saved_today.rows);
+  EXPECT_EQ(work_->Panes(12), (Rows{11, 12, 13}));
+
+  work_->AddPinned(7, notes_, 2, Url(7));
+  ASSERT_TRUE(work_->Split(7, 4, Url(7)));
+  ASSERT_EQ(work_->Panes(4), (Rows{3, 4, 7}));
+  const Rows pinned = work_->pinned_rows();
+  const Left pin = Give(4);
+  const Pinned saved_pinned = SavedWith(4, pin);
+  EXPECT_EQ(saved_pinned.rows, pinned);
+  EXPECT_EQ(saved_pinned.folders, (std::map<bc_id, bc_id>{{4, notes_}}));
+  Return(4, pin);
+  EXPECT_EQ(work_->pinned_rows(), pinned);
+  EXPECT_EQ(work_->Panes(4), (Rows{3, 4, 7}));
+}
+
+TEST_F(HandedBackTest, APaneJoiningItsSplitInAnotherFolderIsSavedInThatFolder) {
+  const Left left = Give(3);
+  work_->AddPinned(7, 0, 0, Url(7));
+  ASSERT_TRUE(work_->Split(4, 7, Url(4)));
+  ASSERT_EQ(work_->Panes(7), (Rows{7, 4}));
+  const Pinned saved = SavedWith(3, left);
+  Return(3, left);
+  EXPECT_EQ(work_->pinned_rows(), saved.rows);
+  EXPECT_EQ(saved.folders.at(3), work_->FolderOf(3));
+  EXPECT_EQ(work_->FolderOf(3), 0u);
+  EXPECT_EQ(work_->Panes(3), (Rows{3, 7, 4}));
+}
+
+TEST_F(HandedBackTest, ASplitLeavesWithThePanesHandedBeforeIt) {
+  EXPECT_EQ(SplitWith({13}, 13, {{12, {12, 13}}}), (Rows{12, 13}));
+  EXPECT_EQ(SplitWith({13, 14}, 13, {{12, {12, 13}}}), (Rows{12, 13, 14}));
+  EXPECT_EQ(SplitWith({12}, 12, {{11, {11, 12, 13}}}), (Rows{11, 12}));
+  EXPECT_EQ(SplitWith({12}, 12, {{11, {11, 12, 13}}, {13, {11, 12, 13}}}), (Rows{11, 12, 13}));
+  EXPECT_EQ(SplitWith({12}, 12, {{13, {11, 13, 12}}, {11, {11, 13, 12}}}), (Rows{11, 13, 12}));
+  EXPECT_EQ(SplitWith({12, 13}, 12, {{11, {11, 12, 13}}}), (Rows{11, 12, 13}));
+  EXPECT_EQ(SplitWith({11, 12}, 11, {{13, {11, 12, 13}}}), (Rows{11, 12, 13}));
+  EXPECT_EQ(SplitWith({14, 12}, 12, {{11, {11, 12}}}), (Rows{14, 11, 12}));
+  EXPECT_EQ(SplitWith({13}, 13, {{11, {11, 12}}}), (Rows{13}));
+  EXPECT_EQ(SplitWith({13}, 13, {}), (Rows{13}));
+  EXPECT_EQ(SplitWith({}, 13, {{12, {12, 13}}}), Rows{});
+}
+
+TEST_F(HandedBackTest, EveryPaneOfASplitGivenComesBackSplitWhateverTheOrders) {
+  ASSERT_TRUE(work_->Split(11, 12, GURL(), true));
+  for (const Rows& panes : {Rows{12, 13}, Rows{11, 12, 13}}) {
+    Rows gives = panes;
+    do {
+      Rows returns = panes;
+      do {
+        Space::Delete(work_->id());
+        SetUp();
+        if (panes.size() == 3) {
+          ASSERT_TRUE(work_->Split(11, 12, GURL(), true));
+        }
+        const Rows split = work_->Panes(12);
+        std::map<bc_id, Left> left;
+        for (bc_id tab : gives) {
+          left[tab] = Give(tab);
+        }
+        std::vector<HeldToday> held;
+        for (bc_id tab : gives) {
+          held.push_back({.tab = tab,
+                          .node = left[tab].node,
+                          .folder = left[tab].today_folder,
+                          .split = left[tab].split});
+        }
+        const Today saved = TodayWith(*work_, held);
+        for (bc_id tab : returns) {
+          Return(tab, left[tab]);
+        }
+        std::string where = "gives";
+        for (bc_id tab : gives) {
+          where += " " + std::to_string(tab);
+        }
+        where += " returns";
+        for (bc_id tab : returns) {
+          where += " " + std::to_string(tab);
+        }
+        EXPECT_EQ(work_->today(), (Rows{11, 12, 13})) << where;
+        EXPECT_EQ(work_->Panes(12), split) << where;
+        EXPECT_EQ(saved.rows, work_->today()) << where;
+      } while (std::ranges::next_permutation(returns).found);
+    } while (std::ranges::next_permutation(gives).found);
+  }
+}
+
+class Dice {
+ public:
+  explicit Dice(uint64_t seed) : seed_(seed) {}
+
+  uint64_t Next() {
+    uint64_t z = (seed_ += 0x9e3779b97f4a7c15u);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9u;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebu;
+    return z ^ (z >> 31);
+  }
+
+  size_t Below(size_t n) { return n ? static_cast<size_t>(Next() % n) : 0; }
+
+  bool OneIn(size_t n) { return Below(n) == 0; }
+
+  template <typename T>
+  void Shuffle(std::vector<T>& items) {
+    for (size_t i = items.size(); i > 1; --i) {
+      std::swap(items[i - 1], items[Below(i)]);
+    }
+  }
+
+ private:
+  uint64_t seed_;
+};
+
+std::string Show(const Rows& rows) {
+  std::string shown;
+  for (bc_id row : rows) {
+    shown += std::to_string(row) + " ";
+  }
+  return shown;
+}
+
+struct Shape {
+  Rows pinned;
+  Rows today;
+  Rows today_folders;
+  std::map<bc_id, bc_id> folder_of;
+  std::map<bc_id, Rows> panes;
+  std::map<bc_id, std::string> nodes;
+  std::map<bc_id, std::string> urls;
+
+  bool operator==(const Shape&) const = default;
+};
+
+std::ostream& operator<<(std::ostream& out, const Shape& shape) {
+  out << "pinned [" << Show(shape.pinned) << "] today [" << Show(shape.today) << "] folders [";
+  for (const auto& [row, folder] : shape.folder_of) {
+    out << row << ">" << folder << " ";
+  }
+  out << "] panes [";
+  for (const auto& [tab, panes] : shape.panes) {
+    if (panes.size() > 1) {
+      out << tab << ":" << Show(panes);
+    }
+  }
+  return out << "]";
+}
+
+class HandedBackPropertyTest : public testing::Test {
+ protected:
+  static constexpr int kRuns = 400;
+
+  void TearDown() override { Clear(); }
+
+  void Clear() {
+    handed_.clear();
+    if (home_) {
+      Space::Delete(home_->id());
+      home_ = nullptr;
+    }
+  }
+
+  void Build(Dice& dice) {
+    Clear();
+    home_ = Space::Create("Prop");
+    std::vector<bc_id> folders = {0};
+    bc_id next = 1;
+    for (size_t rows = 2 + dice.Below(9); rows > 0; --rows) {
+      const bc_id in = folders[dice.Below(folders.size())];
+      if (dice.OneIn(4)) {
+        if (const bc_id folder = home_->AddFolder("F", in, dice.Below(4))) {
+          folders.push_back(folder);
+        }
+      } else {
+        home_->AddPinned(next, in, dice.Below(4), Url(next));
+        ++next;
+      }
+    }
+    next = 100;
+    for (size_t rows = 1 + dice.Below(8); rows > 0; --rows) {
+      home_->AddAt(next++, dice.OneIn(2) ? SIZE_MAX : dice.Below(rows));
+    }
+    for (size_t splits = dice.Below(5); splits > 0; --splits) {
+      const Rows all = Tabs();
+      const bc_id tab = all[dice.Below(all.size())];
+      home_->Split(tab, all[dice.Below(all.size())], Url(tab));
+    }
+    for (size_t made = dice.Below(3); made > 0; --made) {
+      const Rows& today = home_->today();
+      if (today.size() < 2) {
+        break;
+      }
+      const size_t first = dice.Below(today.size() - 1);
+      const size_t end = std::min(today.size(), first + 2 + dice.Below(2));
+      home_->AddTodayFolder("T", Rows(today.begin() + first, today.begin() + end));
+    }
+  }
+
+  Rows Tabs() const {
+    Rows tabs;
+    for (bc_id row : home_->pinned_rows()) {
+      if (!home_->IsFolder(row)) {
+        tabs.push_back(row);
+      }
+    }
+    std::ranges::copy(home_->today(), std::back_inserter(tabs));
+    return tabs;
+  }
+
+  Shape ShapeOf() const {
+    Shape shape{.pinned = home_->pinned_rows(),
+                .today = home_->today(),
+                .today_folders = home_->TodayFolders()};
+    for (const Rows* rows : {&shape.pinned, &shape.today, &shape.today_folders}) {
+      for (bc_id row : *rows) {
+        shape.folder_of[row] = home_->FolderOf(row);
+        const Space::Node* node = home_->NodeOf(row);
+        shape.nodes[row] = node ? node->id.AsLowercaseString() + " " +
+                                      node->position.ToDebugString()
+                                : std::string();
+        if (!home_->IsFolder(row)) {
+          shape.panes[row] = home_->Panes(row);
+          shape.urls[row] = home_->PinnedUrl(row).possibly_invalid_spec();
+        }
+      }
+    }
+    return shape;
+  }
+
+  Left Give(bc_id tab) {
+    Left left{.node = *home_->NodeOf(tab),
+              .split = home_->Panes(tab),
+              .pin = PinOf(*home_, tab),
+              .today_folder = TodayFolderOf(*home_, tab)};
+    std::map<bc_id, Rows> handed;
+    for (const auto& [given, earlier] : handed_) {
+      handed[given] = earlier.split;
+    }
+    left.split = SplitWith(std::move(left.split), tab, handed);
+    if (left.split.size() < 2) {
+      left.split.clear();
+    }
+    home_->Remove(tab);
+    handed_[tab] = left;
+    return left;
+  }
+
+  void Return(bc_id tab, const Left& left) {
+    handed_.erase(tab);
+    home_->AddAt(tab, 0);
+    Put(*home_, tab, left.node, left.split, left.pin, left.today_folder);
+  }
+
+  std::string Broken() const {
+    const Rows& pinned = home_->pinned_rows();
+    const Rows& today = home_->today();
+    std::set<bc_id> seen;
+    for (const Rows* rows : {&pinned, &today}) {
+      for (bc_id row : *rows) {
+        if (!seen.insert(row).second) {
+          return "row " + std::to_string(row) + " twice";
+        }
+      }
+    }
+    Rows open;
+    for (bc_id row : pinned) {
+      while (!open.empty() && home_->FolderOf(row) != open.back() &&
+             !home_->Within(row, open.back())) {
+        open.pop_back();
+      }
+      if (home_->FolderOf(row) != (open.empty() ? 0 : open.back())) {
+        return "pinned row " + std::to_string(row) + " outside its folder";
+      }
+      if (home_->IsFolder(row)) {
+        if (home_->IsTodayFolder(row)) {
+          return "today's folder " + std::to_string(row) + " among the pinned";
+        }
+        open.push_back(row);
+      } else if (home_->FolderOf(row) && home_->IsTodayFolder(home_->FolderOf(row))) {
+        return "pinned tab " + std::to_string(row) + " in a today's folder";
+      }
+    }
+    for (bc_id folder : home_->TodayFolders()) {
+      const Rows in = home_->TodayFolderTabs(folder);
+      if (in.empty()) {
+        return "empty today's folder " + std::to_string(folder);
+      }
+      const size_t first = std::ranges::find(today, in.front()) - today.begin();
+      if (first + in.size() > today.size() ||
+          !std::ranges::equal(in, Rows(today.begin() + first, today.begin() + first + in.size()))) {
+        return "today's folder " + std::to_string(folder) + " not one run";
+      }
+    }
+    for (const Rows* rows : {&pinned, &today}) {
+      for (bc_id row : *rows) {
+        if (home_->IsFolder(row)) {
+          continue;
+        }
+        const Rows panes = home_->Panes(row);
+        if (panes.size() > Space::kMaxPanes) {
+          return "split of " + std::to_string(row) + " too wide";
+        }
+        const size_t first = std::ranges::find(*rows, panes.front()) - rows->begin();
+        if (first + panes.size() > rows->size() ||
+            !std::ranges::equal(panes,
+                                Rows(rows->begin() + first, rows->begin() + first + panes.size()))) {
+          return "split of " + std::to_string(row) + " not side by side";
+        }
+        for (bc_id pane : panes) {
+          if (home_->FolderOf(pane) != home_->FolderOf(row)) {
+            return "split of " + std::to_string(row) + " across folders";
+          }
+        }
+      }
+    }
+    return std::string();
+  }
+
+  static Rows Without(Rows rows, bc_id tab) {
+    std::erase(rows, tab);
+    return rows;
+  }
+
+  static GURL Url(bc_id tab) { return GURL("https://example.com/" + std::to_string(tab)); }
+
+  base::test::TaskEnvironment task_environment_;
+  Space* home_ = nullptr;
+  std::map<bc_id, Left> handed_;
+};
+
+TEST_F(HandedBackPropertyTest, EveryTabGivenAndReturnedLeavesTheSpaceAsItWas) {
+  size_t returned = 0;
+  size_t between = 0;
+  for (int seed = 0; seed < kRuns; ++seed) {
+    Dice dice(seed);
+    Build(dice);
+    ASSERT_EQ(Broken(), "") << "seed " << seed;
+    for (bc_id tab : Tabs()) {
+      const Shape before = ShapeOf();
+      const Left left = Give(tab);
+      ASSERT_FALSE(home_->Has(tab));
+      const bool pinned = left.pin.has_value();
+      const Pinned saved_pinned =
+          pinned ? PinnedWith(*home_, {{.tab = tab,
+                                        .node = left.node,
+                                        .pin = *left.pin,
+                                        .split = left.split}})
+                 : Pinned();
+      const Today saved_today =
+          pinned ? Today()
+                 : TodayWith(*home_, {{.tab = tab,
+                                       .node = left.node,
+                                       .folder = left.today_folder,
+                                       .split = left.split}});
+      Return(tab, left);
+      ++returned;
+      ASSERT_EQ(ShapeOf(), before) << "seed " << seed << " tab " << tab;
+      if (left.split.size() > 2 && left.split.front() != tab && left.split.back() != tab) {
+        ++between;
+      }
+      const Rows& rows = pinned ? home_->pinned_rows() : home_->today();
+      EXPECT_EQ(pinned ? saved_pinned.rows : saved_today.rows, rows)
+          << "seed " << seed << " tab " << tab;
+      const std::optional<Place> place =
+          pinned ? PlaceOf(saved_pinned.rows, saved_pinned.folders, tab)
+                 : PlaceOf(saved_today.rows, saved_today.folders, tab);
+      ASSERT_TRUE(place) << "seed " << seed << " tab " << tab;
+      EXPECT_EQ(place->index, static_cast<size_t>(std::ranges::find(rows, tab) - rows.begin()))
+          << "seed " << seed << " tab " << tab;
+      EXPECT_EQ(place->folder, pinned ? home_->FolderOf(tab) : TodayFolderOf(*home_, tab))
+          << "seed " << seed << " tab " << tab;
+    }
+  }
+  EXPECT_GT(returned, static_cast<size_t>(kRuns) * 4);
+  EXPECT_GT(between, 10u);
+}
+
+TEST_F(HandedBackPropertyTest, TabsGivenTogetherComeBackInAnyOrderAndAreSavedWhereTheyComeBack) {
+  int tried = 0;
+  int together = 0;
+  for (int seed = 0; seed < kRuns * 4; ++seed) {
+    Dice dice(seed);
+    Build(dice);
+    Rows given = Tabs();
+    dice.Shuffle(given);
+    given.resize(1 + dice.Below(std::min<size_t>(4, given.size())));
+    if (dice.OneIn(2)) {
+      for (bc_id pane : home_->Panes(given.front())) {
+        if (!std::ranges::contains(given, pane)) {
+          given.push_back(pane);
+        }
+      }
+      dice.Shuffle(given);
+    }
+    const size_t splits_given = std::ranges::count_if(given, [&](bc_id tab) {
+      return std::ranges::count_if(home_->Panes(tab), [&](bc_id pane) {
+               return std::ranges::contains(given, pane);
+             }) > 1;
+    });
+    const bool empties_a_folder = std::ranges::any_of(home_->TodayFolders(), [&](bc_id folder) {
+      return std::ranges::all_of(home_->TodayFolderTabs(folder),
+                                 [&](bc_id tab) { return std::ranges::contains(given, tab); });
+    });
+    if (empties_a_folder) {
+      continue;
+    }
+    ++tried;
+    together += splits_given > 0;
+    const Shape before = ShapeOf();
+    std::map<bc_id, Left> left;
+    for (bc_id tab : given) {
+      left[tab] = Give(tab);
+    }
+    std::vector<Held> held_pins;
+    std::vector<HeldToday> held_today;
+    dice.Shuffle(given);
+    for (bc_id tab : given) {
+      if (left[tab].pin) {
+        held_pins.push_back({.tab = tab,
+                             .node = left[tab].node,
+                             .pin = *left[tab].pin,
+                             .split = left[tab].split});
+      } else {
+        held_today.push_back({.tab = tab,
+                              .node = left[tab].node,
+                              .folder = left[tab].today_folder,
+                              .split = left[tab].split});
+      }
+    }
+    const Pinned saved_pinned = PinnedWith(*home_, held_pins);
+    const Today saved_today = TodayWith(*home_, held_today);
+    dice.Shuffle(given);
+    for (bc_id tab : given) {
+      Return(tab, left[tab]);
+      ASSERT_EQ(Broken(), "") << "seed " << seed << " tab " << tab;
+    }
+    EXPECT_EQ(ShapeOf(), before) << "seed " << seed << " given " << Show(given);
+    EXPECT_EQ(saved_pinned.rows, home_->pinned_rows()) << "seed " << seed;
+    EXPECT_EQ(saved_today.rows, home_->today()) << "seed " << seed;
+    for (const Held& each : held_pins) {
+      EXPECT_EQ(saved_pinned.folders.at(each.tab), home_->FolderOf(each.tab)) << "seed " << seed;
+    }
+    for (const HeldToday& each : held_today) {
+      auto folder = saved_today.folders.find(each.tab);
+      EXPECT_EQ(folder == saved_today.folders.end() ? 0 : folder->second,
+                TodayFolderOf(*home_, each.tab))
+          << "seed " << seed << " tab " << each.tab;
+    }
+  }
+  EXPECT_GT(tried, kRuns * 2);
+  EXPECT_GT(together, kRuns / 4);
+}
+
+TEST_F(HandedBackPropertyTest, WhateverChangesMeanwhileNoTabIsDroppedOrDoubledOrMovesAnother) {
+  for (int seed = 0; seed < kRuns * 4; ++seed) {
+    Dice dice(seed);
+    Build(dice);
+    Rows given = Tabs();
+    dice.Shuffle(given);
+    given.resize(1 + dice.Below(std::min<size_t>(3, given.size())));
+    std::map<bc_id, Left> left;
+    for (bc_id tab : given) {
+      left[tab] = Give(tab);
+    }
+    bc_id next = 200;
+    for (size_t changes = dice.Below(6); changes > 0; --changes) {
+      const Rows tabs = Tabs();
+      const Rows& pinned = home_->pinned_rows();
+      const Rows today_folders = home_->TodayFolders();
+      switch (dice.Below(7)) {
+        case 0:
+          if (!tabs.empty()) {
+            home_->Remove(tabs[dice.Below(tabs.size())]);
+          }
+          break;
+        case 1:
+          home_->AddAt(next++, dice.Below(home_->today().size() + 1));
+          break;
+        case 2:
+          if (!pinned.empty()) {
+            const bc_id row = pinned[dice.Below(pinned.size())];
+            home_->AddPinned(next, home_->IsFolder(row) ? row : 0, dice.Below(3), Url(next));
+            ++next;
+          }
+          break;
+        case 3:
+          if (!pinned.empty()) {
+            home_->DeleteFolder(pinned[dice.Below(pinned.size())]);
+          }
+          break;
+        case 4:
+          if (!today_folders.empty()) {
+            home_->DeleteFolder(today_folders[dice.Below(today_folders.size())]);
+          }
+          break;
+        case 5:
+          if (!tabs.empty()) {
+            const bc_id tab = tabs[dice.Below(tabs.size())];
+            if (home_->IsPinned(tab)) {
+              home_->Unpin(tab);
+            } else {
+              home_->Pin(tab, &Url);
+            }
+          }
+          break;
+        case 6:
+          if (tabs.size() > 1) {
+            const bc_id tab = tabs[dice.Below(tabs.size())];
+            home_->Split(tab, tabs[dice.Below(tabs.size())], Url(tab));
+          }
+          break;
+      }
+      ASSERT_EQ(Broken(), "") << "seed " << seed << " before any return";
+    }
+    dice.Shuffle(given);
+    for (bc_id tab : given) {
+      const Rows pinned_before = home_->pinned_rows();
+      const Rows today_before = home_->today();
+      Return(tab, left[tab]);
+      const std::string where = "seed " + std::to_string(seed) + " tab " + std::to_string(tab);
+      ASSERT_EQ(Broken(), "") << where;
+      EXPECT_EQ(Without(home_->pinned_rows(), tab), pinned_before) << where;
+      EXPECT_EQ(Without(home_->today(), tab), today_before) << where;
+      EXPECT_TRUE(home_->Has(tab)) << where;
+      EXPECT_EQ(home_->IsPinned(tab), left[tab].pin.has_value()) << where;
+      if (left[tab].pin) {
+        EXPECT_EQ(home_->PinnedUrl(tab), left[tab].pin->url) << where;
+      }
+      ASSERT_TRUE(home_->NodeOf(tab)) << where;
+      EXPECT_EQ(home_->NodeOf(tab)->id, left[tab].node.id) << where;
+    }
+  }
+}
+
+TEST(HandedBackPlaceTest, APlaceIsTheFirstRowOfTheTabAndTheFolderItWasHandedIn) {
+  for (int seed = 0; seed < 20000; ++seed) {
+    Dice dice(seed);
+    Rows rows;
+    for (size_t count = dice.Below(8); count > 0; --count) {
+      rows.push_back(dice.Below(6));
+    }
+    std::map<bc_id, bc_id> folders;
+    for (size_t count = dice.Below(4); count > 0; --count) {
+      folders[dice.Below(6)] = dice.Below(3);
+    }
+    for (bc_id tab = 0; tab < 7; ++tab) {
+      const std::optional<Place> place = PlaceOf(rows, folders, tab);
+      const auto first = std::ranges::find(rows, tab);
+      ASSERT_EQ(place.has_value(), first != rows.end()) << "seed " << seed;
+      if (place) {
+        EXPECT_EQ(place->index, static_cast<size_t>(first - rows.begin()));
+        EXPECT_EQ(place->folder, folders.contains(tab) ? folders.at(tab) : 0u);
+      }
+    }
+  }
 }
 
 }

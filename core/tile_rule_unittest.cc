@@ -1,5 +1,13 @@
 #include "browser_core/tile_rule.h"
 
+#include <array>
+#include <cstddef>
+#include <deque>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace browser_core {
@@ -247,6 +255,197 @@ TEST(TileRule, AWindowOrACardThatHasThePageLetsItsDialogGo) {
   tiles.ShowInCard(2);
   EXPECT_FALSE(tiles.HoldsDialog(2, true, false));
   EXPECT_FALSE(tiles.HoldsDialog(3, true, false));
+}
+
+constexpr uint64_t kTabs[] = {1, 2};
+
+struct Seen {
+  int view = 0;
+  bool parked = false;
+  bool card = false;
+  bool wheel = false;
+  bool agent = true;
+  bool window = false;
+  bool held = false;
+
+  auto operator<=>(const Seen&) const = default;
+};
+
+struct World {
+  TileRule tiles;
+  std::array<bool, 2> agent = {true, false};
+  std::array<bool, 2> window = {false, false};
+  std::array<bool, 2> held = {false, false};
+};
+
+const void* ViewAt(int at) {
+  return at == 0 ? nullptr : &kViews[at - 1];
+}
+
+int AtOf(const void* view) {
+  return view == &kView ? 1 : view == &kOtherView ? 2 : view ? 3 : 0;
+}
+
+std::array<Seen, 2> SeenIn(const World& world) {
+  std::array<Seen, 2> seen;
+  for (size_t at = 0; at < 2; ++at) {
+    const uint64_t tab = kTabs[at];
+    TileRule ended = world.tiles;
+    TileRule carded = world.tiles;
+    seen[at] = {.view = AtOf(ended.End(tab)),
+                .parked = world.tiles.Parked(tab),
+                .card = carded.Show(tab, &kView, true, false, true) == Shown::kCardShows,
+                .wheel = world.tiles.TakesWheel(tab),
+                .agent = world.agent[at],
+                .window = world.window[at],
+                .held = world.held[at]};
+  }
+  return seen;
+}
+
+struct Step {
+  std::string name;
+  std::function<void(World&)> take;
+};
+
+std::vector<Step> Steps(bool any_arguments) {
+  std::vector<Step> steps;
+  for (size_t at = 0; at < 2; ++at) {
+    const uint64_t tab = kTabs[at];
+    const std::string of = " " + std::to_string(tab);
+    for (int view = 0; view < 3; ++view) {
+      for (int bits = 0; bits < (any_arguments ? 8 : 2); ++bits) {
+        steps.push_back({"show" + of + " view " + std::to_string(view) + " bits " +
+                             std::to_string(bits),
+                         [=](World& world) {
+                           const bool platform = (bits & 1) == 0;
+                           const bool agent = any_arguments ? (bits & 2) == 0 : world.agent[at];
+                           const bool window = any_arguments ? (bits & 4) != 0 : world.window[at];
+                           const bool held = world.tiles.Holds(tab);
+                           const void* before = TileRule(world.tiles).End(tab);
+                           const Shown shown =
+                               world.tiles.Show(tab, ViewAt(view), agent, window, platform);
+                           const bool taken = shown == Shown::kNew || shown == Shown::kFramed ||
+                                              shown == Shown::kMoved;
+                           EXPECT_EQ(world.tiles.Holds(tab), taken || held) << of;
+                           EXPECT_EQ(shown == Shown::kNew, taken && !held) << of;
+                           EXPECT_EQ(shown == Shown::kFramed, taken && before == ViewAt(view))
+                               << of;
+                           if (taken) {
+                             EXPECT_EQ(TileRule(world.tiles).End(tab), ViewAt(view)) << of;
+                             EXPECT_FALSE(world.tiles.Parked(tab)) << of;
+                           } else {
+                             EXPECT_EQ(TileRule(world.tiles).End(tab), before) << of;
+                           }
+                         }});
+      }
+    }
+    steps.push_back({"end" + of, [=](World& world) {
+                       const bool held = world.tiles.Holds(tab);
+                       const bool parked = world.tiles.Parked(tab);
+                       EXPECT_EQ(world.tiles.End(tab) != nullptr, held) << of;
+                       EXPECT_EQ(world.tiles.Parked(tab), held || parked) << of;
+                     }});
+    steps.push_back({"card" + of, [=](World& world) {
+                       const bool held = world.tiles.Holds(tab);
+                       EXPECT_EQ(world.tiles.ShowInCard(tab) != nullptr, held) << of;
+                     }});
+    steps.push_back({"left" + of, [=](World& world) {
+                       const bool held = world.tiles.Holds(tab);
+                       EXPECT_EQ(world.tiles.Left(tab) != nullptr, held) << of;
+                       EXPECT_FALSE(world.tiles.InTile(tab)) << of;
+                     }});
+    for (bool wheel : {false, true}) {
+      steps.push_back({"wheel" + of + (wheel ? " on" : " off"),
+                       [=](World& world) { world.tiles.SetTakesWheel(tab, wheel); }});
+    }
+    if (any_arguments) {
+      continue;
+    }
+    steps.push_back({"window takes" + of, [=](World& world) {
+                       world.window[at] = true;
+                       world.tiles.Left(tab);
+                     }});
+    steps.push_back({"window lets go" + of, [=](World& world) { world.window[at] = false; }});
+    steps.push_back({"held" + of, [=](World& world) { world.held[at] = !world.held[at]; }});
+    steps.push_back({"to the agent" + of, [=](World& world) { world.agent[at] = true; }});
+    steps.push_back({"to the user" + of, [=](World& world) {
+                       world.agent[at] = false;
+                       world.tiles.Left(tab);
+                     }});
+  }
+  return steps;
+}
+
+void Holds(const World& world, const std::array<Seen, 2>& seen, bool any_arguments) {
+  for (size_t at = 0; at < 2; ++at) {
+    const uint64_t tab = kTabs[at];
+    const Seen& one = seen[at];
+    const bool live = one.view != 0;
+    EXPECT_NE(one.view, 3) << tab;
+    EXPECT_EQ(world.tiles.Holds(tab), live) << tab;
+    EXPECT_EQ(world.tiles.InTile(tab), live || one.parked) << tab;
+    EXPECT_FALSE(live && one.parked) << tab;
+    EXPECT_FALSE(live && one.card) << tab;
+    EXPECT_FALSE(one.parked && one.card) << tab;
+    EXPECT_TRUE(!one.wheel || live) << tab;
+    for (bool window : {false, true}) {
+      EXPECT_EQ(world.tiles.KeepsCrashed(tab, window), window || live || one.parked) << tab;
+    }
+    for (bool agent : {false, true}) {
+      for (bool held : {false, true}) {
+        EXPECT_EQ(world.tiles.HoldsDialog(tab, agent, held), agent && !held && (live || one.parked))
+            << tab;
+      }
+    }
+    if (any_arguments) {
+      continue;
+    }
+    EXPECT_FALSE(one.window && world.tiles.InTile(tab)) << tab;
+    EXPECT_TRUE(one.agent || !world.tiles.InTile(tab)) << tab;
+    EXPECT_EQ(world.tiles.KeepsCrashed(tab, one.window), one.window || world.tiles.InTile(tab))
+        << tab;
+    EXPECT_EQ(world.tiles.HoldsDialog(tab, one.agent, one.held),
+              one.agent && !one.held && !one.window && world.tiles.InTile(tab))
+        << tab;
+  }
+}
+
+size_t Explore(bool any_arguments) {
+  const std::vector<Step> steps = Steps(any_arguments);
+  std::map<std::array<Seen, 2>, bool> reached;
+  std::deque<World> next;
+  World start;
+  reached[SeenIn(start)] = true;
+  next.push_back(start);
+  while (!next.empty()) {
+    const World world = next.front();
+    next.pop_front();
+    for (const Step& step : steps) {
+      World after = world;
+      step.take(after);
+      const std::array<Seen, 2> seen = SeenIn(after);
+      Holds(after, seen, any_arguments);
+      if (testing::Test::HasFailure()) {
+        ADD_FAILURE() << "after " << step.name;
+        return reached.size();
+      }
+      if (reached.emplace(seen, true).second) {
+        next.push_back(after);
+      }
+    }
+  }
+  return reached.size();
+}
+
+TEST(TileRule, EveryStateAnyCallsReachKeepsATabInOnePlaceAtMost) {
+  const size_t states = Explore(true);
+  EXPECT_GT(states, 30u);
+}
+
+TEST(TileRule, EveryStateTheCoreReachesKeepsAWindowsTabOutOfTiles) {
+  const size_t states = Explore(false);
+  EXPECT_GT(states, 100u);
 }
 
 }

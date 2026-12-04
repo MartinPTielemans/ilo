@@ -1,5 +1,7 @@
 #include "browser_core/secure_connections_rule.h"
 
+#include <cstdint>
+
 #include "base/feature_list.h"
 #include "browser_core/public/browser_core.h"
 #include "chrome/common/chrome_features.h"
@@ -241,6 +243,116 @@ TEST(SecureConnectionsRuleTest, AProfileThatNeverChoseWarnsByTheEnginesDefaults)
   EXPECT_EQ(features::kHttpsFirstModeIncognito.default_state, base::FEATURE_ENABLED_BY_DEFAULT);
   EXPECT_EQ(security_interstitials::features::kHttpsFirstDialogUi.default_state,
             base::FEATURE_ENABLED_BY_DEFAULT);
+}
+
+class Dice {
+ public:
+  explicit Dice(uint64_t seed) : seed_(seed) {}
+
+  uint64_t Next() {
+    uint64_t z = (seed_ += 0x9e3779b97f4a7c15u);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9u;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebu;
+    return z ^ (z >> 31);
+  }
+
+  size_t Below(size_t n) { return static_cast<size_t>(Next() % n); }
+
+ private:
+  uint64_t seed_;
+};
+
+TEST(SecureConnectionsRuleTest, ALoadIsTakenOnlyByTheTabThatStartedItInTheOpenThatAskedForIt) {
+  size_t taken = 0;
+  for (uint64_t seed = 0; seed < 20000; ++seed) {
+    Dice dice(seed);
+    Started kept;
+    bool asked = false;
+    uint64_t tab = 0;
+    int64_t load = 0;
+    for (int step = 0; step < 30; ++step) {
+      const uint64_t which = dice.Below(4);
+      const int64_t started = static_cast<int64_t>(dice.Below(4));
+      switch (dice.Below(3)) {
+        case 0:
+          Ask(kept);
+          asked = true;
+          tab = 0;
+          load = 0;
+          break;
+        case 1:
+          Keep(kept, which, started);
+          if (asked && started != 0) {
+            tab = which;
+            load = started;
+          }
+          break;
+        default: {
+          const int64_t got = TakeFor(kept, which);
+          ASSERT_EQ(got, asked && tab == which ? load : 0) << seed << " " << step;
+          taken += got != 0;
+          asked = false;
+          tab = 0;
+          load = 0;
+          ASSERT_EQ(TakeFor(kept, which), 0) << seed;
+          break;
+        }
+      }
+      ASSERT_EQ(kept.asked, asked) << seed;
+      ASSERT_EQ(kept.load, load) << seed;
+    }
+  }
+  EXPECT_GT(taken, 1000u);
+}
+
+TEST(SecureConnectionsRuleTest, AnAskedLoadGoesToOneWaitAtMostAndOnlyItsOwnIsToldSo) {
+  for (uint64_t seed = 0; seed < 20000; ++seed) {
+    Dice dice(seed);
+    Asked kept{.load = static_cast<int64_t>(dice.Below(3)), .opened = dice.Below(2) != 0};
+    const Asked had = kept;
+    const bool waits = dice.Below(2) != 0;
+    const Asked got = TakenBy(kept, waits);
+    EXPECT_EQ(kept.load, 0);
+    EXPECT_FALSE(kept.opened);
+    EXPECT_EQ(got.load, waits ? had.load : 0);
+    EXPECT_EQ(got.opened, waits && had.opened);
+    const int64_t stopped = static_cast<int64_t>(dice.Below(3));
+    EXPECT_EQ(AskedFor(got, stopped), got.load != 0 && got.load == stopped);
+    EXPECT_FALSE(AskedFor(TakenBy(kept, true), stopped));
+  }
+}
+
+TEST(SecureConnectionsRuleTest, EveryJobIsToldItWentOrWentOnOnlyWhenItsTabClosedAsNotSecure) {
+  for (int bits = 0; bits < 64; ++bits) {
+    const bool not_secure = bits & 1;
+    const bool running = bits & 2;
+    const Running job{.went = (bits & 4) != 0,
+                      .waits = (bits & 8) != 0,
+                      .asked = {.load = (bits & 16) ? 7 : 0, .opened = (bits & 32) != 0}};
+    const AtClose told = ToldAtClose(not_secure, running, job);
+    if (!not_secure || !running) {
+      EXPECT_EQ(told, AtClose::kTabEnded) << bits;
+    }
+    EXPECT_EQ(told == AtClose::kWent, not_secure && running && job.went) << bits;
+    EXPECT_EQ(told == AtClose::kWentOn, not_secure && running && !job.went && job.waits &&
+                                            job.asked.load != 0 && job.asked.opened)
+        << bits;
+  }
+}
+
+TEST(SecureConnectionsRuleTest, TheRowShowsWhatWasLastChosenFromAnyMode) {
+  for (const Mode now : {Mode::kOff, Mode::kBalanced, Mode::kStrict}) {
+    for (const bool on : {false, true}) {
+      EXPECT_EQ(IsOn(After(now, on)), on);
+      EXPECT_EQ(After(After(now, on), on), After(now, on));
+      if (on && IsOn(now)) {
+        EXPECT_EQ(After(now, on), now);
+      }
+    }
+  }
+  for (int bits = 0; bits < 4; ++bits) {
+    EXPECT_EQ(NoWarning({.agents = (bits & 1) != 0, .held = (bits & 2) != 0}), bits == 1);
+  }
 }
 
 }

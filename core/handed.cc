@@ -43,7 +43,13 @@ bool MayTraverse(bc_id tab, int index, bool from_page) {
 
 Mark Leaving(const Space& from, bc_id tab) {
   const Space::Node* node = from.NodeOf(tab);
-  std::vector<bc_id> split = from.Panes(tab);
+  std::map<bc_id, std::vector<bc_id>> handed;
+  for (const auto& [given, mark] : Marks()) {
+    if (mark.home == from.id()) {
+      handed[given] = mark.split;
+    }
+  }
+  std::vector<bc_id> split = handed_back::SplitWith(from.Panes(tab), tab, handed);
   if (split.size() < 2) {
     split.clear();
   }
@@ -205,7 +211,8 @@ handed_back::Today TodayWith(const Space& home) {
   std::vector<handed_back::HeldToday> held;
   for (const auto& [tab, mark] : Marks()) {
     if (mark.home == home.id() && !mark.pin && !mark.tile) {
-      held.push_back({.tab = tab, .node = mark.node, .folder = mark.today_folder});
+      held.push_back(
+          {.tab = tab, .node = mark.node, .folder = mark.today_folder, .split = mark.split});
     }
   }
   return handed_back::TodayWith(home, held);
@@ -215,7 +222,7 @@ handed_back::Pinned PinnedWith(const Space& home) {
   std::vector<handed_back::Held> held;
   for (const auto& [tab, mark] : Marks()) {
     if (mark.home == home.id() && mark.pin) {
-      held.push_back({.tab = tab, .node = mark.node, .pin = *mark.pin});
+      held.push_back({.tab = tab, .node = mark.node, .pin = *mark.pin, .split = mark.split});
     }
   }
   return handed_back::PinnedWith(home, held);

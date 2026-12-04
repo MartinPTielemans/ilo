@@ -5,7 +5,8 @@
 namespace browser_core {
 
 bool AtPinnedUrl(const GURL& pinned, const GURL& url, const GURL& requested) {
-  return pinned.is_valid() && (url == pinned || requested == pinned);
+  return pinned.is_valid() && ((url.is_valid() && url == pinned) ||
+                               (requested.is_valid() && requested == pinned));
 }
 
 }

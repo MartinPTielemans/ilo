@@ -15,6 +15,9 @@ std::optional<base::Time> DueAt(base::Time last_seen, std::optional<base::TimeDe
   if (!after) {
     return std::nullopt;
   }
+  if (after->is_max()) {
+    return base::Time::Max();
+  }
   return last_seen + *after;
 }
 
