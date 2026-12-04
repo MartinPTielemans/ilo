@@ -1999,6 +1999,7 @@ impl Shell {
         shell.favorite_holders = from.favorite_holders.clone();
         shell.profiles = from.profiles.clone();
         shell.archive = from.archive.clone();
+        shell.archive_by_url = from.archive_by_url.clone();
         shell.page_favicons = from.page_favicons.clone();
         shell.downloads = (from.downloads.iter())
             .filter(|download| from.private == shell.private && shell.lists_download(download))

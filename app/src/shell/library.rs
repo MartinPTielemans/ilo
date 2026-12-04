@@ -5551,4 +5551,30 @@ mod tests {
             );
         }
     }
+
+    #[gpui::test]
+    fn a_seeded_window_keeps_the_archive_index(cx: &mut TestAppContext) {
+        let (first, cx_first) =
+            cx.add_window_view(|_, cx| Shell::new(Rc::new(Recorder::default()), cx));
+        first.update(cx_first, |shell, cx| {
+            shell.set_archive(
+                vec![Archived {
+                    id: 42,
+                    url: "https://example.com/kept".into(),
+                    title: "Kept".into(),
+                    archived: 1234.0,
+                    little: false,
+                    space: 1,
+                }],
+                cx,
+            );
+        });
+        let (second, cx_second) = cx
+            .add_window_view(|_, cx| Shell::seeded_from(&first, Rc::new(Recorder::default()), cx));
+        assert_eq!(
+            second.read_with(cx_second, |shell, _| shell
+                .archived_at("https://example.com/kept")),
+            Some((42, 1234.0))
+        );
+    }
 }

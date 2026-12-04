@@ -1504,7 +1504,8 @@ impl Shell {
                     Command::ViewMedia => Section::Media,
                     Command::ViewAgents => Section::Agents,
                     Command::ViewBoosts => Section::Boosts,
-                    _ => Section::Boards,
+                    Command::ViewBoards => Section::Boards,
+                    _ => unreachable!(),
                 };
                 return self
                     .library_command(from, cx, move |shell, cx| shell.view_section(section, cx));
