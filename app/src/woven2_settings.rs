@@ -169,7 +169,7 @@ pub fn ui2_prefs(cx: &App) -> Ui2Prefs {
     }
 }
 
-fn save_ui2_prefs(prefs: Ui2Prefs, cx: &mut App) {
+pub fn save_ui2_prefs(prefs: Ui2Prefs, cx: &mut App) {
     if let Err(error) = std::fs::write(prefs_path(), prefs.to_text()) {
         log!("couldn't save the ui2 settings: {error}");
     }

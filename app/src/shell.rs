@@ -1509,6 +1509,10 @@ pub struct Shell {
 }
 
 impl Shell {
+    pub fn browser(&self) -> Rc<dyn Browser> {
+        self.browser.clone()
+    }
+
     pub fn page_color(&self) -> Option<u32> {
         self.page_color
     }

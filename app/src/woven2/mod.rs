@@ -11,10 +11,12 @@ use browser::agents::task::{Card, Dot, TaskAction, Wait};
 use browser::agents::{self, Agents, Step};
 use browser::log;
 use browser::shell::{Command, Shell};
+use browser::woven2_settings::{self, Ui2Prefs};
 use gpui::{
     AnyWindowHandle, App, Bounds, Entity, TitlebarOptions, WeakEntity, WindowBackgroundAppearance,
     WindowBounds, WindowKind, WindowOptions, point, prelude::*, px, size,
 };
+use woven_ui::settings::Sidebar;
 use woven_ui::{
     ActivityEntry as LogLine, AgentState, AgentSummary as Agent, Answer, Ask, Handover, Move,
     SheetAction, Snapshot, WovenShell,
@@ -33,6 +35,7 @@ struct Live {
     shell: WeakEntity<Shell>,
     engine: Rc<Engine>,
     woven: WeakEntity<WovenShell>,
+    sidebar: Option<Sidebar>,
 }
 
 thread_local! {
@@ -75,6 +78,39 @@ pub(crate) fn finds(window: bc::bc_id) -> bool {
     live(window).is_some()
 }
 
+pub(crate) fn top_bar_changed(tab: u64, occupied: bool, header_height: f64, cx: &mut App) {
+    pill::top_bar_changed(tab, pill::probe(occupied, header_height), cx);
+}
+
+pub(crate) fn tab_closed(tab: u64) {
+    pill::forget_probe(tab);
+}
+
+fn prefs(cx: &mut App) -> Ui2Prefs {
+    if let Some(prefs) = cx.try_global::<Ui2Prefs>() {
+        return prefs.clone();
+    }
+    let prefs = woven2_settings::ui2_prefs(cx);
+    cx.set_global(prefs.clone());
+    prefs
+}
+
+fn pin_to(sidebar: Sidebar, kept: Option<Sidebar>, pinned: bool) -> bool {
+    kept != Some(sidebar) && pinned != (sidebar == Sidebar::Pinned)
+}
+
+fn follow_prefs(window: bc::bc_id, woven: &mut WovenShell, cx: &mut gpui::Context<WovenShell>) {
+    let sidebar = prefs(cx).sidebar;
+    let kept = LIVE.with_borrow_mut(|all| {
+        let live = all.iter_mut().find(|live| live.window == window)?;
+        live.sidebar.replace(sidebar)
+    });
+    if pin_to(sidebar, kept, woven.pinned()) {
+        woven.toggle_pinned(cx);
+    }
+    refresh(window, woven, cx);
+}
+
 pub(crate) fn closed(window: bc::bc_id) {
     LIVE.with_borrow_mut(|all| all.retain(|live| live.window != window));
     pill::closed(window);
@@ -96,18 +132,23 @@ impl woven_ui::Host for Glue {
         unsafe { platform::host_show_reveal(self.ui_view, panel_width.into()) };
     }
 
-    fn focus_agent(&self, agent: &str, _: Option<u64>, cx: &mut App) {
-        show_task(agent, cx);
+    fn focus_agent(&self, agent: &str, tab: Option<u64>, cx: &mut App) {
+        if !open_thread(self.window, agent, cx)
+            && let Some(tab) = tab
+        {
+            browser::navigator::Navigator::select_tab(self.engine.as_ref(), tab, cx);
+        }
     }
 
     fn workspace(&self, agent: Option<&str>, cx: &mut App) {
         match agent {
             Some(agent) => {
                 log!("browser: ui2 thread {agent}");
-                show_task(agent, cx);
+                open_thread(self.window, agent, cx);
             }
             None => {
                 log!("browser: ui2 thread closed");
+                modal::close_thread(self.window, cx);
                 if let Some(shell) = self.shell.upgrade() {
                     shell.update(cx, |shell, cx| shell.close_task(cx));
                 }
@@ -129,7 +170,7 @@ impl woven_ui::Host for Glue {
     fn handoff(&self, agent: &str, tab: u64, step: Move, cx: &mut App) {
         log!("browser: ui2 handoff {agent} tab {tab} {step:?}");
         match step {
-            Move::StepIn => show_task(agent, cx),
+            Move::StepIn => _ = open_thread(self.window, agent, cx),
             Move::HandBack => with_agents(cx, |agents, cx| agents.hand_back(tab, cx)),
             Move::Stop => {}
         }
@@ -157,6 +198,17 @@ impl woven_ui::Host for Glue {
 fn with_agents(cx: &mut App, change: impl FnOnce(&mut Agents, &mut gpui::Context<Agents>)) {
     if let Some(agents) = agents::global(cx) {
         agents.update(cx, change);
+    }
+}
+
+fn open_thread(window: bc::bc_id, agent: &str, cx: &mut App) -> bool {
+    show_task(agent, cx);
+    modal::thread(window, agent, cx)
+}
+
+fn thread_closed(window: bc::bc_id, cx: &mut App) {
+    if let Some(woven) = woven_of(window) {
+        woven.update(cx, |woven, cx| woven.close_workspace(cx));
     }
 }
 
@@ -268,7 +320,12 @@ fn live_agents(cx: &App) -> Vec<Agent> {
 }
 
 fn snapshot(shell: &Entity<Shell>, engine: &Engine, cx: &App) -> Snapshot {
-    live::snapshot(shell, engine, live_agents(cx), cx)
+    let surface = cx.try_global::<Ui2Prefs>().map(|prefs| prefs.surface);
+    let snapshot = live::snapshot(shell, engine, live_agents(cx), cx);
+    Snapshot {
+        surface: surface.unwrap_or(snapshot.surface),
+        ..snapshot
+    }
 }
 
 fn refresh(window: bc::bc_id, woven: &mut WovenShell, cx: &mut gpui::Context<WovenShell>) {
@@ -317,6 +374,7 @@ pub fn open(
     if !shell.read(cx).script_sidebar_hidden() {
         shell.update(cx, |shell, cx| shell.run(Command::ToggleSidebar, "ui2", cx));
     }
+    prefs(cx);
     let glue: Rc<dyn woven_ui::Host> = Rc::new(Glue {
         window,
         shell: shell.downgrade(),
@@ -356,6 +414,10 @@ pub fn open(
                 })
                 .detach();
             }
+            cx.observe_global::<Ui2Prefs>(move |woven: &mut WovenShell, cx| {
+                follow_prefs(window, woven, cx)
+            })
+            .detach();
             WovenShell::new(glue, first.clone())
         })
     });
@@ -381,8 +443,10 @@ pub fn open(
             shell: shell.downgrade(),
             engine: engine.clone(),
             woven: woven.downgrade(),
+            sidebar: None,
         });
     });
+    woven.update(cx, |woven, cx| follow_prefs(window, woven, cx));
     unsafe {
         platform::host_add_reveal(ui_view, view, pointer_moved);
         platform::host_show_reveal(ui_view, width.into());
@@ -406,4 +470,18 @@ extern "C" fn pointer_moved(ui_view: *mut c_void, x: f64) {
         return;
     };
     cx.update(|cx| woven.update(cx, |woven, cx| woven.pointer_at(x as f32, cx)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sidebar_setting_pins_once_and_leaves_later_toggles_alone() {
+        assert!(pin_to(Sidebar::Pinned, None, false));
+        assert!(!pin_to(Sidebar::Pinned, None, true));
+        assert!(pin_to(Sidebar::AutoHide, Some(Sidebar::Pinned), true));
+        assert!(!pin_to(Sidebar::Pinned, Some(Sidebar::Pinned), false));
+        assert!(!pin_to(Sidebar::AutoHide, None, false));
+    }
 }

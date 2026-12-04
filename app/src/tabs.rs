@@ -520,6 +520,7 @@ pub(crate) unsafe extern "C" fn tab_opened(
 pub(crate) unsafe extern "C" fn tab_closed(_: *mut c_void, tab: bc::bc_id) {
     log!("browser: tab {tab} closed");
     browser::title_log::closed(tab);
+    crate::woven2::tab_closed(tab);
     find_bar::forget(tab);
     offer::forget(tab);
     if let Some(cx) = CX.with_borrow(Clone::clone) {

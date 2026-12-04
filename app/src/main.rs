@@ -377,14 +377,20 @@ fn restore_spaces(window: bc::bc_id, shell: WindowHandle<Shell>, cx: &mut App) -
     match (url, due) {
         (Some(url), _) => open_tab(window, &url),
         (None, true) if links.is_empty() && notes.is_none() => {
-            shell
+            let browser = shell
                 .update(cx, |shell, _, cx| {
                     shell.set_welcome(cx);
-                    if onboarding.as_deref() != Some("skip") {
+                    let onboards = onboarding.as_deref() != Some("skip");
+                    if onboards && !woven_ui::enabled() {
                         shell.start_onboarding(onboarding.as_deref(), cx);
                     }
+                    (onboards && woven_ui::enabled()).then(|| shell.browser())
                 })
-                .ok();
+                .ok()
+                .flatten();
+            if let Some(browser) = browser {
+                open_woven_onboarding(window, browser, cx);
+            }
         }
         _ => {}
     }
@@ -394,6 +400,38 @@ fn restore_spaces(window: bc::bc_id, shell: WindowHandle<Shell>, cx: &mut App) -
     }
     open_links_in(window, &links);
     restored
+}
+
+fn open_woven_onboarding(window: bc::bc_id, browser: Rc<dyn shell::Browser>, cx: &mut App) {
+    use browser::woven2_onboarding::{self, Shelled};
+    let backend = Rc::new(Shelled(browser.clone()));
+    let done = move |finished: woven2_onboarding::Finished, cx: &mut App| {
+        let prefs = woven2_onboarding::ui2_prefs_of(
+            &finished.state,
+            browser::woven2_settings::ui2_prefs(cx),
+        );
+        browser::woven2_settings::save_ui2_prefs(prefs, cx);
+        let space = unsafe { bc::bc_window_space(window) };
+        let name = finished.space.trim();
+        if space != 0 && !name.is_empty() {
+            browser.rename_space(space, name, cx);
+        }
+        log!("browser: onboarding finished");
+    };
+    woven2_onboarding::open_onboarding_window(backend, done, cx);
+}
+
+unsafe extern "C" fn tab_top_bar_changed(
+    _: *mut c_void,
+    tab: bc::bc_id,
+    top_center_occupied: bool,
+    header_height: f64,
+) {
+    update_app_later(move |cx| {
+        if woven_ui::enabled() {
+            woven2::top_bar_changed(tab, top_center_occupied, header_height, cx);
+        }
+    });
 }
 
 unsafe extern "C" fn started(_: *mut c_void) {
@@ -1160,6 +1198,7 @@ fn switches_and_host(given: Vec<String>) -> (Vec<CString>, bc::bc_host) {
         pdf_read_done: Some(agents_core::pdf_read_done),
         held_page: Some(held_page),
         held_files_chosen: Some(held_files_chosen),
+        tab_top_bar_changed: Some(tab_top_bar_changed),
         product: CString::new(browser::product::PRODUCT)
             .unwrap_or_default()
             .into_raw(),

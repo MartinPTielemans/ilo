@@ -6,10 +6,11 @@ use browser::command_bar::{Host as BarHost, Suggestion as Row};
 use browser::log;
 use browser::navigator::Navigator;
 use browser::shell::{Browser, Command};
+use browser::woven2_thread::WovenThreadHost;
 use gpui::{
-    App, Bounds, Context, Entity, Focusable, IntoElement, Render, SharedString, TitlebarOptions,
-    Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, div,
-    point, prelude::*, px, size,
+    App, Bounds, Context, Entity, Focusable, IntoElement, Render, SharedString, Subscription,
+    TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
+    WindowOptions, div, point, prelude::*, px, size,
 };
 use woven_ui::field::{
     self, Composer, ComposerState, Effort, FieldAction, FieldAnchor, FieldHost, FieldMode,
@@ -33,12 +34,17 @@ pub(super) enum Shown {
     Stage {
         window: bc::bc_id,
     },
+    Thread {
+        window: bc::bc_id,
+    },
 }
 
 impl Shown {
     fn window(self) -> bc::bc_id {
         match self {
-            Shown::Field { window, .. } | Shown::Stage { window } => window,
+            Shown::Field { window, .. } | Shown::Stage { window } | Shown::Thread { window } => {
+                window
+            }
         }
     }
 }
@@ -153,6 +159,7 @@ fn agent_named<'a>(agents: &'a [AgentSummary], name: &str) -> Option<&'a AgentSu
 pub(crate) struct Modal {
     field: Entity<OneField>,
     stage: Option<Entity<StageView>>,
+    thread: Option<(Entity<WovenThreadHost>, Subscription)>,
     shown: Option<Shown>,
     typed: String,
     suggested: usize,
@@ -199,6 +206,7 @@ impl Modal {
             return;
         };
         self.stage = None;
+        self.thread = None;
         self.suggested = 0;
         self.typed.clear();
         self.field
@@ -216,6 +224,10 @@ impl Render for Modal {
         let root = div().id("ui2-modal").size_full();
         match (self.shown, &self.stage) {
             (Some(Shown::Stage { .. }), Some(stage)) => root.child(stage.clone()),
+            (Some(Shown::Thread { .. }), _) => match &self.thread {
+                Some((thread, _)) => root.child(thread.clone()),
+                None => root,
+            },
             (Some(Shown::Field { placement, .. }), _) => root
                 .p(px(SHADOW))
                 .pt(px(SHADOW + knot_room(placement)))
@@ -326,7 +338,9 @@ impl StageHost for StageGlue {
             StageCommand::OpenAgent(name) => {
                 let agents = (super::snapshot_of(self.window, cx)).map(|s| s.agents);
                 if let Some(agent) = agents.as_deref().and_then(|all| agent_named(all, &name)) {
-                    super::show_task(&agent.id, cx);
+                    let id = agent.id.clone();
+                    let window = self.window;
+                    cx.defer(move |cx| _ = super::open_thread(window, &id, cx));
                 }
                 true
             }
@@ -370,6 +384,7 @@ pub(crate) fn open_modal(cx: &mut App) -> Option<*mut c_void> {
             Modal {
                 field,
                 stage: None,
+                thread: None,
                 shown: None,
                 typed: String::new(),
                 suggested: 0,
@@ -442,6 +457,7 @@ pub(crate) fn field(window: bc::bc_id, editing: Option<(u64, SharedString)>, cx:
             tab: editing.as_ref().map_or(0, |(tab, _)| *tab),
         });
         modal.stage = None;
+        modal.thread = None;
         modal.viewport = viewport;
         modal.ui_view = ui_view;
         modal.chips = pinned.len();
@@ -498,6 +514,7 @@ pub(super) fn stage(window: bc::bc_id, cx: &mut App) {
         let view = cx.new(|cx| StageView::new(Rc::new(StageGlue { window }), stage, cx));
         window_of.focus(&view.focus_handle(cx), cx);
         modal.stage = Some(view);
+        modal.thread = None;
         modal.shown = Some(Shown::Stage { window });
         modal.viewport = viewport;
         modal.ui_view = ui_view;
@@ -513,6 +530,69 @@ pub(super) fn stage(window: bc::bc_id, cx: &mut App) {
         );
         cx.notify();
     });
+}
+
+fn full(viewport: (f32, f32)) -> Rect {
+    let (width, height) = viewport;
+    Rect {
+        x: 0.,
+        y: 0.,
+        width,
+        height,
+    }
+}
+
+fn showing(modal: &Modal, window: bc::bc_id, agent: &str, cx: &App) -> bool {
+    modal.shown == Some(Shown::Thread { window })
+        && (modal.thread.as_ref())
+            .is_some_and(|(thread, _)| thread.read(cx).live().thread.agent.id.as_ref() == agent)
+}
+
+pub(super) fn thread(window: bc::bc_id, agent: &str, cx: &mut App) -> bool {
+    let (Some(modal), Some((shell, _, ui_view)), Some(snapshot)) =
+        (modal(), super::live(window), super::snapshot_of(window, cx))
+    else {
+        return false;
+    };
+    let viewport = viewport(&snapshot, cx, window);
+    let shown = modal.update(cx, |modal, window_of, cx| {
+        if !showing(modal, window, agent, cx) {
+            let Some(thread) = WovenThreadHost::open(agent, shell, cx) else {
+                return false;
+            };
+            let closes = cx.observe(&thread, move |modal: &mut Modal, thread, cx| {
+                if thread.read(cx).closed() {
+                    modal.hide(cx);
+                    cx.defer(move |cx| super::thread_closed(window, cx));
+                }
+            });
+            modal.thread = Some((thread, closes));
+        }
+        let Some((thread, _)) = &modal.thread else {
+            return false;
+        };
+        window_of.focus(&thread.focus_handle(cx), cx);
+        modal.stage = None;
+        modal.shown = Some(Shown::Thread { window });
+        modal.viewport = viewport;
+        modal.ui_view = ui_view;
+        show(ui_view, full(viewport));
+        cx.notify();
+        true
+    });
+    let shown = shown.unwrap_or(false);
+    log!("browser: ui2 thread {agent} shown {shown}");
+    shown
+}
+
+pub(super) fn close_thread(window: bc::bc_id, cx: &mut App) {
+    if let Some(modal) = modal() {
+        _ = modal.update(cx, |modal, _, cx| {
+            if modal.shown == Some(Shown::Thread { window }) {
+                modal.hide(cx);
+            }
+        });
+    }
 }
 
 pub(super) fn feed(window: bc::bc_id, snapshot: &Snapshot, cx: &mut App) {
@@ -534,8 +614,13 @@ pub(crate) extern "C" fn modal_dismissed() {
     update_app(|cx| {
         if let Some(modal) = modal() {
             _ = modal.update(cx, |modal, _, cx| {
-                if modal.shown.take().is_some() {
+                let shown = modal.shown.take();
+                if let Some(Shown::Thread { window }) = shown {
+                    cx.defer(move |cx| super::thread_closed(window, cx));
+                }
+                if shown.is_some() {
                     modal.stage = None;
+                    modal.thread = None;
                     modal.typed.clear();
                     cx.notify();
                 }

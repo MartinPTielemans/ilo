@@ -726,7 +726,10 @@ pub fn autofill_changed(profile: u64, saved: Vec<Saved>, cx: &mut App) {
 }
 
 pub fn show(cx: &mut App) {
-    cx.defer(show_now);
+    match woven_ui::enabled() {
+        true => cx.defer(woven2::open),
+        false => cx.defer(show_now),
+    }
 }
 
 fn show_now(cx: &mut App) {

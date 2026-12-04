@@ -8,11 +8,13 @@ use gpui::{
     WeakEntity, WindowBounds, WindowHandle, WindowOptions, px,
 };
 use serde_json::{Value, json};
+use woven_ui::onboarding::{AddressPill, SidebarMode};
 use woven_ui::onboarding::{
     Appearance, Browser, CliInstallState, HEIGHT, HostOs, ImportPhase, OnboardingAction,
     OnboardingConfig, OnboardingHost, OnboardingState, OnboardingView, Provider, Step, SyncChoice,
     Vault, WIDTH, surface_label,
 };
+use woven_ui::settings::{AddressPill as SettingsPill, Sidebar};
 
 use crate::agents::{self, clients::Client, runner::Cli};
 use crate::import::{
@@ -21,6 +23,7 @@ use crate::import::{
     read::{self, Tally},
     sources::{Roots, Source},
 };
+use crate::woven2_settings::Ui2Prefs;
 use crate::{build_info, product::PRODUCT, shell, theme};
 
 pub const WINDOW: Size<f32> = Size {
@@ -199,6 +202,21 @@ pub fn choices(state: &OnboardingState, imported: Option<&str>, finished: bool) 
         "default_browser": state.made_default,
         "finished": finished,
     })
+}
+
+pub fn ui2_prefs_of(state: &OnboardingState, kept: Ui2Prefs) -> Ui2Prefs {
+    Ui2Prefs {
+        surface: state.surface,
+        sidebar: match state.sidebar {
+            SidebarMode::AutoHide => Sidebar::AutoHide,
+            SidebarMode::Pinned => Sidebar::Pinned,
+        },
+        address_pill: match state.address {
+            AddressPill::Smart => SettingsPill::Smart,
+            AddressPill::Minimal => SettingsPill::Minimal,
+        },
+        ..kept
+    }
 }
 
 pub fn choices_file() -> PathBuf {
@@ -552,7 +570,7 @@ mod tests {
     use std::path::Path;
 
     use gpui::{Entity, TestAppContext, VisualTestContext};
-    use woven_ui::onboarding::{AddressPill, McpMode, SidebarMode};
+    use woven_ui::onboarding::McpMode;
     use woven_ui::tokens::SurfaceStyle;
 
     use super::*;
@@ -718,6 +736,15 @@ mod tests {
         assert_eq!(saved["sidebar"], SidebarMode::Pinned.label());
         assert_eq!(saved["address_pill"], AddressPill::Minimal.label());
         assert_eq!(saved["first_space"], "Lab");
+        let kept = Ui2Prefs {
+            drag_to_split: false,
+            ..Ui2Prefs::default()
+        };
+        let prefs = ui2_prefs_of(&state, kept.clone());
+        assert_eq!(prefs.surface, SurfaceStyle::Solid);
+        assert_eq!(prefs.sidebar, Sidebar::Pinned);
+        assert_eq!(prefs.address_pill, SettingsPill::Minimal);
+        assert_eq!(prefs.drag_to_split, kept.drag_to_split);
         assert_eq!(saved["providers"][0], Provider::Anthropic.label());
         assert!(saved["default_model"].is_string());
         assert_eq!(saved["external_access"], McpMode::ReadOnly.label());

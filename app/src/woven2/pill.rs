@@ -7,6 +7,7 @@ use browser::find_status::Find;
 use browser::log;
 use browser::navigator::Navigator;
 use browser::shell::{Browser, Command, Shell};
+use browser::woven2_settings::Ui2Prefs;
 use gpui::{
     AnyWindowHandle, App, Bounds, Context, Entity, IntoElement, Render, TitlebarOptions,
     WeakEntity, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
@@ -18,7 +19,9 @@ use woven_ui::capsule::{
 };
 use woven_ui::layout::Rect;
 use woven_ui::model::Matches;
+use woven_ui::model::SurfaceStyle;
 use woven_ui::peek::{Peek, PeekHost, PeekView};
+use woven_ui::settings::AddressPill;
 use woven_ui::tokens::{size as sizes, space};
 use woven_ui::{PageState, Snapshot};
 
@@ -49,6 +52,40 @@ pub(super) fn popover_height(popover: Option<Popover>, extensions: usize) -> f32
         Some(Popover::Extensions) => extensions.max(1),
     } as f32;
     space::DETACHED + 2. * space::PILL_PAD + rows * sizes::CELL + (rows - 1.) * space::LIST_GAP
+}
+
+pub(super) fn probe(top_center_occupied: bool, header_height: f64) -> TopBarProbe {
+    let header_height_px = match header_height.is_finite() {
+        true => header_height.max(0.) as f32,
+        false => 0.,
+    };
+    TopBarProbe {
+        top_center_occupied,
+        header_height_px,
+    }
+}
+
+pub(super) fn rest_of(address_pill: AddressPill) -> RestPreference {
+    match address_pill {
+        AddressPill::Smart => RestPreference::Smart,
+        AddressPill::Minimal => RestPreference::Minimal,
+    }
+}
+
+thread_local! {
+    static PROBES: RefCell<HashMap<u64, TopBarProbe>> = RefCell::new(HashMap::new());
+}
+
+pub(super) fn probe_of(tab: u64) -> TopBarProbe {
+    PROBES.with_borrow(|probes| probes.get(&tab).copied().unwrap_or_default())
+}
+
+pub(super) fn keep_probe(tab: u64, probe: TopBarProbe) -> bool {
+    PROBES.with_borrow_mut(|probes| probes.insert(tab, probe) != Some(probe))
+}
+
+pub(super) fn forget_probe(tab: u64) {
+    PROBES.with_borrow_mut(|probes| probes.remove(&tab));
 }
 
 pub(super) fn frame(page_width: f32, shape: Shape, host: &str, popover: f32) -> Rect {
@@ -151,6 +188,8 @@ pub(crate) struct Pill {
     zoom: HashMap<u64, u16>,
     matches: HashMap<u64, Matches>,
     tab: u64,
+    surface: SurfaceStyle,
+    rest: RestPreference,
     placed: Option<Rect>,
     peek: Option<Entity<PeekView>>,
 }
@@ -197,19 +236,31 @@ impl Pill {
         self.tab = snapshot.selected;
         self.page = snapshot.page.clone();
         self.page_width = snapshot.window_width;
+        self.surface = snapshot.surface;
+        self.rest =
+            (cx.try_global::<Ui2Prefs>()).map_or(self.rest, |prefs| rest_of(prefs.address_pill));
         let title = (snapshot.selected_tab()).map_or_else(|| "".into(), |tab| tab.title.clone());
         let (space, page, surface) = (snapshot.space.clone(), self.page(), snapshot.surface);
+        let (probe, rest) = (probe_of(self.tab), self.rest);
         self.capsule.update(cx, |capsule, cx| {
             capsule.set_page(space, page, surface, cx);
             capsule.set_title(title, cx);
+            capsule.set_probe(probe, rest, cx);
         });
+    }
+
+    fn probed(&mut self, cx: &mut Context<Self>) {
+        let (probe, rest) = (probe_of(self.tab), self.rest);
+        self.capsule
+            .update(cx, |capsule, cx| capsule.set_probe(probe, rest, cx));
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let page = self.page();
         let space = self.capsule.read(cx).space().into();
+        let surface = self.surface;
         self.capsule.update(cx, |capsule, cx| {
-            capsule.set_page(space, page, Default::default(), cx);
+            capsule.set_page(space, page, surface, cx);
             capsule.zoomed(cx);
         });
     }
@@ -273,6 +324,8 @@ pub(crate) fn open_pill(
     let opened = cx.open_window(options, |window, cx| {
         cx.new(|cx| {
             let space = shell.read(cx).script_space_name(shell.read(cx).space());
+            let tab = shell.read(cx).selected();
+            let rest = rest_of(browser::woven2_settings::ui2_prefs(cx).address_pill);
             let capsule = cx.new(|cx| {
                 let mut view = CapsuleView::new(
                     host,
@@ -280,7 +333,7 @@ pub(crate) fn open_pill(
                     PageState::default(),
                     cx,
                 );
-                view.set_probe(TopBarProbe::default(), RestPreference::default(), cx);
+                view.set_probe(probe_of(tab), rest, cx);
                 view
             });
             cx.observe_in(&capsule, window, |pill: &mut Pill, _, window, cx| {
@@ -294,7 +347,9 @@ pub(crate) fn open_pill(
                 page: PageState::default(),
                 zoom: HashMap::new(),
                 matches: HashMap::new(),
-                tab: 0,
+                tab,
+                surface: SurfaceStyle::default(),
+                rest,
                 placed: None,
                 peek: None,
             }
@@ -368,6 +423,21 @@ pub(super) fn peek(window: bc::bc_id, shown: Option<Peek>, host: Rc<dyn PeekHost
     });
 }
 
+pub(super) fn top_bar_changed(tab: u64, probe: TopBarProbe, cx: &mut App) {
+    if !keep_probe(tab, probe) {
+        return;
+    }
+    let pills: Vec<_> = PILLS.with_borrow(|all| all.iter().map(|(_, pill)| *pill).collect());
+    for pill in pills {
+        _ = pill.update(cx, |pill, window, cx| {
+            if pill.tab == tab {
+                pill.probed(cx);
+                pill.place(window, cx);
+            }
+        });
+    }
+}
+
 fn zoomed(window: bc::bc_id, tab: u64, percent: u16, cx: &mut App) {
     if let Some(pill) = pill_of(window) {
         _ = pill.update(cx, |pill, _, cx| {
@@ -403,6 +473,49 @@ mod tests {
         let peeking = peek_frame(1200.);
         assert_eq!((peeking.x, peeking.width), (0., 1200.));
         assert_eq!(peeking.height, space::PEEK_INSET + sizes::PILL + SHADOW);
+    }
+
+    #[test]
+    fn the_resting_pill_centres_on_the_page_header_it_was_told_about() {
+        let header = probe(false, 52.);
+        let shape = capsule::rest(header, RestPreference::Smart);
+        let whisper = frame(1200., shape, "github.com", 0.);
+        assert_eq!(whisper.y, 0.);
+        let Shape::Whisper { top } = shape else {
+            panic!("a free header rests as a whisper, not {shape:?}");
+        };
+        assert_eq!(top + capsule::WHISPER / 2., 26.);
+        assert_eq!(whisper.height, top + capsule::WHISPER + SHADOW);
+        let bare = capsule::rest(probe(false, 0.), RestPreference::Smart);
+        assert_eq!(
+            bare,
+            Shape::Whisper {
+                top: capsule::REST_TOP
+            }
+        );
+        let busy = capsule::rest(probe(true, 52.), RestPreference::Smart);
+        assert_eq!(
+            frame(1200., busy, "github.com", 0.).width,
+            capsule::NOTCH_WIDTH
+        );
+        let minimal = capsule::rest(header, rest_of(AddressPill::Minimal));
+        assert_eq!(minimal, Shape::Notch);
+        assert_eq!(probe(false, f64::NAN).header_height_px, 0.);
+        assert_eq!(probe(false, -4.).header_height_px, 0.);
+    }
+
+    #[test]
+    fn each_tab_keeps_its_own_top_bar_until_it_closes() {
+        let (tab, other) = (90_001, 90_002);
+        assert!(keep_probe(tab, probe(true, 48.)));
+        assert!(!keep_probe(tab, probe(true, 48.)));
+        assert!(keep_probe(other, probe(false, 40.)));
+        assert!(probe_of(tab).top_center_occupied);
+        assert_eq!(probe_of(other).header_height_px, 40.);
+        forget_probe(tab);
+        assert_eq!(probe_of(tab), TopBarProbe::default());
+        assert_eq!(probe_of(other).header_height_px, 40.);
+        forget_probe(other);
     }
 
     #[test]
