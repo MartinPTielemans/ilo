@@ -51,35 +51,11 @@ jobs:
           sparse-checkout: |
             .github/scripts/tree-proven.sh
             .github/scripts/ci-changes.cjs
-            .github/scripts/ci-changes.test.cjs
             .github/scripts/ci-changes.sh
-            .github/scripts/ci-changes-test.sh
             .github/actions/ci-changes/
             tools/core-same.sh
-            tools/core-same-test.sh
-            tools/nightly-commit.sh
-            tools/nightly-commit-test.sh
-            tools/nightly-release.sh
-            tools/nightly-release.py
-            tools/nightly-release-test.sh
-            tools/engine-fetch-test.sh
-            tools/update-order.py
-            tools/update-order-test.sh
-            app/platform/windows/package/version.sh
-            engine/fetch.sh
-            engine/core_syntax.py
-            engine/core_syntax_test.py
             core/public/browser_core.h
           sparse-checkout-cone-mode: false
-
-      - run: tools/core-same-test.sh
-      - run: tools/nightly-commit-test.sh
-      - run: tools/nightly-release-test.sh
-      - run: tools/engine-fetch-test.sh
-      - run: python3 engine/core_syntax_test.py
-      - run: tools/update-order-test.sh
-      - run: node --test .github/scripts/ci-changes.test.cjs
-      - run: .github/scripts/ci-changes-test.sh
 
       - id: detect
         uses: ./.github/actions/ci-changes
@@ -111,6 +87,50 @@ jobs:
             fi
             echo "$job=$needed" >> "$GITHUB_OUTPUT"
           done
+
+  changes-tests:
+    name: Tool tests
+    if: github.event.action != 'destroyed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/ci-changes.cjs
+            .github/scripts/ci-changes.test.cjs
+            .github/scripts/ci-changes.sh
+            .github/scripts/ci-changes-test.sh
+            tools/core-same.sh
+            tools/core-same-test.sh
+            tools/nightly-commit.sh
+            tools/nightly-commit-test.sh
+            tools/nightly-release.sh
+            tools/nightly-release.py
+            tools/nightly-release-test.sh
+            tools/engine-fetch-test.sh
+            tools/update-order.py
+            tools/update-order-test.sh
+            app/platform/windows/package/version.sh
+            engine/fetch.sh
+            engine/core_syntax.py
+            engine/core_syntax_test.py
+            core/public/browser_core.h
+          sparse-checkout-cone-mode: false
+
+      - run: tools/core-same-test.sh
+      - run: tools/nightly-commit-test.sh
+      - run: tools/nightly-release-test.sh
+      - run: tools/engine-fetch-test.sh
+      - run: python3 engine/core_syntax_test.py
+      - run: tools/update-order-test.sh
+      - run: node --test .github/scripts/ci-changes.test.cjs
+      - run: .github/scripts/ci-changes-test.sh
 
 
   sign-off:
@@ -446,6 +466,8 @@ jobs:
       contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      RUSTFLAGS: -C link-arg=-fuse-ld=lld
     defaults:
       run:
         working-directory: app
@@ -455,8 +477,11 @@ jobs:
       - name: Install tools
         uses: ./.github/actions/apt-install
         with:
-          packages: libclang-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
-      - run: rustup update stable --no-self-update
+          packages: libclang-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev lld
+      - id: rustc
+        run: |
+          rustup update stable --no-self-update
+          echo "key=$(rustc -V | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
       - id: cache
         uses: actions/cache/restore@v4
@@ -465,13 +490,26 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             app/target
-          key: app-linux-${{ hashFiles('app/Cargo.lock', 'app/linux/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}
-          restore-keys: app-linux-
+          key: app-ci-linux-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/linux/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}
+          restore-keys: app-ci-linux-${{ steps.rustc.outputs.key }}-
 
-      - run: git ls-files -z . ../core/public | xargs -0 touch
+      - name: Prepare dependencies
+        run: |
+          rm -rf target/ci/build/browser target/ci/build/browser-* target/ci/build/woven-* \
+            target/ci/deps/*browser* target/ci/deps/*woven_* \
+            target/ci/.fingerprint/browser* target/ci/.fingerprint/woven-*
+          ./setup.sh
+          deps_hash=$(cat setup.sh patches/*.patch | sha256sum | cut -d' ' -f1)
+          if [ "$(cat target/ci/.deps-stamp 2>/dev/null || true)" != "$deps_hash" ]; then
+            rm -rf target/ci/build/gpui* target/ci/build/accesskit* \
+              target/ci/deps/*gpui* target/ci/deps/*accesskit* \
+              target/ci/.fingerprint/gpui* target/ci/.fingerprint/accesskit*
+          fi
+          TZ=UTC find .deps/zed .deps/accesskit_* -name .git -prune -o -exec touch -t 202401010000.00 {} +
+          mkdir -p target/ci
+          echo "$deps_hash" > target/ci/.deps-stamp
 
-      - run: ./setup.sh
-      - run: cargo test --release --lib
+      - run: cargo test --profile ci --lib --bin preview
       - id: gpui-linux
         name: Does this change GPUI's Linux code?
         env:
@@ -504,13 +542,20 @@ jobs:
             echo "::error file=app/linux/Cargo.lock::app/linux/Cargo.lock is behind app/Cargo.lock. In app/, run: cp Cargo.lock linux/Cargo.lock && cargo metadata --format-version 1 --manifest-path linux/Cargo.toml >/dev/null, and commit linux/Cargo.lock."
             exit 1
           }
-      - run: cargo check --release --locked --manifest-path linux/Cargo.toml --target-dir target
-      - run: cargo build --release --bin preview
-      - run: cargo check --release --tests
-      - run: cargo test --release --bin preview
+      - run: cargo check --profile ci --locked --manifest-path linux/Cargo.toml --target-dir target
+      - run: cargo check --profile ci --tests --bin preview --bin mcp-bridge --bin ilo-command
       - uses: ./.github/actions/tree-proof
         with:
           job: app-linux-test
+
+      - name: Prune workspace outputs before saving cache
+        if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        run: |
+          rm -rf target/release target/fast target/debug target/ci/incremental \
+            target/ci/build/browser target/ci/build/browser-* target/ci/build/woven-* \
+            target/ci/deps/*browser* target/ci/deps/*woven_* \
+            target/ci/.fingerprint/browser* target/ci/.fingerprint/woven-* \
+            ~/.cargo/registry/cache
 
       - if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@v4
@@ -532,8 +577,9 @@ jobs:
         if: steps.parity-tools.outcome == 'success'
         continue-on-error: true
         run: |
+          cargo build --profile ci --bin preview
           export XDG_RUNTIME_DIR=$(mktemp -d)
-          ../tools/parity.sh target/release/preview ../parity
+          ../tools/parity.sh target/ci/preview ../parity
 
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name == 'push'
@@ -559,7 +605,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - run: rustup update stable --no-self-update
+      - id: rustc
+        run: |
+          rustup update stable --no-self-update
+          echo "key=$(rustc -V | shasum -a 256 | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
       - id: cache
         uses: actions/cache/restore@v4
@@ -568,15 +617,39 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             app/target
-          key: app-mac-${{ hashFiles('app/Cargo.lock', 'app/setup.sh', 'app/patches/**') }}
-          restore-keys: app-mac-
+          key: app-ci-mac-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}
+          restore-keys: app-ci-mac-${{ steps.rustc.outputs.key }}-
 
-      - run: ./setup.sh ui
-      - run: cargo test --release --lib
-      - run: cargo check --release --bin Browser
+      - name: Prepare dependencies
+        run: |
+          rm -rf target/ci/build/browser target/ci/build/browser-* target/ci/build/woven-* \
+            target/ci/deps/*browser* target/ci/deps/*woven_* \
+            target/ci/.fingerprint/browser* target/ci/.fingerprint/woven-*
+          ./setup.sh ui
+          deps_hash=$(cat setup.sh patches/*.patch | shasum -a 256 | cut -d' ' -f1)
+          if [ "$(cat target/ci/.deps-stamp 2>/dev/null || true)" != "$deps_hash" ]; then
+            rm -rf target/ci/build/gpui* target/ci/build/accesskit* \
+              target/ci/deps/*gpui* target/ci/deps/*accesskit* \
+              target/ci/.fingerprint/gpui* target/ci/.fingerprint/accesskit*
+          fi
+          TZ=UTC find .deps/zed .deps/accesskit_* -name .git -prune -o -exec touch -t 202401010000.00 {} +
+          mkdir -p target/ci
+          echo "$deps_hash" > target/ci/.deps-stamp
+
+      - run: cargo test --profile ci --lib
+      - run: cargo check --profile ci --bin Browser
       - uses: ./.github/actions/tree-proof
         with:
           job: ci-app_mac
+
+      - name: Prune workspace outputs before saving cache
+        if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        run: |
+          rm -rf target/release target/fast target/debug target/ci/incremental \
+            target/ci/build/browser target/ci/build/browser-* target/ci/build/woven-* \
+            target/ci/deps/*browser* target/ci/deps/*woven_* \
+            target/ci/.fingerprint/browser* target/ci/.fingerprint/woven-* \
+            ~/.cargo/registry/cache
 
       - if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@v4
@@ -605,7 +678,13 @@ jobs:
         working-directory: .
       - uses: actions/checkout@v4
 
-      - run: rustup update stable --no-self-update
+      - id: rustc
+        run: |
+          rustup update stable --no-self-update
+          echo "key=$(rustc -V | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          if command -v lld-link >/dev/null 2>&1; then
+            echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link" >> "$GITHUB_ENV"
+          fi
 
       - id: cache
         uses: actions/cache/restore@v4
@@ -614,11 +693,26 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             app/target
-          key: app-windows-${{ hashFiles('app/Cargo.lock', 'app/setup.sh', 'app/patches/**') }}
-          restore-keys: app-windows-
+          key: app-ci-windows-${{ steps.rustc.outputs.key }}-${{ hashFiles('app/Cargo.lock', 'app/windows/Cargo.lock', 'app/setup.sh', 'app/patches/**', 'core/public/browser_core.h') }}
+          restore-keys: app-ci-windows-${{ steps.rustc.outputs.key }}-
 
-      - run: ./setup.sh
-      - run: cargo test --release --lib
+      - name: Prepare dependencies
+        run: |
+          rm -rf target/ci/build/browser target/ci/build/browser-* target/ci/build/woven-* \
+            target/ci/deps/*browser* target/ci/deps/*woven_* \
+            target/ci/.fingerprint/browser* target/ci/.fingerprint/woven-*
+          ./setup.sh
+          deps_hash=$(cat setup.sh patches/*.patch | sha256sum | cut -d' ' -f1)
+          if [ "$(cat target/ci/.deps-stamp 2>/dev/null || true)" != "$deps_hash" ]; then
+            rm -rf target/ci/build/gpui* target/ci/build/accesskit* \
+              target/ci/deps/*gpui* target/ci/deps/*accesskit* \
+              target/ci/.fingerprint/gpui* target/ci/.fingerprint/accesskit*
+          fi
+          TZ=UTC find .deps/zed .deps/accesskit_* -name .git -prune -o -exec touch -t 202401010000.00 {} +
+          mkdir -p target/ci
+          echo "$deps_hash" > target/ci/.deps-stamp
+
+      - run: cargo test --profile ci --lib
       - id: gpui-windows
         name: Does this change GPUI's Windows code?
         env:
@@ -645,18 +739,26 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: stable
         run: cargo test --release -p gpui_windows --lib device_recovery --target-dir "$RUNNER_TEMP/gpui-windows"
-      - run: cargo build --release --bin preview
-      - run: cargo build --release --bin mcp-bridge --bin ilo-command
+      - run: cargo check --profile ci --bin preview --bin mcp-bridge --bin ilo-command
       - name: Is windows/Cargo.lock seeded from Cargo.lock?
         run: |
           cargo metadata --locked --format-version 1 --manifest-path windows/Cargo.toml >/dev/null || {
             echo "::error file=app/windows/Cargo.lock::app/windows/Cargo.lock is behind app/Cargo.lock. In app/, run: cp Cargo.lock windows/Cargo.lock && cargo metadata --format-version 1 --manifest-path windows/Cargo.toml >/dev/null, and commit windows/Cargo.lock."
             exit 1
           }
-      - run: cargo check --release --locked --manifest-path windows/Cargo.toml --target-dir target
+      - run: cargo check --profile ci --locked --manifest-path windows/Cargo.toml --target-dir target
       - uses: ./.github/actions/tree-proof
         with:
           job: app-windows-test
+
+      - name: Prune workspace outputs before saving cache
+        if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        run: |
+          rm -rf target/release target/fast target/debug target/ci/incremental \
+            target/ci/build/browser target/ci/build/browser-* target/ci/build/woven-* \
+            target/ci/deps/*browser* target/ci/deps/*woven_* \
+            target/ci/.fingerprint/browser* target/ci/.fingerprint/woven-* \
+            ~/.cargo/registry/cache
 
       - if: ${{ steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@v4
@@ -671,10 +773,11 @@ jobs:
         if: github.event_name == 'push'
         continue-on-error: true
         run: |
+          cargo build --profile ci --bin preview
           powershell.exe -NoProfile -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force' ||
             echo "::warning title=Parity captures::The desktop stays at its own size"
           command -v magick >/dev/null || echo "::warning title=Parity captures::The image has no ImageMagick, so there's no sheet"
-          ../tools/parity.sh target/release/preview.exe ../parity
+          ../tools/parity.sh target/ci/preview.exe ../parity
 
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name == 'push'
@@ -1045,7 +1148,7 @@ jobs:
   check:
     name: Check
     if: always() && github.event.action != 'destroyed'
-    needs: [changes, core_linux, core_linux-mac, app_linux-fmt, app_linux, app_mac, app_windows, mac_syntax, mac_syntax-update-order, check_scripts, check_scripts-lints, mobile_ios, site]
+    needs: [changes, changes-tests, core_linux, core_linux-mac, app_linux-fmt, app_linux, app_mac, app_windows, mac_syntax, mac_syntax-update-order, check_scripts, check_scripts-lints, mobile_ios, site]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

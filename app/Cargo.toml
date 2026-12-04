@@ -42,6 +42,18 @@ opt-level = 3
 codegen-units = 16
 incremental = false
 
+[profile.ci]
+inherits = "release"
+opt-level = 0
+debug = false
+incremental = false
+codegen-units = 256
+
+[profile.ci.package."*"]
+opt-level = 2
+codegen-units = 16
+incremental = false
+
 [features]
 prod = ["woven-core-ffi/prod", "woven-agents/prod"]
 rework = ["prod", "woven-core-ffi/rework", "woven-agents/rework"]
