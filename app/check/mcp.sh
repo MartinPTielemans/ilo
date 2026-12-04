@@ -2032,6 +2032,9 @@ painted(() => document.title = "date");
 <div role=combobox aria-label=Moved><input id=moved></div>
 <label>Trap <input type=password id=trap></label>
 <div role=combobox aria-label=Switching><input id=switching></div>
+<label>Timed <input id=timed></label>
+<label>Handed <input id=handed></label>
+<label>Vault <input type=password id=vault></label>
 <script>
 customElements.define("shadow-box", class extends HTMLElement {
   constructor() {
@@ -2057,7 +2060,9 @@ offer(editable, editable, document.getElementById("editable-list"));
 offer(shadowed, shadowed.field, document.getElementById("shadowed-list"));
 moved.onfocus = () => trap.focus();
 switching.onfocus = () => switching.type = "password";
-for (const field of [secret, trap, switching]) {
+timed.oninput = () => timed.value.length === 3 && setTimeout(() => vault.focus());
+handed.onkeydown = () => handed.value.length === 3 && vault.focus();
+for (const field of [secret, trap, switching, vault]) {
   field.oninput = () => document.title = "typed into " + field.id;
 }
 painted(() => document.title = "comboboxes");
@@ -2076,6 +2081,16 @@ painted(() => document.title = "comboboxes");
     case "$refused" in
       "error: ${each#*:}"*) ;;
       *) fail "typing into the $name combobox answered: $refused" ;;
+    esac
+  done
+  for name in Timed Handed; do
+    field=$(ref_of textbox "$name")
+    [ -n "$field" ] || fail "the outline had no ref for the $name field: $outline"
+    refused=$(call type "{\"tab\":$agent_tab,\"ref\":\"$field\",\"text\":\"by-the-agent\"}")
+    printf '%s\n' "$refused" >> "$out/mcp-comboboxes.txt"
+    case "$refused" in
+      "error: The page moved the keyboard away"*) ;;
+      *) fail "typing into the $name field, which moves the keyboard to a password field mid-typing, answered: $refused" ;;
     esac
   done
   for each in Wrapped:Lisbon Pattern:Porto Editable:Faro Shadowed:Sintra; do

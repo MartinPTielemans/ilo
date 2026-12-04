@@ -169,9 +169,12 @@ class AgentPage : public content::WebContentsObserver,
   void FieldFocused(int64_t element, bool submit, const base::DictValue& field);
   void CheckField(int64_t element, base::OnceCallback<void(const base::DictValue&)> then);
   void HasKeyboard(int64_t focused, base::OnceClosure then);
-  void TypeText(std::vector<base::DictValue> keys, bool submit);
+  void TypeText(int64_t field, std::vector<base::DictValue> keys, bool submit);
   void SelectAll();
-  void SendKeys(std::vector<base::DictValue> keys, base::OnceClosure then);
+  void SendKeys(std::optional<int64_t> field,
+                std::vector<base::DictValue> keys,
+                size_t next,
+                base::OnceClosure then);
   void Typed(bool submit);
   void TypeDate(int64_t element, bool submit);
   void TypeSegments(std::unique_ptr<Segments> segments);

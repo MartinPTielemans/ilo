@@ -1568,7 +1568,7 @@ void AgentPage::FieldFocused(int64_t element, bool submit, const base::DictValue
     TypeDate(element, submit);
     return;
   }
-  HasKeyboard(element, base::BindOnce(&AgentPage::TypeText, weak_factory_.GetWeakPtr(),
+  HasKeyboard(element, base::BindOnce(&AgentPage::TypeText, weak_factory_.GetWeakPtr(), element,
                                       FieldKeys(job_->text, IsInput(field)), submit));
 }
 
@@ -1625,9 +1625,10 @@ void AgentPage::HasKeyboard(int64_t focused, base::OnceClosure then) {
        SlotOfElement(focused));
 }
 
-void AgentPage::TypeText(std::vector<base::DictValue> keys, bool submit) {
+void AgentPage::TypeText(int64_t field, std::vector<base::DictValue> keys, bool submit) {
   SelectAll();
-  SendKeys(std::move(keys), base::BindOnce(&AgentPage::Typed, weak_factory_.GetWeakPtr(), submit));
+  SendKeys(field, std::move(keys), 0,
+           base::BindOnce(&AgentPage::Typed, weak_factory_.GetWeakPtr(), submit));
 }
 
 void AgentPage::SelectAll() {
@@ -1644,19 +1645,20 @@ void AgentPage::SelectAll() {
   Send("Input.dispatchKeyEvent", select.Clone().Set("type", "keyUp"), base::DoNothing());
 }
 
-void AgentPage::SendKeys(std::vector<base::DictValue> keys, base::OnceClosure then) {
-  if (keys.empty()) {
+void AgentPage::SendKeys(std::optional<int64_t> field,
+                         std::vector<base::DictValue> keys,
+                         size_t next,
+                         base::OnceClosure then) {
+  if (next == keys.size()) {
     std::move(then).Run();
     return;
   }
-  base::DictValue last = std::move(keys.back());
-  keys.pop_back();
-  for (base::DictValue& key : keys) {
-    Send("Input.dispatchKeyEvent", std::move(key), base::DoNothing());
-  }
-  Send("Input.dispatchKeyEvent", std::move(last),
+  base::DictValue key = std::move(keys[next]);
+  Send("Input.dispatchKeyEvent", std::move(key),
        base::BindOnce(
-           [](base::WeakPtr<AgentPage> page, base::OnceClosure then, const base::DictValue* typed) {
+           [](base::WeakPtr<AgentPage> page, std::optional<int64_t> field,
+              std::vector<base::DictValue> keys, size_t next, base::OnceClosure then,
+              const base::DictValue* typed) {
              if (!page) {
                return;
              }
@@ -1664,9 +1666,20 @@ void AgentPage::SendKeys(std::vector<base::DictValue> keys, base::OnceClosure th
                page->Fail("The page didn't take the text.");
                return;
              }
-             std::move(then).Run();
+             base::OnceClosure rest = base::BindOnce(&AgentPage::SendKeys, page, field,
+                                                     std::move(keys), next + 1, std::move(then));
+             if (field) {
+               page->CheckField(*field, base::BindOnce(
+                                            [](base::WeakPtr<AgentPage> page, int64_t field,
+                                               base::OnceClosure rest, const base::DictValue&) {
+                                              page->HasKeyboard(field, std::move(rest));
+                                            },
+                                            page, *field, std::move(rest)));
+             } else {
+               std::move(rest).Run();
+             }
            },
-           weak_factory_.GetWeakPtr(), std::move(then)));
+           weak_factory_.GetWeakPtr(), field, std::move(keys), next, std::move(then)));
 }
 
 void AgentPage::Typed(bool submit) {
@@ -1727,7 +1740,7 @@ void AgentPage::TypeDate(int64_t element, bool submit) {
              }
              const std::string& text = page->job_->text;
              if (segments->ids.empty()) {
-               page->HasKeyboard(element, base::BindOnce(&AgentPage::TypeText, page,
+               page->HasKeyboard(element, base::BindOnce(&AgentPage::TypeText, page, element,
                                                          FieldKeys(text, true), submit));
                return;
              }
@@ -1787,8 +1800,9 @@ void AgentPage::TypeSegment(std::unique_ptr<Segments> segments) {
   }
   std::vector<base::DictValue> keys = std::move(segments->keys[segments->next]);
   ++segments->next;
-  SendKeys(std::move(keys), base::BindOnce(&AgentPage::TypeSegments, weak_factory_.GetWeakPtr(),
-                                           std::move(segments)));
+  SendKeys(std::nullopt, std::move(keys), 0,
+           base::BindOnce(&AgentPage::TypeSegments, weak_factory_.GetWeakPtr(),
+                          std::move(segments)));
 }
 
 void AgentPage::PressKey(const std::string& name, base::OnceClosure then) {
