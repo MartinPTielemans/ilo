@@ -7,7 +7,7 @@ use gpui::{
 
 use crate::button::{Weight, button};
 use crate::cell::{Cell, LIST_WIDTH, Look};
-use crate::handoff::{HandoffBar, Move};
+use crate::handoff::{HandoffBar, Move, NEEDS_YOU, needing};
 use crate::model::{self, AgentState, AgentSummary as Agent, Ask, Tier};
 use crate::tokens::{Theme, radius, size, space, text};
 use crate::view::WovenShell;
@@ -36,14 +36,25 @@ pub fn row(agents: &[Agent]) -> Option<Row<'_>> {
     })
 }
 
+pub fn attention(agent: &Agent) -> bool {
+    match agent.state {
+        AgentState::Handoff => true,
+        AgentState::Waiting => agent.ask.is_some(),
+        AgentState::Idle | AgentState::Working => false,
+    }
+}
+
 pub fn cue(agent: &Agent) -> &'static str {
     match agent.state {
+        _ if attention(agent) => NEEDS_YOU,
         AgentState::Idle => "",
         AgentState::Working => "working",
-        AgentState::Waiting if agent.ask.is_some() => "asks",
-        AgentState::Waiting => "waiting",
-        AgentState::Handoff => "your step",
+        AgentState::Waiting | AgentState::Handoff => "waiting",
     }
+}
+
+pub fn needs_you(agents: &[Agent]) -> Option<String> {
+    needing(agents.iter().filter(|agent| attention(agent)).count())
 }
 
 pub fn asked(name: &str, ask: &Ask) -> String {
@@ -102,13 +113,22 @@ impl WovenShell {
         theme: &'static Theme,
         cx: &mut Context<Self>,
     ) -> Option<gpui::Div> {
-        let row = row(&self.snapshot().agents)?;
+        let agents = &self.snapshot().agents;
+        let row = row(agents)?;
+        let summary = needs_you(agents).map(|summary| {
+            div()
+                .px(px(space::CELL_PAD))
+                .text_size(px(text::CUE))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgba(theme.signal))
+                .child(summary)
+        });
         let open = self.drawer().open().map(str::to_string);
         let handoff = self.handoff().cloned();
         let entries = row.agents.into_iter().map(|agent| {
             let id = agent.id.clone();
             let opened = open.as_deref() == Some(agent.id.as_ref());
-            let color = match agent.state.amber() {
+            let color = match attention(agent) {
                 true => theme.signal,
                 false => theme.ink3,
             };
@@ -165,6 +185,7 @@ impl WovenShell {
                 .flex()
                 .flex_col()
                 .gap(px(space::LIST_GAP))
+                .children(summary)
                 .children(entries),
         )
     }
@@ -311,14 +332,35 @@ mod tests {
             }),
             ..agent("a", AgentState::Waiting)
         };
-        assert_eq!(cue(&asking), "asks");
+        assert_eq!(cue(&asking), "Needs you");
         assert_eq!(cue(&agent("a", AgentState::Waiting)), "waiting");
         assert_eq!(cue(&agent("a", AgentState::Working)), "working");
-        assert_eq!(cue(&agent("a", AgentState::Handoff)), "your step");
+        assert_eq!(cue(&agent("a", AgentState::Handoff)), "Needs you");
         let ask = asking.ask.as_ref().unwrap();
         assert_eq!(asked("Claude", ask), "Claude needs Full access");
         assert_eq!(answer_of("Deny", ask), Answer::Deny);
         assert_eq!(answer_of("This task", ask), Answer::Task(Tier::Full));
+    }
+
+    #[test]
+    fn only_a_guard_ask_or_a_handover_needs_you_in_amber() {
+        let asking = Agent {
+            ask: Some(Ask {
+                line: "Post the comment “Ship it” on pull request 4792.".into(),
+                lift: Tier::Full,
+            }),
+            ..agent("a", AgentState::Waiting)
+        };
+        assert!(attention(&asking));
+        assert!(attention(&agent("b", AgentState::Handoff)));
+        assert!(!attention(&agent("c", AgentState::Waiting)));
+        assert!(!attention(&agent("d", AgentState::Working)));
+        let agents = [asking, agent("d", AgentState::Working)];
+        assert_eq!(needs_you(&agents).as_deref(), Some("1 needs you"));
+        assert_eq!(needs_you(&agents[1..]), None);
+        for agent in &agents {
+            assert_ne!(cue(agent), "Guard");
+        }
     }
 
     #[test]

@@ -2,33 +2,39 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, Render, SharedString,
-    Window, div, prelude::*, px, rgba,
+    App, Context, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton,
+    MouseDownEvent, MouseMoveEvent, Render, ScrollEvent, SharedString, Window, div, prelude::*, px,
+    rgba,
 };
 use woven_text_input::TextInput;
 
-use crate::agents_row::cue;
+use crate::agents_row::{attention, cue};
 use crate::button::{Weight, button, icon_button};
 use crate::cell::{line, monogram};
-use crate::field::{ComposerState, Effort, ModelChoice, PILLS, Pill};
+use crate::field::{ComposerState, Effort, ModelChoice, Pill};
 use crate::glass;
-use crate::handoff::{Handoff, HandoffBar, Move, hairline};
+use crate::handoff::{Handoff, HandoffBar, Move, NEEDS_YOU, Phase, hairline, need_dot, title};
 use crate::icon::{Icon, icon};
 use crate::layout::Rect;
-use crate::model::{self, AgentSummary, SurfaceStyle, Tier};
+use crate::model::{self, AgentSummary, Ask, SurfaceStyle, Tier};
 use crate::tokens::{Theme, radius, size, space, text};
 use crate::view::theme_of;
 
-pub const CONVERSATION: f32 = 0.4;
 pub const MIN_CONVERSATION: f32 = 360.;
+pub const TRAY: f32 = 296.;
+pub const MIN_TRAY: f32 = 220.;
+pub const MAX_TRAY: f32 = 540.;
+pub const FOCUS_CHAT: f32 = 0.25;
+pub const MIN_FOCUS_CHAT: f32 = 280.;
+pub const COMPACT_BELOW: f32 = 380.;
+pub const TILE_ASPECT: f32 = 0.625;
+pub const SPLITTER: f32 = 8.;
 pub const TILE_GAP: f32 = 12.;
 pub const PAD: f32 = 16.;
+pub const BUBBLE: f32 = MIN_CONVERSATION - 2. * PAD;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Presence {
-    Quiet,
-    Workspace,
-}
+pub const HAND_BACK: &str = "Hand back ↩";
+pub const ESC_TO_RETURN: &str = "Esc to return";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Speaker {
@@ -56,6 +62,19 @@ pub struct Thread {
     pub tiles: Vec<Tile>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    Approve,
+    AlwaysOnSite,
+    Deny,
+}
+
+pub const VERDICTS: [(Verdict, &str, Weight); 3] = [
+    (Verdict::AlwaysOnSite, "Always on site", Weight::Plain),
+    (Verdict::Deny, "Deny ⎋", Weight::Quiet),
+    (Verdict::Approve, "Approve ↩", Weight::Strong),
+];
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum ThreadAction {
     Send {
@@ -65,6 +84,8 @@ pub enum ThreadAction {
         tier: Tier,
     },
     Tile(u64, Move),
+    Verdict(Verdict),
+    CollapseSidebar(bool),
     Stop,
     Close,
 }
@@ -73,52 +94,81 @@ pub trait ThreadHost {
     fn thread(&self, agent: &str, action: ThreadAction, cx: &mut App);
 }
 
-pub fn tile_move(tab: u64, yours: &[u64]) -> (Move, &'static str) {
-    match yours.contains(&tab) {
-        true => (Move::HandBack, "Hand Back"),
-        false => (Move::StepIn, "Step In"),
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TileFocusState {
+    Overview,
+    WatchingLive { tab_id: u64 },
+    InteractingPaused { tab_id: u64 },
 }
 
-pub fn layout(width: f32, height: f32) -> (Rect, Rect) {
-    let left = (width * CONVERSATION).max(MIN_CONVERSATION).min(width);
-    let conversation = Rect {
+pub fn tray_width(wanted: f32, width: f32) -> f32 {
+    wanted
+        .clamp(MIN_TRAY, MAX_TRAY)
+        .min((width - MIN_CONVERSATION).max(0.))
+}
+
+pub fn overview(width: f32, height: f32, tray: f32) -> (Rect, Rect) {
+    let tray = tray_width(tray, width);
+    let chat = Rect {
+        x: 0.,
+        y: 0.,
+        width: width - tray,
+        height,
+    };
+    let tiles = Rect {
+        x: chat.right(),
+        y: 0.,
+        width: tray,
+        height,
+    };
+    (chat, tiles)
+}
+
+pub fn focus(width: f32, height: f32) -> (Rect, Rect) {
+    let left = (width * FOCUS_CHAT).round().max(MIN_FOCUS_CHAT).min(width);
+    let chat = Rect {
         x: 0.,
         y: 0.,
         width: left,
         height,
     };
-    let tiles = Rect {
+    let site = Rect {
         x: left,
         y: 0.,
-        width: (width - left).max(0.),
+        width: width - left,
         height,
     };
-    (conversation, tiles)
+    (chat, site)
 }
 
-pub fn grid(count: usize, area: Rect) -> Vec<Rect> {
-    if count == 0 {
-        return Vec::new();
+pub fn compact(chat_width: f32) -> bool {
+    chat_width < COMPACT_BELOW
+}
+
+pub fn pill_rows(compact: bool) -> &'static [&'static [Pill]] {
+    match compact {
+        true => &[&[Pill::Model], &[Pill::Effort, Pill::Tier]],
+        false => &[&[Pill::Model, Pill::Effort, Pill::Tier]],
     }
-    let columns = match count {
-        1 => 1,
-        2..=4 => 2,
-        _ => 3,
-    };
-    let rows = count.div_ceil(columns);
-    let inner = |extent: f32, cells: usize| {
-        (extent - 2. * PAD - (cells - 1) as f32 * TILE_GAP) / cells as f32
-    };
-    let (width, height) = (inner(area.width, columns), inner(area.height, rows));
-    (0..count)
-        .map(|at| Rect {
-            x: area.x + PAD + (at % columns) as f32 * (width + TILE_GAP),
-            y: area.y + PAD + (at / columns) as f32 * (height + TILE_GAP),
-            width,
-            height,
-        })
-        .collect()
+}
+
+pub fn live_tiles(count: usize) -> String {
+    match count {
+        1 => "1 live tile".into(),
+        count => format!("{count} live tiles"),
+    }
+}
+
+pub fn tile_height(tray: f32) -> f32 {
+    size::RIBBON + (tray - 2. * PAD) * TILE_ASPECT
+}
+
+pub fn tile_cue(tab: u64, handing: Option<u64>, yours: &[u64]) -> Option<(&'static str, bool)> {
+    match (handing == Some(tab), yours.contains(&tab)) {
+        (true, _) => Some((NEEDS_YOU, true)),
+        (false, true) => Some(("Paused", false)),
+        (false, false) => None,
+    }
 }
 
 pub struct ThreadWorkspace {
@@ -126,6 +176,9 @@ pub struct ThreadWorkspace {
     thread: Thread,
     handoff: Option<Handoff>,
     yours: Vec<u64>,
+    focused: Option<u64>,
+    tray: f32,
+    resizing: bool,
     input: Entity<TextInput>,
     composer: ComposerState,
     surface: SurfaceStyle,
@@ -146,6 +199,9 @@ impl ThreadWorkspace {
             thread,
             handoff,
             yours: Vec::new(),
+            focused: None,
+            tray: TRAY,
+            resizing: false,
             input,
             composer,
             surface: SurfaceStyle::default(),
@@ -169,12 +225,33 @@ impl ThreadWorkspace {
         &self.input
     }
 
+    pub fn tray(&self) -> f32 {
+        self.tray
+    }
+
+    pub fn focus_state(&self) -> TileFocusState {
+        match self.focused {
+            None => TileFocusState::Overview,
+            Some(tab_id) if self.yours.contains(&tab_id) => {
+                TileFocusState::InteractingPaused { tab_id }
+            }
+            Some(tab_id) => TileFocusState::WatchingLive { tab_id },
+        }
+    }
+
+    pub fn guard(&self) -> Option<&Ask> {
+        self.thread.agent.ask.as_ref()
+    }
+
     pub fn set_thread(&mut self, thread: Thread, surface: SurfaceStyle, cx: &mut Context<Self>) {
         self.handoff = Handoff::follow(self.handoff.take(), std::slice::from_ref(&thread.agent));
         let tabs: Vec<u64> = thread.tiles.iter().map(|tile| tile.tab).collect();
         self.yours.retain(|tab| tabs.contains(tab));
         self.thread = thread;
         self.surface = surface;
+        if self.focused.is_some_and(|tab| !tabs.contains(&tab)) {
+            self.leave_focus(cx);
+        }
         cx.notify();
     }
 
@@ -198,8 +275,51 @@ impl ThreadWorkspace {
 
     pub fn handoff_move(&mut self, step: Move, cx: &mut Context<Self>) {
         if let Some(handoff) = self.handoff.clone() {
+            if step == Move::StepIn {
+                self.focus_tile(handoff.tab, cx);
+            }
             self.tile(handoff.tab, step, cx);
         }
+    }
+
+    pub fn focus_tile(&mut self, tab: u64, cx: &mut Context<Self>) {
+        if !self.thread.tiles.iter().any(|tile| tile.tab == tab) || self.focused == Some(tab) {
+            return;
+        }
+        if self.focused.replace(tab).is_none() {
+            self.tell(ThreadAction::CollapseSidebar(true), cx);
+        }
+        cx.notify();
+    }
+
+    pub fn page_input(&mut self, cx: &mut Context<Self>) {
+        if let TileFocusState::WatchingLive { tab_id } = self.focus_state() {
+            self.tile(tab_id, Move::StepIn, cx);
+        }
+    }
+
+    pub fn hand_back(&mut self, cx: &mut Context<Self>) {
+        if let TileFocusState::InteractingPaused { tab_id } = self.focus_state() {
+            self.tile(tab_id, Move::HandBack, cx);
+        }
+    }
+
+    pub fn leave_focus(&mut self, cx: &mut Context<Self>) {
+        if self.focused.take().is_some() {
+            self.tell(ThreadAction::CollapseSidebar(false), cx);
+            cx.notify();
+        }
+    }
+
+    pub fn verdict(&mut self, verdict: Verdict, cx: &mut Context<Self>) {
+        if self.guard().is_some() {
+            self.tell(ThreadAction::Verdict(verdict), cx);
+        }
+    }
+
+    pub fn drag_tray(&mut self, x: f32, width: f32, cx: &mut Context<Self>) {
+        self.tray = tray_width(width - x, width);
+        cx.notify();
     }
 
     pub fn stop(&mut self, cx: &mut Context<Self>) {
@@ -209,6 +329,7 @@ impl ThreadWorkspace {
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
+        self.leave_focus(cx);
         self.tell(ThreadAction::Close, cx);
     }
 
@@ -244,12 +365,20 @@ impl ThreadWorkspace {
         if self.input.read(cx).composing() {
             return;
         }
+        let empty = self.input.read(cx).text().trim().is_empty();
+        let paused = matches!(self.focus_state(), TileFocusState::InteractingPaused { .. });
         match (keys.key.as_str(), keys.modifiers.shift) {
+            ("enter", false) if empty && self.guard().is_some() => {
+                self.verdict(Verdict::Approve, cx)
+            }
+            ("enter", false) if empty && paused => self.hand_back(cx),
             ("enter", false) => self.send(window, cx),
             ("escape", _) if self.composer.menu.is_some() => {
                 self.composer.menu = None;
                 cx.notify();
             }
+            ("escape", _) if self.focused.is_some() => self.leave_focus(cx),
+            ("escape", _) if self.guard().is_some() => self.verdict(Verdict::Deny, cx),
             ("escape", _) => self.close(cx),
             _ => return,
         }
@@ -258,6 +387,7 @@ impl ThreadWorkspace {
 
     fn header(&self, theme: &'static Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let agent = &self.thread.agent;
+        let needs_you = attention(agent);
         div()
             .flex_none()
             .h(px(size::SPACE_HEADER))
@@ -287,11 +417,11 @@ impl ThreadWorkspace {
                         div()
                             .truncate()
                             .text_size(px(text::CUE))
-                            .text_color(rgba(match agent.state.amber() {
+                            .text_color(rgba(match needs_you {
                                 true => theme.signal,
                                 false => theme.ink3,
                             }))
-                            .child(match agent.doing.is_empty() {
+                            .child(match needs_you || agent.doing.is_empty() {
                                 true => cue(agent).to_string(),
                                 false => agent.doing.to_string(),
                             }),
@@ -307,7 +437,8 @@ impl ThreadWorkspace {
             )
     }
 
-    fn messages(&self, theme: &'static Theme) -> impl IntoElement {
+    fn messages(&self, theme: &'static Theme, width: f32) -> impl IntoElement {
+        let bubble = (width - 2. * PAD).min(BUBBLE);
         div()
             .id("woven-thread-messages")
             .flex_1()
@@ -321,7 +452,7 @@ impl ThreadWorkspace {
                 let mine = message.from == Speaker::You;
                 div().flex().when(mine, |row| row.justify_end()).child(
                     div()
-                        .max_w(px(MIN_CONVERSATION - 2. * PAD))
+                        .max_w(px(bubble))
                         .px(px(space::CARD_PAD))
                         .py(px(8.))
                         .rounded(px(radius::CARD))
@@ -338,7 +469,77 @@ impl ThreadWorkspace {
             }))
     }
 
-    fn composer(&self, theme: &'static Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn guard_card(
+        &self,
+        theme: &'static Theme,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let ask = self.guard()?;
+        let buttons = VERDICTS.map(|(verdict, label, weight)| {
+            button(
+                ("woven-thread-verdict", verdict as usize),
+                theme,
+                label,
+                weight,
+            )
+            .on_click(cx.listener(move |view, _, _, cx| view.verdict(verdict, cx)))
+        });
+        Some(
+            div()
+                .flex_none()
+                .w(px(width))
+                .p(px(space::CARD_PAD))
+                .flex()
+                .flex_col()
+                .gap(px(space::CELL_GAP))
+                .rounded(px(radius::CARD))
+                .bg(rgba(theme.well))
+                .shadow(hairline(theme).to_vec())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::CELL_GAP))
+                        .child(need_dot(theme))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(text::NEED_TITLE))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgba(theme.ink))
+                                .child(title(&self.thread.agent.name, Phase::Asked)),
+                        ),
+                )
+                .child(
+                    div()
+                        .px(px(space::CARD_PAD))
+                        .py(px(space::CELL_PAD))
+                        .rounded(px(radius::CELL))
+                        .bg(rgba(theme.fill))
+                        .text_size(px(text::LABEL))
+                        .text_color(rgba(theme.ink))
+                        .child(SharedString::from(ask.line.to_string())),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .justify_end()
+                        .gap(px(space::LIST_GAP))
+                        .children(buttons),
+                ),
+        )
+    }
+
+    fn composer(
+        &self,
+        theme: &'static Theme,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let menu = self.composer.menu.map(|pill| {
             let chosen = self.composer.chosen(pill);
             div()
@@ -373,6 +574,37 @@ impl ThreadWorkspace {
                     },
                 ))
         });
+        let rows = pill_rows(compact).iter().map(|row| {
+            div()
+                .flex()
+                .min_w_0()
+                .gap(px(space::DETACHED))
+                .children(row.iter().map(|&pill| {
+                    let label = self.composer.label(pill);
+                    #[cfg(test)]
+                    crate::button::BUILT.with_borrow_mut(|built| built.push(label.clone()));
+                    div()
+                        .id(("woven-thread-pill", pill as usize))
+                        .h(px(size::COMPOSER))
+                        .min_w_0()
+                        .when(compact && pill == Pill::Model, |pill| pill.flex_1())
+                        .px(px(space::CELL_PAD + 3.))
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .rounded(px(radius::PILL))
+                        .bg(rgba(theme.fill))
+                        .hover(|pill| pill.bg(rgba(theme.fill2)))
+                        .text_size(px(text::CUE))
+                        .text_color(rgba(theme.ink2))
+                        .child(div().min_w_0().truncate().child(label))
+                        .child(icon(Icon::ChevronDown, 11., theme.ink3))
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            view.composer.toggle(pill);
+                            cx.notify();
+                        }))
+                }))
+        });
         div()
             .flex_none()
             .flex()
@@ -391,114 +623,16 @@ impl ThreadWorkspace {
                     .text_color(rgba(theme.ink))
                     .child(self.input.clone()),
             )
-            .child(div().flex().gap(px(space::DETACHED)).children(
-                PILLS.into_iter().enumerate().map(|(at, pill)| {
-                    let label = self.composer.label(pill);
-                    #[cfg(test)]
-                    crate::button::BUILT.with_borrow_mut(|built| built.push(label.clone()));
-                    div()
-                        .id(("woven-thread-pill", at))
-                        .h(px(size::COMPOSER))
-                        .px(px(space::CELL_PAD + 3.))
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .rounded(px(radius::PILL))
-                        .bg(rgba(theme.fill))
-                        .hover(|pill| pill.bg(rgba(theme.fill2)))
-                        .text_size(px(text::CUE))
-                        .text_color(rgba(theme.ink2))
-                        .child(label)
-                        .child(icon(Icon::ChevronDown, 11., theme.ink3))
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            view.composer.toggle(pill);
-                            cx.notify();
-                        }))
-                }),
-            ))
+            .children(rows)
     }
 
-    fn tiles(
+    fn chat(
         &self,
         theme: &'static Theme,
         area: Rect,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let rects = grid(self.thread.tiles.len(), area);
-        let handing = self.handoff.as_ref().map(|handoff| handoff.tab);
-        div()
-            .absolute()
-            .left(px(area.x))
-            .top(px(area.y))
-            .size_full()
-            .children(self.thread.tiles.iter().zip(rects).map(|(tile, rect)| {
-                let (step, label) = tile_move(tile.tab, &self.yours);
-                let tab = tile.tab;
-                let amber = handing == Some(tab);
-                div()
-                    .absolute()
-                    .left(px(rect.x - area.x))
-                    .top(px(rect.y - area.y))
-                    .w(px(rect.width))
-                    .h(px(rect.height))
-                    .flex()
-                    .flex_col()
-                    .rounded(px(radius::CARD))
-                    .shadow(match amber {
-                        true => hairline(theme).to_vec(),
-                        false => glass::shadows(theme),
-                    })
-                    .child(
-                        div()
-                            .flex_none()
-                            .h(px(size::RIBBON))
-                            .px(px(space::CARD_PAD))
-                            .flex()
-                            .items_center()
-                            .gap(px(space::CELL_GAP))
-                            .rounded_t(px(radius::CARD))
-                            .bg(glass::fill(theme, self.surface))
-                            .child(icon(Icon::Globe, size::ICON, theme.ink3))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_size(px(text::CUE))
-                                    .text_color(rgba(theme.ink2))
-                                    .child(SharedString::from(tile.host.to_string())),
-                            )
-                            .child(
-                                button(
-                                    ("woven-tile", tab),
-                                    theme,
-                                    label,
-                                    match step {
-                                        Move::HandBack => Weight::Strong,
-                                        _ => Weight::Quiet,
-                                    },
-                                )
-                                .on_click(
-                                    cx.listener(move |view, _, _, cx| view.tile(tab, step, cx)),
-                                ),
-                            ),
-                    )
-                    .child(div().flex_1())
-            }))
-    }
-}
-
-impl Focusable for ThreadWorkspace {
-    fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.input.focus_handle(cx)
-    }
-}
-
-impl Render for ThreadWorkspace {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = theme_of(window);
-        let viewport = window.viewport_size();
-        let (conversation, tiles) = layout(viewport.width.into(), viewport.height.into());
+        let inner = area.width - 2. * PAD;
         let agent = self.thread.agent.clone();
         let bar = self.handoff.clone().map(|handoff| {
             let line = (agent.handover.as_ref())
@@ -514,31 +648,292 @@ impl Render for ThreadWorkspace {
                     view.update(cx, |view, cx| view.handoff_move(step, cx)).ok();
                 },
             )
-            .stacked(conversation.width - 2. * PAD)
+            .stacked(inner)
         });
         div()
+            .absolute()
+            .left(px(area.x))
+            .top(px(area.y))
+            .w(px(area.width))
+            .h(px(area.height))
+            .p(px(PAD))
+            .flex()
+            .flex_col()
+            .gap(px(space::CELL_GAP))
+            .child(self.header(theme, cx))
+            .child(self.messages(theme, area.width))
+            .children(self.guard_card(theme, inner, cx))
+            .children(bar)
+            .child(self.composer(theme, compact(area.width), cx))
+    }
+
+    fn ribbon(&self, theme: &'static Theme, tile: &Tile) -> gpui::Div {
+        div()
+            .flex_none()
+            .h(px(size::RIBBON))
+            .px(px(space::CARD_PAD))
+            .flex()
+            .items_center()
+            .gap(px(space::CELL_GAP))
+            .child(icon(Icon::Globe, size::ICON, theme.ink3))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(text::CUE))
+                            .text_color(rgba(theme.ink))
+                            .child(SharedString::from(tile.title.to_string())),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(text::CUE))
+                            .text_color(rgba(theme.ink3))
+                            .child(SharedString::from(tile.host.to_string())),
+                    ),
+            )
+    }
+
+    fn tray_view(
+        &self,
+        theme: &'static Theme,
+        area: Rect,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let handing = self.handoff.as_ref().map(|handoff| handoff.tab);
+        let height = tile_height(area.width);
+        let header = live_tiles(self.thread.tiles.len());
+        #[cfg(test)]
+        crate::button::BUILT.with_borrow_mut(|built| built.push(header.clone()));
+        let tiles = self.thread.tiles.iter().map(|tile| {
+            let tab = tile.tab;
+            let cue = tile_cue(tab, handing, &self.yours).map(|(label, amber)| {
+                div()
+                    .flex_none()
+                    .text_size(px(text::CUE))
+                    .text_color(rgba(match amber {
+                        true => theme.signal,
+                        false => theme.ink3,
+                    }))
+                    .child(label)
+            });
+            div()
+                .id(("woven-tile", tab))
+                .flex_none()
+                .h(px(height))
+                .flex()
+                .flex_col()
+                .rounded(px(radius::CARD))
+                .bg(rgba(theme.well))
+                .shadow(match handing == Some(tab) {
+                    true => hairline(theme).to_vec(),
+                    false => vec![line(theme.well_line)],
+                })
+                .cursor_pointer()
+                .child(self.ribbon(theme, tile).children(cue))
+                .child(div().flex_1())
+                .on_click(cx.listener(move |view, _, _, cx| view.focus_tile(tab, cx)))
+        });
+        div()
+            .absolute()
+            .left(px(area.x))
+            .top(px(area.y))
+            .w(px(area.width))
+            .h(px(area.height))
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex_none()
+                    .h(px(size::SPACE_HEADER))
+                    .px(px(PAD))
+                    .pt(px(PAD))
+                    .flex()
+                    .items_center()
+                    .text_size(px(text::CUE))
+                    .text_color(rgba(theme.ink3))
+                    .child(header),
+            )
+            .child(
+                div()
+                    .id("woven-thread-tray")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .p(px(PAD))
+                    .flex()
+                    .flex_col()
+                    .gap(px(TILE_GAP))
+                    .children(tiles),
+            )
+    }
+
+    fn splitter(&self, theme: &'static Theme, at: f32, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("woven-thread-splitter")
+            .absolute()
+            .left(px(at - SPLITTER / 2.))
+            .top_0()
+            .w(px(SPLITTER))
+            .h_full()
+            .cursor_col_resize()
+            .flex()
+            .justify_center()
+            .child(
+                div()
+                    .w(px(size::SEAM))
+                    .h_full()
+                    .when(self.resizing, |seam| seam.bg(rgba(theme.fill2))),
+            )
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|view, _: &MouseDownEvent, _, cx| {
+                    view.resizing = true;
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
+    }
+
+    fn site(
+        &self,
+        theme: &'static Theme,
+        area: Rect,
+        tab: u64,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let paused = self.yours.contains(&tab);
+        let amber = self
+            .handoff
+            .as_ref()
+            .is_some_and(|handoff| handoff.tab == tab);
+        let tile = self.thread.tiles.iter().find(|tile| tile.tab == tab);
+        let state = div()
+            .flex_none()
+            .text_size(px(text::CUE))
+            .text_color(rgba(match amber {
+                true => theme.signal,
+                false => theme.ink3,
+            }))
+            .child(match (amber, paused) {
+                (true, _) => NEEDS_YOU,
+                (false, true) => "Agent paused",
+                (false, false) => "Agent working",
+            });
+        let ribbon = tile
+            .map(|tile| self.ribbon(theme, tile))
+            .unwrap_or_else(|| div().h(px(size::RIBBON)))
+            .child(state)
+            .when(paused, |ribbon| {
+                ribbon.child(
+                    button("woven-thread-hand-back", theme, HAND_BACK, Weight::Strong)
+                        .on_click(cx.listener(|view, _, _, cx| view.hand_back(cx))),
+                )
+            })
+            .child(
+                button("woven-thread-overview", theme, ESC_TO_RETURN, Weight::Plain)
+                    .on_click(cx.listener(|view, _, _, cx| view.leave_focus(cx))),
+            );
+        div()
+            .absolute()
+            .left(px(area.x))
+            .top(px(area.y))
+            .w(px(area.width))
+            .h(px(area.height))
+            .py(px(PAD))
+            .pr(px(PAD))
+            .child(
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .rounded(px(radius::CARD))
+                    .bg(rgba(theme.well))
+                    .shadow(match amber {
+                        true => hairline(theme).to_vec(),
+                        false => vec![line(theme.well_line)],
+                    })
+                    .child(ribbon)
+                    .child(
+                        div()
+                            .id("woven-thread-site")
+                            .flex_1()
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|view, _: &MouseDownEvent, _, cx| view.page_input(cx)),
+                            )
+                            .on_scroll(
+                                cx.listener(|view, _: &ScrollEvent, _, cx| view.page_input(cx)),
+                            ),
+                    ),
+            )
+    }
+}
+
+impl Focusable for ThreadWorkspace {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.input.focus_handle(cx)
+    }
+}
+
+impl Render for ThreadWorkspace {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = theme_of(window);
+        let viewport = window.viewport_size();
+        let (width, height): (f32, f32) = (viewport.width.into(), viewport.height.into());
+        let root = div()
             .id("woven-thread")
             .track_focus(&self.focus_handle)
             .size_full()
             .relative()
-            .capture_key_down(cx.listener(Self::key_down))
-            .child(
-                glass::pane(theme, self.surface, 0.)
-                    .absolute()
-                    .left_0()
-                    .top_0()
-                    .w(px(conversation.width))
-                    .h(px(conversation.height))
-                    .p(px(PAD))
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::CELL_GAP))
-                    .child(self.header(theme, cx))
-                    .child(self.messages(theme))
-                    .children(bar)
-                    .child(self.composer(theme, cx)),
-            )
-            .child(self.tiles(theme, tiles, cx))
+            .capture_key_down(cx.listener(Self::key_down));
+        let pane = glass::pane(theme, self.surface, 0.).absolute().size_full();
+        match self.focused {
+            Some(tab) => {
+                let (chat, site) = focus(width, height);
+                root.child(pane)
+                    .child(self.chat(theme, chat, cx))
+                    .child(self.site(theme, site, tab, cx))
+            }
+            None => {
+                let (chat, tray) = overview(width, height, self.tray);
+                root.on_mouse_move(cx.listener(move |view, event: &MouseMoveEvent, _, cx| {
+                    match (view.resizing, event.pressed_button) {
+                        (true, Some(MouseButton::Left)) => {
+                            view.drag_tray(event.position.x.into(), width, cx)
+                        }
+                        (true, _) => {
+                            view.resizing = false;
+                            cx.notify();
+                        }
+                        _ => {}
+                    }
+                }))
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|view, _, _, cx| {
+                        view.resizing = false;
+                        cx.notify();
+                    }),
+                )
+                .on_mouse_up_out(
+                    MouseButton::Left,
+                    cx.listener(|view, _, _, cx| {
+                        view.resizing = false;
+                        cx.notify();
+                    }),
+                )
+                .child(pane)
+                .child(self.chat(theme, chat, cx))
+                .child(self.tray_view(theme, tray, cx))
+                .child(self.splitter(theme, tray.x, cx))
+            }
+        }
     }
 }
 
@@ -550,7 +945,6 @@ mod tests {
 
     use super::*;
     use crate::field::Composer;
-    use crate::handoff::Phase;
     use crate::model::{AgentState, Handover};
 
     fn thread(state: AgentState) -> Thread {
@@ -560,7 +954,12 @@ mod tests {
                 doing: "Comparing fares".into(),
                 handover: (state == AgentState::Handoff).then(|| Handover {
                     tab: 5,
-                    line: "Approve the payment, then hand the tab back.".into(),
+                    line: "Enter the code from your phone, then hand the tab back.".into(),
+                }),
+                ask: (state == AgentState::Waiting).then(|| Ask {
+                    line: "Post the comment “Looks good, merging after CI” on pull request 4792."
+                        .into(),
+                    lift: Tier::Full,
                 }),
                 ..AgentSummary::new("task-1", "Claude", state)
             },
@@ -585,6 +984,11 @@ mod tests {
                     title: "Checkout".into(),
                     host: "pay.example".into(),
                 },
+                Tile {
+                    tab: 6,
+                    title: "Seats".into(),
+                    host: "rail.example".into(),
+                },
             ],
         }
     }
@@ -601,50 +1005,55 @@ mod tests {
     }
 
     #[test]
-    fn the_conversation_takes_the_left_and_tiles_fill_the_rest() {
-        let (left, right) = layout(1400., 900.);
-        assert_eq!(left.width, 560.);
-        assert_eq!(left.right(), right.x);
-        assert_eq!(right.right(), 1400.);
-        let (narrow, rest) = layout(700., 900.);
-        assert_eq!(narrow.width, MIN_CONVERSATION);
-        assert_eq!(rest.width, 340.);
+    fn the_overview_keeps_one_chat_and_a_resizable_tile_tray() {
+        let (chat, tray) = overview(1400., 900., TRAY);
+        assert_eq!(tray.width, 296.);
+        assert_eq!(chat.right(), tray.x);
+        assert_eq!(tray.right(), 1400.);
+        assert_eq!(overview(1400., 900., 900.).1.width, MAX_TRAY);
+        assert_eq!(overview(1400., 900., 10.).1.width, MIN_TRAY);
+        let (narrow, rest) = overview(800., 900., MAX_TRAY);
+        assert_eq!(narrow.width, MIN_CONVERSATION, "the chat never gives way");
+        assert_eq!(rest.width, 440.);
+        assert!(tile_height(MAX_TRAY) > tile_height(TRAY));
     }
 
     #[test]
-    fn tiles_grid_without_overlapping_and_inside_their_area() {
-        let area = Rect {
-            x: 560.,
-            y: 0.,
-            width: 840.,
-            height: 900.,
-        };
-        assert!(grid(0, area).is_empty());
-        assert_eq!(grid(1, area)[0].width, 840. - 2. * PAD);
-        for count in 1..=7 {
-            let rects = grid(count, area);
-            assert_eq!(rects.len(), count);
-            for (at, rect) in rects.iter().enumerate() {
-                assert!(
-                    rect.x >= area.x && rect.right() <= area.right() + 0.01,
-                    "{count} {rect:?}"
-                );
-                assert!(rect.bottom() <= area.bottom() + 0.01);
-                for other in &rects[at + 1..] {
-                    let apart = rect.right() <= other.x
-                        || other.right() <= rect.x
-                        || rect.bottom() <= other.y
-                        || other.bottom() <= rect.y;
-                    assert!(apart, "{rect:?} overlaps {other:?}");
-                }
-            }
+    fn focus_gives_the_site_three_quarters_and_the_chat_a_slim_quarter() {
+        let (chat, site) = focus(1424., 900.);
+        assert_eq!(chat.width, 356.);
+        assert_eq!(site.width, 1068.);
+        assert_eq!(site.width / 1424., 0.75);
+        assert_eq!(chat.right(), site.x);
+        assert_eq!(focus(900., 900.).0.width, MIN_FOCUS_CHAT);
+        assert!(compact(chat.width), "a 356 px chat keeps the model in view");
+        assert!(compact(379.5));
+        assert!(!compact(COMPACT_BELOW));
+        assert!(!compact(focus(1600., 900.).0.width));
+    }
+
+    #[test]
+    fn the_compact_composer_gives_the_model_its_own_row() {
+        assert_eq!(pill_rows(true)[0], [Pill::Model]);
+        assert_eq!(pill_rows(false), [[Pill::Model, Pill::Effort, Pill::Tier]]);
+        for compact in [true, false] {
+            let pills: Vec<Pill> = pill_rows(compact)
+                .iter()
+                .flat_map(|row| row.to_vec())
+                .collect();
+            assert_eq!(pills, crate::field::PILLS);
         }
     }
 
     #[test]
-    fn a_tile_offers_step_in_until_you_have_it_then_hand_back() {
-        assert_eq!(tile_move(4, &[]), (Move::StepIn, "Step In"));
-        assert_eq!(tile_move(4, &[4]), (Move::HandBack, "Hand Back"));
+    fn the_tray_counts_live_tiles_in_words_and_uses_amber_only_for_attention() {
+        assert_eq!(live_tiles(1), "1 live tile");
+        assert_eq!(live_tiles(3), "3 live tiles");
+        assert!(!live_tiles(3).contains("px"));
+        assert_eq!(tile_cue(4, None, &[]), None, "a working tile says nothing");
+        assert_eq!(tile_cue(4, None, &[4]), Some(("Paused", false)));
+        assert_eq!(tile_cue(5, Some(5), &[]), Some(("Needs you", true)));
+        assert_eq!(tile_cue(5, Some(5), &[5]), Some(("Needs you", true)));
     }
 
     #[derive(Default)]
@@ -691,10 +1100,15 @@ mod tests {
             .any(|built| built == label)
     }
 
+    fn state(view: &Entity<ThreadWorkspace>, cx: &mut VisualTestContext) -> TileFocusState {
+        view.read_with(cx, |view, _| view.focus_state())
+    }
+
     #[gpui::test]
     fn enter_sends_with_the_composers_model_and_clears_the_reply(cx: &mut TestAppContext) {
         let (view, host, cx) = open(AgentState::Working, cx);
         assert!(drawn("Opus 5.5", &view, cx), "the composer names its model");
+        assert!(drawn("3 live tiles", &view, cx));
         cx.simulate_input("take the earlier one");
         cx.simulate_keystrokes("enter");
         let Some(ThreadAction::Send { prompt, model, .. }) = host.actions.borrow().first().cloned()
@@ -714,6 +1128,142 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_clicked_tile_focuses_live_pauses_on_touch_and_escape_returns(cx: &mut TestAppContext) {
+        let (view, host, cx) = open(AgentState::Working, cx);
+        assert_eq!(state(&view, cx), TileFocusState::Overview);
+        assert!(!drawn(ESC_TO_RETURN, &view, cx));
+
+        view.update(cx, |view, cx| view.focus_tile(4, cx));
+        assert_eq!(state(&view, cx), TileFocusState::WatchingLive { tab_id: 4 });
+        assert_eq!(
+            *host.actions.borrow(),
+            [ThreadAction::CollapseSidebar(true)],
+            "focus asks the sidebar to fold away and leaves the agent working"
+        );
+        assert!(drawn(ESC_TO_RETURN, &view, cx));
+        assert!(!drawn(HAND_BACK, &view, cx), "nothing to hand back yet");
+        assert!(!drawn("3 live tiles", &view, cx), "the tray steps aside");
+
+        view.update(cx, |view, cx| view.page_input(cx));
+        assert_eq!(
+            state(&view, cx),
+            TileFocusState::InteractingPaused { tab_id: 4 }
+        );
+        assert_eq!(
+            host.actions.borrow().last(),
+            Some(&ThreadAction::Tile(4, Move::StepIn))
+        );
+        assert!(drawn(HAND_BACK, &view, cx));
+        view.update(cx, |view, cx| view.page_input(cx));
+        assert_eq!(
+            host.actions.borrow().len(),
+            2,
+            "a second touch pauses nothing new"
+        );
+
+        cx.simulate_keystrokes("enter");
+        assert_eq!(state(&view, cx), TileFocusState::WatchingLive { tab_id: 4 });
+        assert_eq!(
+            host.actions.borrow().last(),
+            Some(&ThreadAction::Tile(4, Move::HandBack))
+        );
+
+        view.update(cx, |view, cx| view.focus_tile(6, cx));
+        assert_eq!(state(&view, cx), TileFocusState::WatchingLive { tab_id: 6 });
+        assert_eq!(
+            host.actions.borrow().len(),
+            3,
+            "switching tiles keeps the sidebar folded"
+        );
+
+        cx.simulate_keystrokes("escape");
+        assert_eq!(state(&view, cx), TileFocusState::Overview);
+        assert_eq!(
+            host.actions.borrow().last(),
+            Some(&ThreadAction::CollapseSidebar(false))
+        );
+        assert!(drawn("3 live tiles", &view, cx), "every tile is back");
+        cx.simulate_keystrokes("escape");
+        assert_eq!(host.actions.borrow().last(), Some(&ThreadAction::Close));
+    }
+
+    #[gpui::test]
+    fn leaving_a_paused_tile_keeps_it_yours_and_a_vanished_tile_ends_focus(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, host, cx) = open(AgentState::Working, cx);
+        view.update(cx, |view, cx| {
+            view.focus_tile(6, cx);
+            view.page_input(cx);
+            view.leave_focus(cx);
+        });
+        assert_eq!(view.read_with(cx, |view, _| view.yours().to_vec()), [6]);
+        view.update(cx, |view, cx| view.focus_tile(6, cx));
+        assert_eq!(
+            state(&view, cx),
+            TileFocusState::InteractingPaused { tab_id: 6 },
+            "a tile you hold opens paused"
+        );
+        let mut fewer = thread(AgentState::Working);
+        fewer.tiles.retain(|tile| tile.tab != 6);
+        view.update(cx, |view, cx| {
+            view.set_thread(fewer, SurfaceStyle::Glass, cx)
+        });
+        assert_eq!(state(&view, cx), TileFocusState::Overview);
+        assert_eq!(
+            host.actions.borrow().last(),
+            Some(&ThreadAction::CollapseSidebar(false))
+        );
+        view.update(cx, |view, cx| view.focus_tile(99, cx));
+        assert_eq!(state(&view, cx), TileFocusState::Overview);
+    }
+
+    #[gpui::test]
+    fn the_guard_card_docks_above_the_composer_and_answers_by_key(cx: &mut TestAppContext) {
+        let (view, host, cx) = open(AgentState::Waiting, cx);
+        for label in ["Approve ↩", "Always on site", "Deny ⎋"] {
+            assert!(drawn(label, &view, cx), "{label} is missing");
+        }
+        cx.simulate_keystrokes("enter");
+        cx.simulate_keystrokes("escape");
+        view.update(cx, |view, cx| view.verdict(Verdict::AlwaysOnSite, cx));
+        assert_eq!(
+            *host.actions.borrow(),
+            [
+                ThreadAction::Verdict(Verdict::Approve),
+                ThreadAction::Verdict(Verdict::Deny),
+                ThreadAction::Verdict(Verdict::AlwaysOnSite),
+            ]
+        );
+        cx.simulate_input("only the first one");
+        cx.simulate_keystrokes("enter");
+        assert!(
+            matches!(
+                host.actions.borrow().last(),
+                Some(ThreadAction::Send { .. })
+            ),
+            "typed words still send"
+        );
+        let working = thread(AgentState::Working);
+        view.update(cx, |view, cx| {
+            view.set_thread(working, SurfaceStyle::Glass, cx)
+        });
+        assert!(!drawn("Approve ↩", &view, cx));
+        view.update(cx, |view, cx| view.verdict(Verdict::Approve, cx));
+        assert_eq!(host.actions.borrow().len(), 4, "no ask, no verdict");
+    }
+
+    #[gpui::test]
+    fn dragging_the_splitter_resizes_the_tray_within_bounds(cx: &mut TestAppContext) {
+        let (view, _, cx) = open(AgentState::Working, cx);
+        assert_eq!(view.read_with(cx, |view, _| view.tray()), TRAY);
+        view.update(cx, |view, cx| view.drag_tray(1000., 1400., cx));
+        assert_eq!(view.read_with(cx, |view, _| view.tray()), 400.);
+        view.update(cx, |view, cx| view.drag_tray(100., 1400., cx));
+        assert_eq!(view.read_with(cx, |view, _| view.tray()), MAX_TRAY);
+    }
+
+    #[gpui::test]
     fn the_amber_handoff_steps_in_on_its_tile_and_hands_back(cx: &mut TestAppContext) {
         let (view, host, cx) = open(AgentState::Handoff, cx);
         let phase = |cx: &mut VisualTestContext| {
@@ -724,6 +1274,11 @@ mod tests {
         view.update(cx, |view, cx| view.handoff_move(Move::StepIn, cx));
         assert_eq!(phase(cx), Some(Phase::Yours));
         assert_eq!(view.read_with(cx, |view, _| view.yours().to_vec()), [5]);
+        assert_eq!(
+            state(&view, cx),
+            TileFocusState::InteractingPaused { tab_id: 5 },
+            "stepping in opens the tile it asked about"
+        );
         assert!(
             drawn("Hand Back", &view, cx),
             "the tile you hold offers a way back"
@@ -734,6 +1289,7 @@ mod tests {
         assert_eq!(
             *host.actions.borrow(),
             [
+                ThreadAction::CollapseSidebar(true),
                 ThreadAction::Tile(5, Move::StepIn),
                 ThreadAction::Tile(5, Move::HandBack),
                 ThreadAction::Tile(4, Move::StepIn),

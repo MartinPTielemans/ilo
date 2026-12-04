@@ -93,6 +93,16 @@ pub fn need_dot(theme: &Theme) -> impl IntoElement {
         }])
 }
 
+pub const NEEDS_YOU: &str = "Needs you";
+
+pub fn needing(count: usize) -> Option<String> {
+    match count {
+        0 => None,
+        1 => Some("1 needs you".into()),
+        count => Some(format!("{count} need you")),
+    }
+}
+
 pub fn title(name: &str, phase: Phase) -> String {
     match phase {
         Phase::Asked => format!("{name} needs you"),
@@ -305,6 +315,14 @@ mod tests {
             assert_eq!(strong.count(), 1, "{phase:?} has no single next step");
         }
         assert_eq!(title("Claude", Phase::Asked), "Claude needs you");
+    }
+
+    #[test]
+    fn the_attention_count_reads_in_words() {
+        assert_eq!(needing(0), None);
+        assert_eq!(needing(1).as_deref(), Some("1 needs you"));
+        assert_eq!(needing(2).as_deref(), Some("2 need you"));
+        assert!(!NEEDS_YOU.contains("Guard"));
     }
 
     #[test]
