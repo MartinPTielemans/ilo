@@ -163,7 +163,8 @@ impl CapsuleHost for PillHost {
                 self.query.borrow_mut().clear();
                 unsafe {
                     bc::bc_tab_find_close(tab);
-                    bc::bc_window_activate(self.window);
+                    #[cfg(target_os = "macos")]
+                    platform::host_release_find_bar_keyboard(self.ui_view);
                     bc::bc_window_focus_page(self.window);
                     platform::host_show_find_bar(self.ui_view, false);
                 }

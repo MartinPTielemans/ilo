@@ -174,6 +174,7 @@ void host_release_held_keys(void);
 void host_add_find_bar(void* ui_view, void* find_bar_view, double right, double top);
 
 void host_show_find_bar(void* ui_view, bool keyboard);
+void host_release_find_bar_keyboard(void* ui_view);
 
 void host_add_offer(void* ui_view, void* offer_view, double right, double top);
 

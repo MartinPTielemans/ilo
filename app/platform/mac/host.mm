@@ -3637,6 +3637,17 @@ void host_show_find_bar(void* ui_view, bool keyboard) {
   });
 }
 
+void host_release_find_bar_keyboard(void* ui_view) {
+  Browser* browser = BrowserWithView(ui_view);
+  if (!browser || !browser->window) {
+    return;
+  }
+  browser->find_bar_keyboard = false;
+  if (browser->find_bar.keyWindow) {
+    [browser->window makeKeyWindow];
+  }
+}
+
 void host_add_offer(void* ui_view, void* offer_view, double right, double top) {
   Browser* browser = BrowserWithView(ui_view);
   if (!browser) {
