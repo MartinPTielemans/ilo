@@ -175,8 +175,6 @@ pub(crate) struct Recorder {
     pub(super) page_events: RefCell<Vec<&'static str>>,
     pub(super) page_scales: RefCell<Vec<f32>>,
     pub(super) anchors: RefCell<Vec<crate::tooltip::Anchor>>,
-    pub(super) card: RefCell<Option<crate::hover_card::Rest>>,
-    pub(super) folder_preview: RefCell<Option<crate::folder_preview::Rest>>,
     pub(super) tab_switcher: RefCell<Option<crate::tab_switcher::Show>>,
     pub(super) seen: RefCell<HashMap<u64, f64>>,
     pub(super) link_frame: Cell<Option<Bounds<Pixels>>>,
@@ -1720,24 +1718,6 @@ impl Browser for Recorder {
         if let crate::tab_switcher::Ask::Show(show) = ask {
             *self.tab_switcher.borrow_mut() = Some(show);
         }
-    }
-
-    fn folder_preview(&self, ask: crate::folder_preview::Ask, _: &mut App) {
-        self.record(ask.label());
-        if let crate::folder_preview::Ask::Rest(rest) = ask {
-            *self.folder_preview.borrow_mut() = Some(rest);
-        }
-    }
-
-    fn hover_card(&self, hover: crate::hover_card::Hover, _: &mut App) {
-        self.record(hover.label());
-        if let crate::hover_card::Hover::Rest(rest) = hover {
-            *self.card.borrow_mut() = Some(rest);
-        }
-    }
-
-    fn card_picture(&self, tab: u64, _: f32, _: &mut App) {
-        self.record(format!("card picture {tab}"))
     }
 
     fn link_target(

@@ -29,8 +29,8 @@ pub enum Tray {
 impl Tray {
     pub fn title(self) -> &'static str {
         match self {
-            Tray::Downloads => "Downloads",
-            Tray::History => "Recently closed",
+            Tray::Downloads => "Recent Downloads",
+            Tray::History => "Recently Archived",
         }
     }
 }
@@ -140,14 +140,24 @@ impl WovenShell {
             true => "Unpin Sidebar",
             false => "Pin Sidebar",
         };
-        let pin = icon_button("woven-sheet-pin", theme, Icon::Pin, pin_label)
+        let pin = icon_button("woven-sheet-pin", theme, Icon::Sidebar, pin_label)
             .when(self.pinned(), |button| button.bg(rgba(theme.fill2)))
             .on_click(cx.listener(|shell, _, _, cx| shell.toggle_pinned(cx)));
-        let spaces = div()
-            .flex_1()
-            .min_w_0()
+        let top = div()
+            .flex_none()
+            .h(px(size::SHEET_TOP))
+            .pl(px(size::TRAFFIC_LIGHTS))
             .flex()
             .items_center()
+            .justify_end()
+            .child(pin);
+        let spaces = div()
+            .flex_none()
+            .h(px(size::SPACE_HEADER - 12.))
+            .px(px(space::CELL_PAD))
+            .flex()
+            .items_center()
+            .justify_center()
             .gap(px(6.))
             .id("woven-space-chip")
             .on_mouse_down(
@@ -164,17 +174,27 @@ impl WovenShell {
                     .id(("woven-space-header", at))
                     .flex()
                     .items_center()
-                    .gap(px(3.))
+                    .gap(px(4.))
                     .truncate()
                     .whitespace_nowrap();
                 let entry = match part.current {
                     true => entry
                         .flex_none()
-                        .text_size(px(text::SPACE))
+                        .px(px(9.))
+                        .py(px(3.))
+                        .rounded(px(radius::CELL))
+                        .bg(rgba(theme.fill))
+                        .hover(|pill| pill.bg(rgba(theme.fill2)))
+                        .text_size(px(text::LABEL))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgba(theme.ink))
                         .child(part.name)
-                        .child(div().text_color(rgba(theme.ink3)).child("▾"))
+                        .child(
+                            div()
+                                .text_size(px(text::CUE))
+                                .text_color(rgba(theme.ink3))
+                                .child("▾"),
+                        )
                         .on_click(
                             cx.listener(|shell, _, _, cx| shell.act(SheetAction::FindSpace, cx)),
                         ),
@@ -199,17 +219,7 @@ impl WovenShell {
                         entry.child(div().text_color(rgba(theme.ink4)).child("·"))
                     })
             }));
-        div()
-            .flex_none()
-            .h(px(size::SPACE_HEADER - 8.))
-            .pl(px(space::CELL_PAD))
-            .pr(px(2.))
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(6.))
-            .child(spaces)
-            .child(pin)
+        div().flex_none().flex().flex_col().child(top).child(spaces)
     }
 
     fn tab_cell(
@@ -544,10 +554,11 @@ impl WovenShell {
             div()
                 .id("woven-scrubber")
                 .flex_1()
-                .h(px(size::FOOT_ICON))
+                .h(px(size::SCRUBBER))
+                .rounded(px(size::SCRUBBER / 2.))
+                .bg(rgba(theme.fill))
                 .flex()
                 .items_center()
-                .gap(px(2.))
                 .children(spaces.into_iter().enumerate().map(|(at, id)| {
                     div()
                         .id(("woven-scrub", at))
@@ -560,10 +571,7 @@ impl WovenShell {
                                 .w_full()
                                 .h(px(size::SCRUBBER))
                                 .rounded(px(size::SCRUBBER / 2.))
-                                .bg(rgba(match Some(at) == current {
-                                    true => theme.ink2,
-                                    false => theme.fill2,
-                                })),
+                                .when(Some(at) == current, |thumb| thumb.bg(rgba(theme.ink))),
                         )
                         .on_click(cx.listener(move |shell, _, _, cx| {
                             shell.act(SheetAction::SwitchSpace(id), cx)
@@ -578,9 +586,16 @@ impl WovenShell {
             .gap(px(space::GRID_GAP))
             .child(self.foot_icon(theme, Tray::Downloads, cx))
             .child(self.foot_icon(theme, Tray::History, cx))
-            .child(div().flex_1().px(px(space::CELL_PAD)).flex().children(bar))
             .child(
-                icon_button("woven-foot-stage", theme, Icon::Stage, "Stage Overview")
+                div()
+                    .flex_1()
+                    .px(px(space::CELL_PAD))
+                    .flex()
+                    .items_center()
+                    .children(bar),
+            )
+            .child(
+                icon_button("woven-foot-stage", theme, Icon::Spaces, "Stage Overview")
                     .size(px(size::FOOT_ICON))
                     .on_click(
                         cx.listener(|shell, _, _, cx| shell.act(SheetAction::StageOverview, cx)),
@@ -653,13 +668,13 @@ impl WovenShell {
             Tray::Downloads => (
                 Icon::Download,
                 "No downloads yet",
-                "Open folder",
+                "Click for all ›",
                 SheetAction::Downloads,
             ),
             Tray::History => (
                 Icon::History,
                 "No recently closed tabs",
-                "Show all",
+                "Click for all ›",
                 SheetAction::History,
             ),
         };

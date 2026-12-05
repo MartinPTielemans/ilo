@@ -25,9 +25,9 @@ use browser::theme::Appearance;
 use browser::widevine::Widevine;
 use browser::window_frames::{self, Frame};
 use browser::{
-    account, boost_editor, capture, dialog, elevation::Level, folder_preview, hover_card, launch,
-    launch_picture, link_preview, link_target, log, log_always, log_in, menu, offer, passwords,
-    site_controls, tab_switcher, toast, tooltip, updates, zoom_hud,
+    account, boost_editor, capture, dialog, elevation::Level, launch, launch_picture, link_preview,
+    link_target, log, log_always, log_in, menu, offer, passwords, site_controls, tab_switcher,
+    toast, tooltip, updates, zoom_hud,
 };
 use gpui::{
     AnyWindowHandle, App, ApplicationHandle, AsyncApp, Bounds, Context, Focusable, Image,
@@ -70,9 +70,6 @@ mod drop_targets;
 #[cfg(target_os = "linux")]
 #[path = "../platform/linux/drops.rs"]
 mod drops;
-#[cfg(target_os = "linux")]
-#[path = "../platform/linux/edge_knot_window.rs"]
-mod edge_knot_window;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 #[path = "../platform/linux/emoji.rs"]
 mod emoji;
@@ -242,10 +239,6 @@ fn key_before_page(tab: bc::bc_id, key: *const bc::bc_key) -> (bool, &'static st
     #[cfg(target_os = "linux")]
     if held_escape::keeps_from_page(unsafe { &*key }) {
         return (true, "held escape");
-    }
-    let name = unsafe { CStr::from_ptr((*key).key) };
-    if ![c"Shift", c"Control", c"Alt", c"Meta"].contains(&name) {
-        update_app(hover_card::close);
     }
     update_tab_window(tab, |shell, cx| shell.leave_keys("page", cx));
     if let Some(kept) = link_card_key(tab, unsafe { &*key }) {

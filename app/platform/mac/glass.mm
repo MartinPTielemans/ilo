@@ -14,6 +14,12 @@ struct Shape {
 };
 char g_shape_key;
 
+struct Look {
+  double opacity;
+  bool light;
+};
+char g_look_key;
+
 bool SameShape(const Shape& a, const Shape& b) {
   return NSEqualRects(a.plate, b.plate) && a.radius == b.radius && NSEqualSizes(a.size, b.size);
 }
@@ -67,8 +73,23 @@ bool host_set_glass(void* ui_view,
                              [NSValue valueWithBytes:&shape objCType:@encode(Shape)],
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   }
-  glass.alphaValue = opacity;
-  glass.appearance =
-      [NSAppearance appearanceNamed:light ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
+  NSValue* looked = objc_getAssociatedObject(view, &g_look_key);
+  Look old{};
+  if (looked) {
+    [looked getValue:&old size:sizeof(old)];
+  }
+  if (!looked || old.opacity != opacity) {
+    glass.alphaValue = opacity;
+  }
+  if (!looked || old.light != light) {
+    glass.appearance =
+        [NSAppearance appearanceNamed:light ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
+  }
+  if (!looked || old.opacity != opacity || old.light != light) {
+    const Look next{opacity, light};
+    objc_setAssociatedObject(view, &g_look_key,
+                             [NSValue valueWithBytes:&next objCType:@encode(Look)],
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  }
   return true;
 }

@@ -141,7 +141,6 @@ impl Shell {
         let height = f32::from(self.viewport.height);
         let theme = self.spaces.iter().find(|each| each.id == self.space);
         let palette = Palette::of(theme.and_then(|each| each.theme).as_ref(), Tone::Dark);
-        self.browser.hover_card(crate::hover_card::Hover::Close, cx);
         let window = self.browser.window();
         let icon = (self.tabs.get(&self.field_tab()))
             .and_then(|each| each.favicon.clone())

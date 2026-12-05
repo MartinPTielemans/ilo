@@ -567,19 +567,6 @@ pub(crate) fn finish_opening(
         make_room(view, Level::Popover);
     }
     use browser::lazy_window::when_asked;
-    when_asked::<folder_preview::FolderPreview>(
-        |cx| {
-            if let Some(preview) = folder_preview::open(Rc::new(FolderPreviewHost), cx)
-                && let Ok(view) = preview.update(cx, |_, window, _| ns_view(window))
-            {
-                let radius = folder_preview::RADIUS.into();
-                elevate(FOLDER_PREVIEW, Level::Popover);
-                let dismissed = folder_preview_dismissed;
-                unsafe { platform::host_add_overlay(FOLDER_PREVIEW, view, radius, dismissed) };
-            }
-        },
-        cx,
-    );
     when_asked::<tab_switcher::TabSwitcher>(
         |cx| {
             if let Some(switcher) = tab_switcher::open(Rc::new(TabSwitcherHost), cx)
@@ -738,17 +725,6 @@ pub(crate) fn finish_opening(
                 && let Ok(view) = tip.update(cx, |_, window, _| fading_view(window))
             {
                 unsafe { platform::host_add_tooltip(view, margin, tooltip_away) };
-            }
-        },
-        cx,
-    );
-    unsafe { platform::host_watch_memory_pressure(memory_pressed) };
-    when_asked::<hover_card::HoverCard>(
-        move |cx| {
-            if let Some(card) = hover_card::open(Rc::new(CardHost), cx)
-                && let Ok(view) = card.update(cx, |_, window, _| ns_view(window))
-            {
-                unsafe { platform::host_add_hover_card(view, margin, card_away) };
             }
         },
         cx,

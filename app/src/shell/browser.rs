@@ -461,10 +461,7 @@ pub trait Browser {
     }
     fn hang_note(&self, tab: u64, shown: bool, cx: &mut App);
     fn tooltip(&self, tip: Option<(crate::tooltip::Tip, crate::tooltip::Anchor)>, cx: &mut App);
-    fn hover_card(&self, hover: crate::hover_card::Hover, cx: &mut App);
-    fn folder_preview(&self, ask: crate::folder_preview::Ask, cx: &mut App);
     fn tab_switcher(&self, ask: crate::tab_switcher::Ask, cx: &mut App);
-    fn card_picture(&self, tab: u64, scale: f32, cx: &mut App);
     fn broom(&self) -> Option<super::Broom> {
         None
     }
@@ -551,6 +548,13 @@ pub trait Browser {
     }
     fn command_bar_tab_shown(&self, tab: u64, cx: &mut App) -> bool {
         _ = (tab, cx);
+        false
+    }
+    fn ask_field(&self, cx: &mut App) {
+        _ = cx;
+    }
+    fn toggle_woven_sidebar(&self, cx: &mut App) -> bool {
+        _ = cx;
         false
     }
     fn split_bar(&self, with: u64, pane: Bounds<Pixels>, card: Bounds<Pixels>, cx: &mut App) {

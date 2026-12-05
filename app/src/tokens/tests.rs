@@ -568,11 +568,9 @@ fn the_chrome_has_no_warm_grey_and_no_colour_but_amber() {
 const ONE_LOOK: &[&str] = &[
     "tab_switcher.rs",
     "settings.rs",
-    "settings_pictures.rs",
     "settings_rows.rs",
     "menu.rs",
     "tooltip.rs",
-    "hover_card.rs",
     "site_controls.rs",
     "toast.rs",
     "zoom_hud.rs",

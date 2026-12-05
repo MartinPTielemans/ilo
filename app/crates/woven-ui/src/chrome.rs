@@ -17,7 +17,9 @@ pub enum Dwell {
 pub struct Chrome {
     pinned: bool,
     open: bool,
+    awaiting_entry: bool,
     at_edge: bool,
+    in_sheet: bool,
     over_sheet: bool,
 }
 
@@ -41,9 +43,18 @@ impl Chrome {
 
     pub fn pointer_at(&mut self, x: f32) -> Dwell {
         let was = std::mem::replace(&mut self.at_edge, x <= motion::EDGE);
+        self.in_sheet = x <= SHEET_RIGHT;
+        if !self.in_sheet {
+            self.over_sheet = false;
+        }
         if self.mode() == Mode::Sheet {
-            if x > SHEET_RIGHT {
+            if !x.is_finite() {
                 self.over_sheet = false;
+                self.open = false;
+                self.awaiting_entry = false;
+            } else if self.in_sheet {
+                self.awaiting_entry = false;
+            } else if !self.awaiting_entry {
                 self.open = false;
             }
             return Dwell::Keep;
@@ -58,19 +69,37 @@ impl Chrome {
     pub fn dwell_elapsed(&mut self) {
         if self.at_edge {
             self.open = true;
+            self.awaiting_entry = false;
         }
     }
 
     pub fn sheet_hovered(&mut self, hovered: bool) {
         self.over_sheet = hovered;
-        if !hovered && !self.at_edge {
+        if hovered {
+            self.awaiting_entry = false;
+        } else if !self.at_edge && !self.awaiting_entry {
             self.open = false;
         }
+    }
+
+    pub fn toggle_reveal(&mut self) -> Dwell {
+        if self.pinned || self.open {
+            self.pinned = false;
+            self.open = false;
+            self.over_sheet = false;
+            self.awaiting_entry = false;
+        } else {
+            self.open = true;
+            self.over_sheet = false;
+            self.awaiting_entry = true;
+        }
+        Dwell::Cancel
     }
 
     pub fn toggle_pinned(&mut self) -> Dwell {
         self.pinned = !self.pinned;
         self.open = !self.pinned && self.over_sheet;
+        self.awaiting_entry = false;
         Dwell::Cancel
     }
 }
@@ -173,6 +202,65 @@ mod tests {
         chrome.toggle_pinned();
         assert_eq!(chrome.mode(), Mode::Sheet);
         chrome.pointer_at(SHEET_RIGHT + 40.);
+        assert_eq!(chrome.mode(), Mode::Hidden);
+    }
+
+    #[test]
+    fn shortcut_reveal_stays_until_entered_then_hides_on_leave() {
+        let mut chrome = Chrome::new();
+        chrome.pointer_at(640.);
+        assert_eq!(chrome.toggle_reveal(), Dwell::Cancel);
+        assert_eq!(chrome.mode(), Mode::Sheet);
+        assert!(!chrome.pinned());
+
+        chrome.pointer_at(480.);
+        assert_eq!(chrome.mode(), Mode::Sheet);
+
+        chrome.pointer_at(120.);
+        chrome.sheet_hovered(true);
+        assert_eq!(chrome.mode(), Mode::Sheet);
+
+        chrome.pointer_at(SHEET_RIGHT + 20.);
+        assert_eq!(chrome.mode(), Mode::Hidden);
+    }
+
+    #[test]
+    fn shortcut_reveal_again_or_while_pinned_closes_immediately() {
+        let mut chrome = Chrome::new();
+        chrome.pointer_at(640.);
+        chrome.toggle_reveal();
+        assert_eq!(chrome.mode(), Mode::Sheet);
+        chrome.toggle_reveal();
+        assert_eq!(chrome.mode(), Mode::Hidden);
+
+        chrome.toggle_pinned();
+        assert!(chrome.pinned());
+        chrome.toggle_reveal();
+        assert!(!chrome.pinned());
+        assert_eq!(chrome.mode(), Mode::Hidden);
+    }
+
+    #[test]
+    fn closing_by_shortcut_while_hovered_never_breaks_later_shortcut_reveals() {
+        let mut chrome = Chrome::new();
+        chrome.pointer_at(120.);
+        chrome.toggle_reveal();
+        chrome.sheet_hovered(true);
+        assert_eq!(chrome.mode(), Mode::Sheet);
+
+        chrome.toggle_reveal();
+        assert_eq!(chrome.mode(), Mode::Hidden);
+
+        chrome.pointer_at(640.);
+        chrome.toggle_reveal();
+        assert_eq!(chrome.mode(), Mode::Sheet);
+
+        chrome.pointer_at(500.);
+        assert_eq!(chrome.mode(), Mode::Sheet);
+
+        chrome.pointer_at(120.);
+        chrome.sheet_hovered(true);
+        chrome.pointer_at(SHEET_RIGHT + 20.);
         assert_eq!(chrome.mode(), Mode::Hidden);
     }
 

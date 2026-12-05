@@ -71,10 +71,27 @@ pub(crate) fn field(
     editing: Option<(u64, gpui::SharedString)>,
     cx: &mut App,
 ) -> bool {
+    field_in(window, editing, woven_ui::field::FieldMode::Search, cx)
+}
+
+pub(crate) fn field_in(
+    window: bc::bc_id,
+    editing: Option<(u64, gpui::SharedString)>,
+    mode: woven_ui::field::FieldMode,
+    cx: &mut App,
+) -> bool {
     if live(window).is_none() {
         return false;
     }
-    modal::field(window, editing, cx);
+    modal::field_in(window, editing, mode, cx);
+    true
+}
+
+pub(crate) fn toggle_sidebar(window: bc::bc_id, cx: &mut App) -> bool {
+    let Some(woven) = woven_of(window) else {
+        return false;
+    };
+    woven.update(cx, |woven, cx| woven.toggle_reveal(cx));
     true
 }
 
@@ -400,7 +417,7 @@ fn refresh(window: bc::bc_id, woven: &mut WovenShell, cx: &mut gpui::Context<Wov
     };
     if !shell.read(cx).script_sidebar_hidden() {
         shell.update(cx, |shell, cx| shell.hide_sidebar_now(cx));
-        woven.toggle_pinned(cx);
+        woven.toggle_reveal(cx);
     }
     if let Some(section) = shell.update(cx, |shell, cx| shell.take_library_section(cx)) {
         let shell_for = shell.clone();
@@ -416,12 +433,12 @@ fn refresh(window: bc::bc_id, woven: &mut WovenShell, cx: &mut gpui::Context<Wov
         });
     }
     let next = snapshot(&shell, engine.as_ref(), cx);
-    let feed = next.clone();
-    woven.set_snapshot(next, cx);
-    cx.defer(move |cx| {
-        pill::feed(window, &feed, cx);
-        modal::feed(window, &feed, cx);
-    });
+    if woven.set_snapshot(next.clone(), cx) {
+        cx.defer(move |cx| {
+            pill::feed(window, &next, cx);
+            modal::feed(window, &next, cx);
+        });
+    }
 }
 
 #[cfg(target_os = "macos")]

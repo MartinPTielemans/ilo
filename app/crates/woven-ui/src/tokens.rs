@@ -143,7 +143,7 @@ impl Theme {
 pub mod radius {
     pub const CELL: f32 = 10.;
     pub const PILL: f32 = 18.;
-    pub const FIELD: f32 = 20.;
+    pub const FIELD: f32 = 26.;
     pub const PEEK: f32 = 18.;
     pub const KEYCAP: f32 = 5.;
     pub const RIBBON: f32 = 22.;
@@ -231,7 +231,7 @@ pub mod text {
 pub mod motion {
     use super::Duration;
 
-    pub const DWELL: Duration = Duration::from_millis(45);
+    pub const DWELL: Duration = Duration::from_millis(15);
     pub const CORRIDOR: Duration = Duration::from_millis(400);
     pub const SPLIT_DWELL: Duration = Duration::from_millis(120);
     pub const FADE: Duration = Duration::from_millis(150);

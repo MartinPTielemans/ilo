@@ -506,32 +506,6 @@ impl offer::Host for OfferHost {
     }
 }
 
-pub(crate) struct FolderPreviewHost;
-
-impl folder_preview::Host for FolderPreviewHost {
-    fn show(&self, window: u64, left: f32, top: f32, height: f32, from: f32) {
-        let Some(view) = ui_view_of(window) else {
-            return;
-        };
-        let (left, top, width) = (left.into(), top.into(), folder_preview::WIDTH.into());
-        unsafe {
-            platform::host_set_overlay_height(FOLDER_PREVIEW, height.into());
-            platform::host_set_overlay_growth(FOLDER_PREVIEW, 0., (height / 2.).into());
-            platform::overlay_moves_small(FOLDER_PREVIEW, from.into());
-            platform::host_show_overlay(FOLDER_PREVIEW, view, false, left, top, width);
-        }
-    }
-
-    fn hide(&self) {
-        unsafe { platform::host_hide_overlay(FOLDER_PREVIEW) };
-        field_window_hidden();
-    }
-}
-
-pub(crate) extern "C" fn folder_preview_dismissed() {
-    update_app(folder_preview::dismissed);
-}
-
 pub(crate) struct TabSwitcherHost;
 
 impl tab_switcher::Host for TabSwitcherHost {
@@ -623,30 +597,6 @@ impl tooltip::Host for TooltipHost {
 
 pub(crate) extern "C" fn tooltip_away() {
     update_app_later(tooltip::dismiss);
-}
-
-pub(crate) struct CardHost;
-
-impl hover_card::Host for CardHost {
-    fn show(&self, window: u64, left: f32, top: f32, width: f32, height: f32) {
-        let Some(view) = ui_view_of(window) else {
-            return;
-        };
-        let (left, top, width, height) = (left.into(), top.into(), width.into(), height.into());
-        unsafe { platform::host_show_hover_card(view, left, top, width, height) };
-    }
-
-    fn hide(&self) {
-        unsafe { platform::host_hide_hover_card() };
-    }
-}
-
-pub(crate) extern "C" fn card_away() {
-    update_app_later(hover_card::close);
-}
-
-pub(crate) extern "C" fn memory_pressed() {
-    update_app(hover_card::forget_all);
 }
 
 pub(crate) struct LinkTargetHost;

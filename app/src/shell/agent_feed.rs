@@ -39,7 +39,6 @@ impl Shell {
             return;
         }
         self.waiting_homes = homes;
-        self.note_waiting();
         cx.notify();
     }
 }

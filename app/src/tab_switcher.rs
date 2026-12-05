@@ -1,16 +1,16 @@
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Bounds, Context, FocusHandle, Focusable, FontWeight, Global,
-    HoverListenerMode, Hsla, KeyBinding, MouseButton, MouseDownEvent, ScrollHandle, SharedString,
-    TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
-    WindowOptions, actions, div, img, linear_color_stop, linear_gradient, point, prelude::*, px,
-    size, svg,
+    HoverListenerMode, Hsla, Image, KeyBinding, MouseButton, MouseDownEvent, ScrollHandle,
+    SharedString, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle,
+    WindowKind, WindowOptions, actions, div, img, linear_color_stop, linear_gradient, point,
+    prelude::*, px, size, svg,
 };
 
 use crate::dismissal::{By, Close, Why};
 use crate::elevation::Level;
-use crate::hover_card::Icon;
 use crate::palette::{self, Float, Palette};
 use crate::shell::KEY_CONTEXT;
 pub use crate::tokens::command_bar::{ABOVE_MIDDLE, RADIUS, WIDTH};
@@ -31,6 +31,12 @@ const TITLE_GAP: f32 = 3.;
 pub trait Host {
     fn show(&self, window: u64, height: f32);
     fn hide(&self);
+}
+
+#[derive(Clone)]
+pub enum Icon {
+    Favicon(Option<Arc<Image>>),
+    Emoji(SharedString),
 }
 
 #[derive(Clone)]

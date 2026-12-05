@@ -72,9 +72,6 @@ mod drag;
 mod drm_note;
 #[cfg(test)]
 mod edge_cursor_tests;
-mod edge_knot;
-#[cfg(test)]
-mod edge_knot_tests;
 mod export;
 mod extensions;
 mod favorites;
@@ -135,7 +132,6 @@ mod side_tests;
 mod sort_folders;
 #[cfg(test)]
 mod space_order_tests;
-mod tab_picks;
 #[cfg(test)]
 mod undo_tests;
 #[cfg(test)]
@@ -1072,10 +1068,6 @@ pub struct Shell {
     cast: Option<(u64, Cast)>,
     waiting_homes: Vec<u64>,
     thread_waits: bool,
-    edge_knot_since: Option<Instant>,
-    edge_knot_at: Option<(f32, f32, bool)>,
-    edge_knot_sign: knot::Timed,
-    edge_knot_moving: bool,
     archived_tasks: Vec<crate::agents::task::ArchivedTask>,
     agent_history: Vec<crate::agent_history::Past>,
     past_stand_ins: Vec<(String, SharedString)>,
@@ -1149,6 +1141,7 @@ pub struct Shell {
     blank: bool,
     blank_targets: Vec<BlankTarget>,
     little: Option<little::Little>,
+    empty_field_hidden: bool,
 }
 
 impl Shell {
@@ -1356,10 +1349,6 @@ impl Shell {
             question_settling: RefCell::default(),
             waiting_homes: Vec::new(),
             thread_waits: false,
-            edge_knot_since: None,
-            edge_knot_at: None,
-            edge_knot_sign: knot::Timed::default(),
-            edge_knot_moving: false,
             archived_tasks: Vec::new(),
             agent_history: Vec::new(),
             past_stand_ins: Vec::new(),
@@ -1433,6 +1422,7 @@ impl Shell {
             blank: false,
             blank_targets: Vec::new(),
             little: None,
+            empty_field_hidden: false,
         }
     }
 
@@ -1754,7 +1744,6 @@ impl Shell {
             self.agent_page_sized = Some(watch);
             self.browser.set_agent_page_size(watch, cx);
         }
-        self.place_edge_knot(cx);
         let Some(frame) = self.window_page_frame(self.viewport) else {
             return;
         };
@@ -2318,7 +2307,6 @@ impl Shell {
         let closed: Vec<u64> = self.tabs.keys().copied().filter(|tab| !open(tab)).collect();
         for tab in closed {
             self.tabs.remove(&tab);
-            crate::hover_card::forget(tab, cx);
         }
         self.crash_cards.retain(|tab, _| open(tab));
         self.forget_switches(open, cx);
@@ -2397,7 +2385,6 @@ impl Shell {
             _ => log!("browser: selected {tab}"),
         }
         let before = self.selected;
-        let hidden = self.panes(before);
         self.selected = tab;
         self.show_in_space(tab, cx);
         self.scroll_to_row(tab);
@@ -2405,7 +2392,6 @@ impl Shell {
             self.shown(tab, cx);
         }
         self.selected_for_picture(tab, cx);
-        self.hid_for_cards(hidden, cx);
         self.cast_for_shown(cx);
         if crate::logging() {
             let panes = self
@@ -2548,18 +2534,12 @@ impl Shell {
         if changed && tab == self.selected {
             self.update_title(cx);
         }
-        if changed {
-            self.card_changed(tab, cx);
-        }
         self.tab_changed(tab, changed, cx);
     }
 
     pub fn set_favicon(&mut self, tab: u64, favicon: Option<Arc<Image>>, cx: &mut Context<Self>) {
         let changed = self.tabs.entry(tab).or_default().keep_favicon(favicon);
         let site = self.sync_site(tab);
-        if changed {
-            self.card_changed(tab, cx);
-        }
         self.tab_changed(tab, changed || site, cx);
     }
 
@@ -2630,9 +2610,6 @@ impl Shell {
         let entry = self.tabs.entry(tab).or_default();
         if page.unloaded != entry.page.unloaded {
             log!("browser: page {tab} unloaded {}", flag(page.unloaded));
-            if page.unloaded {
-                crate::hover_card::forget(tab, cx);
-            }
         }
         if page.away_from_pinned_url != entry.page.away_from_pinned_url {
             log!(
@@ -2711,17 +2688,12 @@ impl Shell {
         let now = self.clock.now();
         (self.swaps).page_changed(tab, self.selected, &entry.page, &page, now);
         let trouble = (page.trouble != entry.page.trouble).then_some(page.trouble);
-        let carded = |page: &Page| (page.url.clone(), page.icon.clone(), page.share_instead);
-        let card_changed = carded(&page) != carded(&entry.page);
         let page_changed = !page.loading && (entry.page.loading || page.url != entry.page.url);
         let url_changed = page.url != entry.page.url;
         let committed = url_changed.then(|| page.url.clone());
         let changed =
             entry.keep_page(page) | replace(&mut entry.left_pinned_host, left_pinned_host);
         let site = self.sync_site(tab);
-        if card_changed {
-            self.card_changed(tab, cx);
-        }
         if page_changed {
             self.picture_page_changed(tab, cx);
         }
@@ -3373,19 +3345,46 @@ impl Shell {
         outlines.chain(cards).collect()
     }
 
+    pub fn set_empty_field_hidden(&mut self, hidden: bool, cx: &mut Context<Self>) {
+        if self.empty_field_hidden != hidden {
+            self.empty_field_hidden = hidden;
+            cx.notify();
+        }
+    }
+
     fn empty_space_canvas(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
-        if self.selected != 0 || self.adding_pane.is_some() || self.little.is_some() {
+        if self.selected != 0
+            || self.adding_pane.is_some()
+            || self.little.is_some()
+            || self.empty_field_hidden
+        {
             return None;
         }
         let (frame, _) = self.page_frame(self.viewport);
         let dark = self.palette.tone == Tone::Dark;
-        let name: SharedString = self
-            .spaces
-            .iter()
-            .find(|space| space.id == self.space)
+        let current = self.spaces.iter().find(|space| space.id == self.space);
+        let name: SharedString = current
             .map(|space| space.name.clone())
             .unwrap_or_else(|| "Space".into());
+        let pinned: Vec<woven_ui::TabInfo> = current
+            .into_iter()
+            .flat_map(|space| space.pinned.iter().copied())
+            .map(|id| {
+                let tab = self.tabs.get(&id);
+                let url = tab.map_or("", |tab| tab.page.url.as_str());
+                let title = tab
+                    .filter(|tab| !tab.title.is_empty())
+                    .map_or(url, |tab| tab.title.as_ref());
+                woven_ui::TabInfo {
+                    id,
+                    title: title.into(),
+                    url: url.into(),
+                    pinned: true,
+                }
+            })
+            .collect();
         let entity = cx.entity().downgrade();
+        let open_pinned = entity.clone();
         Some(
             div()
                 .absolute()
@@ -3394,11 +3393,22 @@ impl Shell {
                 .w(frame.size.width)
                 .h(frame.size.height)
                 .px(px(24.))
-                .child(woven_ui::field::empty_canvas(dark, name, move |_, cx| {
-                    _ = entity.update(cx, |shell, cx| {
-                        shell.run(Command::NewTab, "empty", cx);
-                    });
-                })),
+                .child(woven_ui::field::empty_canvas(
+                    dark,
+                    name,
+                    pinned,
+                    move |mode, _, cx| {
+                        _ = entity.update(cx, |shell, cx| match mode {
+                            woven_ui::field::FieldMode::Ask => shell.browser.ask_field(cx),
+                            woven_ui::field::FieldMode::Search => {
+                                shell.run(Command::NewTab, "empty", cx)
+                            }
+                        });
+                    },
+                    move |tab, _, cx| {
+                        _ = open_pinned.update(cx, |shell, cx| shell.select(tab, cx));
+                    },
+                )),
         )
     }
 

@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use gpui::{App, Context, Task};
 
-use crate::hover_card::Icon;
 use crate::space_icon::has_icon;
+use crate::tab_switcher::Icon;
 use crate::tab_switcher::{Ask, DELAY, Heard, Item, Show};
 
 use super::rows::speaker_glyph;

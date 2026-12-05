@@ -129,6 +129,9 @@ impl Shell {
         if self.page_fullscreen {
             return;
         }
+        if self.browser.toggle_woven_sidebar(cx) {
+            return;
+        }
         if self.dock(cx) {
             return;
         }
@@ -424,7 +427,6 @@ impl Shell {
                 && !self.menu_open
             {
                 self.set_revealed(false, cx);
-                self.browser.hover_card(crate::hover_card::Hover::Close, cx);
             }
         } else if !self.revealed
             && self.reveal_wait.is_none()

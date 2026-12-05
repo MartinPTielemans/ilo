@@ -405,6 +405,9 @@ impl CapsuleView {
     }
 
     pub fn set_title(&mut self, title: Arc<str>, cx: &mut Context<Self>) {
+        if self.title == title {
+            return;
+        }
         self.title = title;
         cx.notify();
     }
@@ -415,6 +418,9 @@ impl CapsuleView {
         preference: RestPreference,
         cx: &mut Context<Self>,
     ) {
+        if self.probe == probe && self.preference == preference {
+            return;
+        }
         self.probe = probe;
         self.preference = preference;
         cx.notify();
@@ -443,6 +449,9 @@ impl CapsuleView {
         surface: SurfaceStyle,
         cx: &mut Context<Self>,
     ) {
+        if self.space == space && self.page == page && self.surface == surface {
+            return;
+        }
         let was = matches!(self.shape(), Shape::Pill { .. });
         self.capsule.follow(&self.page, &page);
         self.space = space;

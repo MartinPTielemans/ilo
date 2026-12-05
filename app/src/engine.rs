@@ -1904,12 +1904,28 @@ impl Browser for Engine {
         });
     }
 
+    fn ask_field(&self, cx: &mut App) {
+        let window = self.window;
+        cx.defer(move |cx| {
+            with_overlays(
+                move |cx| {
+                    _ = crate::woven2::field_in(window, None, woven_ui::field::FieldMode::Ask, cx)
+                },
+                cx,
+            );
+        });
+    }
+
+    fn toggle_woven_sidebar(&self, cx: &mut App) -> bool {
+        crate::woven2::toggle_sidebar(self.window, cx)
+    }
+
     fn files_available(&self, _: &App) -> bool {
         browser::agents::wall::available().is_ok()
     }
 
     fn field_window_typing(&self, cx: &mut App) -> bool {
-        offer::typing(self.window, cx) || boost_editor::typing(cx) || folder_preview::typing(cx)
+        offer::typing(self.window, cx) || boost_editor::typing(cx)
     }
 
     fn app_active(&self) -> bool {
@@ -2002,14 +2018,6 @@ impl Browser for Engine {
         unsafe { bc::bc_tab_picture(tab, request, 0, 0) };
     }
 
-    fn hover_card(&self, hover: hover_card::Hover, cx: &mut App) {
-        hover_card::hover(hover, cx);
-    }
-
-    fn folder_preview(&self, ask: folder_preview::Ask, cx: &mut App) {
-        folder_preview::ask(ask, cx);
-    }
-
     fn tab_switcher(&self, ask: browser::tab_switcher::Ask, cx: &mut App) {
         browser::tab_switcher::ask(ask, cx);
     }
@@ -2024,13 +2032,6 @@ impl Browser for Engine {
 
     fn start_broom(&self, cx: &mut App) {
         broom_host::start(self.window, cx);
-    }
-
-    fn card_picture(&self, tab: u64, scale: f32, cx: &mut App) {
-        let request = hover_card::asking(tab, cx);
-        log!("browser: tab {tab} picturing {request}");
-        let (width, height) = hover_card::picture_pixels(scale);
-        unsafe { bc::bc_tab_picture(tab, request, width, height) };
     }
 
     fn window(&self) -> u64 {

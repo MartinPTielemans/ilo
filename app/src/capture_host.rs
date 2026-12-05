@@ -293,14 +293,6 @@ pub(crate) unsafe extern "C" fn tab_pictured(
     height: i32,
 ) {
     log!("browser: tab {tab} pictured {request}: {width}x{height}");
-    if hover_card::is_card_request(request) {
-        let (width, height) = (width.max(0) as u32, height.max(0) as u32);
-        let size = width as usize * height as usize * 4;
-        let picture = (!bgra.is_null() && size > 0)
-            .then(|| unsafe { std::slice::from_raw_parts(bgra, size) }.to_vec())
-            .and_then(|bgra| PagePicture::from_bgra(bgra, width, height));
-        return update_app_later(move |cx| hover_card::answered(request, picture, cx));
-    }
     browser::log_handover("picture in", &format!("tab {tab}, {width}x{height}"));
     let (width, height) = (width.max(0) as u32, height.max(0) as u32);
     let size = width as usize * height as usize * 4;

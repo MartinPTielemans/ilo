@@ -302,6 +302,10 @@ struct Browser {
   NSView* reveal_view;
   void (*reveal_pointer)(void* ui_view, double x);
   double reveal_width = 0;
+  double reveal_frame_width = 0;
+  bool reveal_near = false;
+  bool reveal_shown = false;
+  uint64_t reveal_gen = 0;
   id reveal_monitor;
   bool sidebar_right = false;
   NSWindow* edge_knot;
@@ -1167,13 +1171,131 @@ void PlaceHud() {
                             NSMaxY(content) - browser->page_top - top - size.height)];
 }
 
-void PlaceReveal(Browser* browser) {
+static bool g_overlays_still = false;
+
+static CATransform3D RevealMorphTransform(Browser* browser, NSView* container) {
+  CALayer* layer = container.layer;
+  const NSSize size = container.bounds.size;
+  const double pivot_x = browser->sidebar_right ? size.width : 0.0;
+  const double pivot_y = size.height * 0.5;
+  const double px = pivot_x - layer.anchorPoint.x * size.width;
+  const double py = pivot_y - layer.anchorPoint.y * size.height;
+  const double tuck = browser->sidebar_right ? 36.0 : -36.0;
+  CATransform3D transform = CATransform3DMakeTranslation(px + tuck, py, 0.0);
+  transform = CATransform3DScale(transform, 0.55, 0.92, 1.0);
+  return CATransform3DTranslate(transform, -px, -py, 0.0);
+}
+
+void PlaceReveal(Browser* browser, bool animate = false) {
   NSRect content = [browser->window contentRectForFrameRect:browser->window.frame];
-  const CGFloat x = browser->sidebar_right ? NSMaxX(content) - browser->reveal_width
-                                           : NSMinX(content);
-  [browser->reveal setFrame:NSMakeRect(x, NSMinY(content), browser->reveal_width,
-                                       NSHeight(content))
-                    display:NO];
+  const bool hidden = browser->reveal_width <= 0.5;
+  const double frame_width =
+      hidden ? (browser->reveal_frame_width > 0.5 ? browser->reveal_frame_width : 304.0)
+             : browser->reveal_width;
+  browser->reveal_frame_width = frame_width;
+  const CGFloat x =
+      browser->sidebar_right ? NSMaxX(content) - frame_width : NSMinX(content);
+  const NSRect want = NSMakeRect(x, NSMinY(content), frame_width, NSHeight(content));
+  if (!NSEqualRects(browser->reveal.frame, want)) {
+    [browser->reveal setFrame:want display:NO];
+  }
+  NSView* container = browser->reveal_view.superview;
+  if (!container) {
+    browser->reveal.ignoresMouseEvents = hidden ? YES : NO;
+    browser->reveal.alphaValue = hidden ? 0.0 : 1.0;
+    browser->reveal_shown = !hidden;
+    return;
+  }
+  container.wantsLayer = YES;
+  CALayer* layer = container.layer;
+  const bool visible = !hidden;
+  const bool sheet_morph =
+      !g_overlays_still && (browser->reveal_width <= 0.5 || browser->reveal_width >= 200.0);
+  if (!animate || !sheet_morph) {
+    ++browser->reveal_gen;
+    browser->reveal_shown = visible;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [layer removeAnimationForKey:@"reveal-morph"];
+    [layer removeAnimationForKey:@"reveal-fade"];
+    layer.sublayerTransform =
+        visible ? CATransform3DIdentity : RevealMorphTransform(browser, container);
+    layer.opacity = visible ? 1.0f : 0.0f;
+    [CATransaction commit];
+    browser->reveal.ignoresMouseEvents = visible ? NO : YES;
+    browser->reveal.alphaValue = visible ? 1.0 : 0.0;
+    return;
+  }
+  if (visible == browser->reveal_shown) {
+    return;
+  }
+  const uint64_t gen = ++browser->reveal_gen;
+  browser->reveal_shown = visible;
+  CALayer* live = layer.presentationLayer;
+  const bool mid_flight =
+      live && ([layer animationForKey:@"reveal-morph"] || [layer animationForKey:@"reveal-fade"]);
+  const CATransform3D tucked = RevealMorphTransform(browser, container);
+  if (visible) {
+    const CATransform3D from_transform = mid_flight ? live.sublayerTransform : tucked;
+    const float from_opacity = mid_flight ? live.opacity : 0.0f;
+    browser->reveal.ignoresMouseEvents = NO;
+    browser->reveal.alphaValue = 1.0;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [layer removeAnimationForKey:@"reveal-morph"];
+    [layer removeAnimationForKey:@"reveal-fade"];
+    layer.sublayerTransform = CATransform3DIdentity;
+    layer.opacity = 1.0f;
+    [CATransaction commit];
+    CASpringAnimation* morph = [CASpringAnimation animationWithKeyPath:@"sublayerTransform"];
+    morph.mass = 0.85;
+    morph.stiffness = 460.0;
+    morph.damping = 34.0;
+    morph.initialVelocity = 0.0;
+    morph.fromValue = [NSValue valueWithCATransform3D:from_transform];
+    morph.toValue = [NSValue valueWithCATransform3D:CATransform3DIdentity];
+    morph.duration = morph.settlingDuration;
+    CABasicAnimation* fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    fade.fromValue = @(from_opacity);
+    fade.toValue = @1.0;
+    fade.duration = 0.10;
+    fade.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.2:0.8:0.2:1.0];
+    [layer addAnimation:morph forKey:@"reveal-morph"];
+    [layer addAnimation:fade forKey:@"reveal-fade"];
+  } else {
+    const CATransform3D from_transform =
+        mid_flight ? live.sublayerTransform : CATransform3DIdentity;
+    const float from_opacity = mid_flight ? live.opacity : 1.0f;
+    browser->reveal.ignoresMouseEvents = YES;
+    [CATransaction begin];
+    [CATransaction setCompletionBlock:^{
+      if (browser->reveal_gen == gen && !browser->reveal_shown) {
+        browser->reveal.alphaValue = 0.0;
+      }
+    }];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [layer removeAnimationForKey:@"reveal-morph"];
+    [layer removeAnimationForKey:@"reveal-fade"];
+    layer.sublayerTransform = tucked;
+    layer.opacity = 0.0f;
+    [CATransaction commit];
+    CAMediaTimingFunction* curve =
+        [CAMediaTimingFunction functionWithControlPoints:0.32:0.72:0.0:1.0];
+    CABasicAnimation* morph = [CABasicAnimation animationWithKeyPath:@"sublayerTransform"];
+    morph.fromValue = [NSValue valueWithCATransform3D:from_transform];
+    morph.toValue = [NSValue valueWithCATransform3D:tucked];
+    morph.duration = 0.15;
+    morph.timingFunction = curve;
+    CABasicAnimation* fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    fade.fromValue = @(from_opacity);
+    fade.toValue = @0.0;
+    fade.duration = 0.12;
+    fade.timingFunction = curve;
+    [layer addAnimation:morph forKey:@"reveal-morph"];
+    [layer addAnimation:fade forKey:@"reveal-fade"];
+    [CATransaction commit];
+  }
 }
 
 NSMutableArray<NSEvent*>* g_held_keys;
@@ -1868,7 +1990,6 @@ void host_set_window_little(void* ui_view, bool grows) {
   }
 }
 
-static bool g_overlays_still = false;
 
 static bool g_pressed_key = false;
 
@@ -5778,16 +5899,16 @@ void host_add_reveal(void* ui_view,
 
 void host_show_reveal(void* ui_view, double width) {
   Browser* browser = BrowserWithView(ui_view);
-  dispatch_async(dispatch_get_main_queue(), ^{
+  void (^apply)(void) = ^{
     if (!browser || !browser->reveal || !browser->window) {
       return;
     }
     browser->reveal_width = width;
     if (browser->reveal_monitor) {
-      PlaceReveal(browser);
+      PlaceReveal(browser, true);
       return;
     }
-    PlaceReveal(browser);
+    PlaceReveal(browser, false);
     [browser->reveal_view.layer setNeedsDisplay];
     [browser->reveal_view.layer displayIfNeeded];
     AddOver(browser->window, browser->reveal);
@@ -5799,12 +5920,22 @@ void host_show_reveal(void* ui_view, double width) {
                                          at = [event.window convertPointToScreen:at];
                                        }
                                        at = [browser->window convertPointFromScreen:at];
-                                       CardHearsMove(event);
+                                       const bool hidden = browser->reveal_width <= 0.5;
+                                       const bool near = at.x <= 304.0;
+                                       if (hidden && !near && !browser->reveal_near) {
+                                         return event;
+                                       }
+                                       browser->reveal_near = near;
                                        browser->reveal_pointer(ui_view, at.x);
                                        return event;
                                      }];
     fprintf(stderr, "browser: reveal window shown\n");
-  });
+  };
+  if (browser && browser->reveal_monitor && [NSThread isMainThread]) {
+    apply();
+  } else {
+    dispatch_async(dispatch_get_main_queue(), apply);
+  }
 }
 
 void host_hide_reveal(void* ui_view) {

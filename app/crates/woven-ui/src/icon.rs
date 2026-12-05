@@ -34,6 +34,7 @@ pub enum Icon {
     Close,
     Expand,
     Split,
+    Sidebar,
     Copy,
     Pin,
     Folder,
@@ -54,7 +55,7 @@ pub enum Icon {
 const C: [f32; 2] = [8., 8.];
 
 impl Icon {
-    pub const ALL: [Icon; 36] = [
+    pub const ALL: [Icon; 37] = [
         Icon::Search,
         Icon::Ask,
         Icon::Tune,
@@ -76,6 +77,7 @@ impl Icon {
         Icon::Close,
         Icon::Expand,
         Icon::Split,
+        Icon::Sidebar,
         Icon::Copy,
         Icon::Pin,
         Icon::Folder,
@@ -211,6 +213,10 @@ impl Icon {
             Icon::Split => &[
                 Poly(&[[2., 3.], [14., 3.], [14., 13.], [2., 13.]], true),
                 Line([8., 3.], [8., 13.]),
+            ],
+            Icon::Sidebar => &[
+                Poly(&[[2., 3.], [14., 3.], [14., 13.], [2., 13.]], true),
+                Line([6., 3.], [6., 13.]),
             ],
             Icon::Copy => &[
                 Poly(&[[5.5, 5.5], [13.5, 5.5], [13.5, 13.5], [5.5, 13.5]], true),
