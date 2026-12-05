@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui::{AnyView, AppContext, Bounds, Entity, Pixels, TestAppContext, VisualTestContext, rgba};
+use gpui::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, rgba};
 
 use super::{Folders, OWN_PLANES, PAGE_OUTLINES, Shell, recorder::Recorder};
 use crate::palette::Tone;
@@ -63,20 +63,6 @@ fn own_page(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> gpui::Rgba {
     })
 }
 
-fn talk(cx: &mut VisualTestContext) -> AnyView {
-    struct Talk;
-    impl gpui::Render for Talk {
-        fn render(
-            &mut self,
-            _: &mut gpui::Window,
-            _: &mut gpui::Context<Self>,
-        ) -> impl gpui::IntoElement {
-            gpui::div()
-        }
-    }
-    cx.update(|_, cx| cx.new(|_| Talk).into())
-}
-
 #[gpui::test]
 fn the_empty_windows_card_is_where_a_web_tabs_page_is(cx: &mut TestAppContext) {
     for hidden in [false, true] {
@@ -100,19 +86,5 @@ fn the_empty_windows_card_is_where_a_web_tabs_page_is(cx: &mut TestAppContext) {
         let fill = own_page(&shell, cx);
         assert_eq!(planes, [(web, radius, fill)], "hidden: {hidden}");
         assert!(!outlined, "hidden: {hidden}: the own page has a line");
-    }
-}
-
-#[gpui::test]
-fn a_threads_conversation_is_where_a_web_tabs_page_is(cx: &mut TestAppContext) {
-    for hidden in [false, true] {
-        let (shell, cx) = shell(hidden, cx);
-        let (web, radius) = laid(&shell, cx);
-        let view = talk(cx);
-        shell.update(cx, |shell, cx| shell.open_task(3, view, cx));
-        let (planes, outlined) = drawn(&shell, cx);
-        let fill = own_page(&shell, cx);
-        assert_eq!(planes, [(web, radius, fill)], "hidden: {hidden}");
-        assert!(!outlined, "hidden: {hidden}: the conversation has a line");
     }
 }

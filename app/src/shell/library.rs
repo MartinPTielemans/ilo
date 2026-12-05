@@ -21,7 +21,7 @@ use super::{
     Space, UNSELECTED_TITLE, URL_BUTTON_GLYPH, URL_BUTTON_SIZE, What, access::Accessible,
     clear_label, display_face::display_text, divider_box, favicon, file_url, folder_icon,
     header::TipSide, host, keystroke_label, plate, row_box, selected_plate,
-    space_order::DraggedSpace, split_plate, spring_to, task_cards::number as task_number, title,
+    space_order::DraggedSpace, split_plate, spring_to, title,
 };
 use crate::agents::task::{ArchivedTask, TaskAction};
 use crate::tokens::shell::EMOJI_SIZE;
@@ -30,6 +30,13 @@ use crate::{palette::Palette, text_input::TextInput};
 
 #[cfg(test)]
 use crate::tokens::shell::library::LIBRARY_WIDTH;
+fn task_number(agent: &str) -> u64 {
+    (agent.strip_prefix("task-"))
+        .or_else(|| agent.strip_prefix("session-"))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0)
+}
+
 const CONVERSATION_REMOVED: &str = "The conversation is removed from this computer.";
 const CONVERSATIONS_REMOVED: &str = "Their conversations are removed from this computer.";
 pub(super) const LIBRARY_RESPONSE: f32 = 0.245;
@@ -551,14 +558,6 @@ impl Shell {
     }
 
     pub fn set_archive(&mut self, archive: Vec<Archived>, cx: &mut Context<Self>) {
-        let newest = archive.first().map_or(0., |tab| tab.archived);
-        if self
-            .closed_task
-            .as_ref()
-            .is_some_and(|(_, at)| newest >= *at)
-        {
-            self.closed_task = None;
-        }
         self.archive_by_url.clear();
         for tab in &archive {
             self.archive_by_url
@@ -1341,20 +1340,12 @@ impl Shell {
 
     pub(super) fn restore_archived_task(&mut self, agent: SharedString, cx: &mut Context<Self>) {
         log!("browser: restore archived task {agent}");
-        self.show_restored = Some(agent.clone());
         self.bring_back_task(agent, cx);
         self.set_library(false, cx);
     }
 
     fn delete_archived_task(&mut self, agent: SharedString, cx: &mut Context<Self>) {
         log!("browser: remove archived task {agent}");
-        if self
-            .closed_task
-            .as_ref()
-            .is_some_and(|(closed, _)| *closed == agent)
-        {
-            self.closed_task = None;
-        }
         self.browser.task(agent.clone(), TaskAction::Delete, cx);
         self.keep(What::DELETE_ARCHIVED, Some(Edit::UndeleteTask(agent)), cx);
     }
@@ -4304,7 +4295,6 @@ mod tests {
             shown: 0,
             peeked: Vec::new(),
             live_rooms: Default::default(),
-            placed: Vec::new(),
         }
     }
 

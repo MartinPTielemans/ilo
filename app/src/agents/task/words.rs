@@ -1,90 +1,13 @@
 use crate::agents::kept;
-use crate::agents::task::Folded;
-use crate::agents::task::ilo::{
-    HelpersLimit as Limit, IloButton, IloKind, LeftOut, NotGiven, SignedInWith,
-};
-use crate::agents::tier::{self, Tier, Why};
-use crate::agents::tools::StepKind;
+use crate::agents::task::ilo::{HelpersLimit as Limit, IloKind, LeftOut, NotGiven, SignedInWith};
+use crate::agents::tier::{self, Why};
 use crate::product::PRODUCT;
 
 pub const MARK: &str = PRODUCT;
-pub const STOP: &str = "Stop";
-
-pub fn says(assistant: &str, said: &str) -> String {
-    format!("{assistant} says {said}")
-}
 
 const YOU_STOPPED: &str = "You stopped it";
 const RESUME_FROM: &str = "Resume from";
 
-pub const COPY_ANSWER: &str = "Copy Answer";
-
-pub fn earlier(steps: usize) -> String {
-    match steps {
-        1 => "1 earlier step".to_string(),
-        steps => format!("{steps} earlier steps"),
-    }
-}
-
-pub fn split(strands: usize) -> Option<String> {
-    (strands > 1).then(|| format!("Split into {strands} strands"))
-}
-
-pub fn summary(folded: &Folded, helpers: usize, took: u64) -> Option<String> {
-    use crate::agents::task::duration;
-    let clause = |&(kind, count): &(StepKind, usize)| match (kind, count) {
-        (StepKind::Searched, 1) => Some("Searched the web".to_string()),
-        (StepKind::Searched, n) => Some(format!("Searched the web {n} times")),
-        (StepKind::Opened, 1) => Some("Opened 1 page".to_string()),
-        (StepKind::Opened, n) => Some(format!("Opened {n} pages")),
-        (StepKind::Read, _) => match folded.read {
-            0 => None,
-            1 => Some("Read 1 page".to_string()),
-            n => Some(format!("Read {n} pages")),
-        },
-        _ => None,
-    };
-    let clauses: Vec<String> = (split(helpers).into_iter())
-        .chain(folded.kinds.iter().filter_map(clause))
-        .take(3)
-        .collect();
-    let Some((first, rest)) = clauses.split_first() else {
-        let thought = |kind: &StepKind| *kind == StepKind::Thought;
-        let steps: usize = (folded.kinds.iter())
-            .filter(|(kind, _)| !thought(kind))
-            .map(|(_, count)| count)
-            .sum();
-        return match steps {
-            0 if folded.kinds.is_empty() => None,
-            0 => Some(format!("Thought for {}", duration(took.max(1)))),
-            1 => Some("Ran 1 step".to_string()),
-            steps => Some(format!("Ran {steps} steps")),
-        };
-    };
-    let rest = rest.iter().map(|clause| {
-        let mut chars = clause.chars();
-        let lead = chars.next().map(|lead| lead.to_lowercase().to_string());
-        lead.unwrap_or_default() + chars.as_str()
-    });
-    Some(
-        std::iter::once(first.clone())
-            .chain(rest)
-            .collect::<Vec<_>>()
-            .join(", "),
-    )
-}
-
-pub fn fold(took: Option<u64>, so_far: u64) -> (String, String) {
-    use crate::agents::task::duration;
-    match took {
-        Some(took) => (format!("Woven in {}", duration(took)), String::new()),
-        None => ("Weaving".to_string(), duration(so_far)),
-    }
-}
-
-pub const RETURN_TAB: &str = "Return to Your Tabs";
-
-pub const YOUR_TAB: &str = "Your tab";
 pub fn head(kind: &IloKind, agent: &str) -> (String, Option<String>) {
     match kind {
         IloKind::Stopped {
@@ -273,17 +196,6 @@ pub fn tail(kind: &IloKind) -> Option<String> {
     }
 }
 
-const KEPT_IN: &str = "Settings › Agents";
-
-pub fn link(kind: &IloKind) -> Option<&'static str> {
-    match kind {
-        IloKind::Stopped {
-            why: Why::Fenced, ..
-        } => Some(KEPT_IN),
-        _ => None,
-    }
-}
-
 pub fn body(kind: &IloKind, at: &str) -> Option<String> {
     match kind {
         IloKind::Stopped { why, tier, .. } => Some(tier::why_line(*why, *tier, at)),
@@ -315,11 +227,10 @@ pub fn body(kind: &IloKind, at: &str) -> Option<String> {
     }
 }
 
-pub fn count(count: u32) -> Option<String> {
-    (count > 1).then(|| format!("· {count} times"))
-}
-
-pub fn button(button: IloButton) -> &'static str {
+#[cfg(test)]
+pub fn button(button: crate::agents::task::ilo::IloButton) -> &'static str {
+    use crate::agents::task::ilo::IloButton;
+    use crate::agents::tier::Tier;
     match button {
         IloButton::Raise(Tier::Look) => "Look only",
         IloButton::Raise(Tier::Work) => "Give Work on pages",
@@ -330,22 +241,3 @@ pub fn button(button: IloButton) -> &'static str {
         IloButton::StartAgain => "Start Again",
     }
 }
-
-pub fn note(buttons: &[IloButton]) -> Option<&'static str> {
-    (buttons.contains(&IloButton::Raise(Tier::Full))).then_some("For this thread only")
-}
-
-pub fn in_reply_place(replies: bool, threads_off: bool, name: &str) -> Option<String> {
-    match (replies, threads_off) {
-        (false, _) => Some(format!("Reply in {name}.")),
-        (true, true) => Some("Threads are off in Settings › Threads.".to_string()),
-        (true, false) => None,
-    }
-}
-
-pub const REPLY: &str = "Reply";
-
-pub const SEND_NOW: &str = "Send Now";
-pub const EDIT: &str = "Edit";
-pub const REMOVE: &str = "Remove";
-pub const SENDS_WHEN: &str = "Sends when this step ends";

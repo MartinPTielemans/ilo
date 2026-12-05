@@ -270,7 +270,7 @@ fn a_wait_on_a_refused_step_offers_no_take_over_or_hand_back(cx: &mut TestAppCon
     let buttons = offered(&agents, cx);
     assert!(buttons.contains(&IloButton::ShowPage), "{buttons:?}");
     let words: Vec<_> = (buttons.iter())
-        .map(|each| crate::shell::conversation::words::button(*each))
+        .map(|each| crate::agents::task::words::button(*each))
         .collect();
     for gone in ["Take Over", "Hand Back"] {
         assert!(!words.contains(&gone), "{gone} is offered: {words:?}");

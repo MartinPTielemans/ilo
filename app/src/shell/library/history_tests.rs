@@ -363,7 +363,6 @@ fn task() -> crate::agents::task::ArchivedTask {
 #[cfg(unix)]
 #[gpui::test]
 fn the_recents_list_a_task_a_run_before_left(cx: &mut TestAppContext) {
-    use crate::agents::task::{Line, TaskAction};
     use crate::agents::tests::kept::past::after_a_quit;
 
     let (agents, past) = after_a_quit("Lisbon seats", cx);
@@ -379,19 +378,9 @@ fn the_recents_list_a_task_a_run_before_left(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     let give = |cx: &mut VisualTestContext| {
-        let (status, cards, archived, kept) = agents.read_with(cx, |agents, cx| {
-            (
-                agents.status(),
-                agents.shown_cards(cx),
-                agents.archived_tasks(cx),
-                agents.kept_cards(cx),
-            )
-        });
-        let conversation = |agent: &str, cx: &gpui::App| agents.read(cx).conversation(agent, cx);
+        let archived = agents.read_with(cx, |agents, cx| agents.archived_tasks(cx));
         let shells = [shell.downgrade()];
-        cx.update(|_, cx| {
-            crate::shell::send_agents(status, cards, archived, kept, conversation, &shells, cx)
-        });
+        cx.update(|_, cx| crate::shell::send_agents(archived, Vec::new(), &shells, cx));
         cx.run_until_parked();
     };
     host.threads.set(Some(true));
@@ -407,7 +396,6 @@ fn the_recents_list_a_task_a_run_before_left(cx: &mut TestAppContext) {
     assert!(listed(cx).is_empty());
     give(cx);
     assert_eq!(listed(cx), [past.as_str()]);
-    assert!(shell.read_with(cx, |shell, _| shell.task_cards.is_empty()));
     shell.update(cx, |shell, cx| shell.set_space(2, cx));
     cx.run_until_parked();
     assert!(listed(cx).is_empty());
@@ -420,118 +408,6 @@ fn the_recents_list_a_task_a_run_before_left(cx: &mut TestAppContext) {
     shell.update(cx, |shell, cx| shell.restore_archived_task(agent, cx));
     let asked = made(&host);
     assert!(asked.contains(&format!("task {past} Restore")), "{asked:?}");
-    agents.update(cx, |agents, cx| {
-        _ = agents.task_action(&past, TaskAction::Restore, cx)
-    });
-    give(cx);
-    let shown = shell.read_with(cx, |shell, _| shell.talk_agent());
-    assert_eq!(shown.as_deref(), Some(past.as_str()));
-    give(cx);
-    shell.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
-    assert!(shell.read_with(cx, |shell, cx| shell.reply_drawn(cx).is_some()));
-    let talk = agents.read_with(cx, |agents, cx| agents.conversation(&past, cx).unwrap());
-    assert!(
-        matches!(&talk.lines[..], [Line::Ilo(_)]),
-        "{:?}",
-        talk.lines
-    );
-    shell.read_with(cx, |shell, _| {
-        assert!(shell.kept_cards.is_empty());
-        assert_eq!(shell.task_cards.len(), 1);
-    });
-}
-
-#[cfg(unix)]
-#[gpui::test]
-fn a_click_on_a_past_tasks_row_opens_its_conversation(cx: &mut TestAppContext) {
-    use crate::agents::task::TaskAction;
-    use crate::agents::tests::kept::past::{after_a_quit, opens_a_page};
-
-    let (agents, past) = after_a_quit("Lisbon seats", cx);
-    cx.update(|cx| {
-        crate::shell::commands::bind_keys(cx);
-        crate::text_input::bind_keys(cx);
-    });
-    let (shell, host, cx) = history(Vec::new(), cx);
-    let give = |cx: &mut VisualTestContext| {
-        let (status, cards, archived, kept) = agents.read_with(cx, |agents, cx| {
-            (
-                agents.status(),
-                agents.shown_cards(cx),
-                agents.archived_tasks(cx),
-                agents.kept_cards(cx),
-            )
-        });
-        assert!(
-            cards.iter().all(|card| card.home == 1),
-            "a card outside its profile's Space"
-        );
-        let conversation = |agent: &str, cx: &gpui::App| agents.read(cx).conversation(agent, cx);
-        let shells = [shell.downgrade()];
-        cx.update(|_, cx| {
-            crate::shell::send_agents(status, cards, archived, kept, conversation, &shells, cx)
-        });
-        cx.run_until_parked();
-    };
-    give(cx);
-    next_frame(cx);
-    let (first, _) = one_ask(&host);
-    answer(&shell, first, Vec::new(), false, cx);
-    assert_eq!(items(&shell, cx).len(), 2, "today's heading and the task");
-    let shown = |cx: &mut VisualTestContext| shell.read_with(cx, |shell, _| shell.talk_agent());
-    assert_eq!(shown(cx), None);
-
-    made(&host);
-    cx.simulate_click(row(0), Modifiers::none());
-    let asked = made(&host);
-    assert!(asked.contains(&format!("task {past} Restore")), "{asked:?}");
-    assert!(!library_open(&shell, cx));
-    let (_, back) = agents.update(cx, |agents, cx| {
-        agents.task_action(&past, TaskAction::Restore, cx)
-    });
-    assert_eq!(back.as_deref(), Some(past.as_str()));
-    let own = agents.read_with(cx, |agents, _| agents.task(&past).unwrap().space);
-    assert_eq!(own, 0);
-    give(cx);
-    assert_eq!(shown(cx).as_deref(), Some(past.as_str()));
-    assert!(made(&host).contains(&format!("show task {past}")));
-    give(cx);
-    shell.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
-    let reply = shell.read_with(cx, |shell, cx| shell.reply_drawn(cx));
-    assert!(reply.is_some(), "no reply field");
-
-    cx.simulate_input("And for Sunday?");
-    cx.simulate_keystrokes("enter");
-    let said = format!(r#"task {past} Reply("And for Sunday?")"#);
-    assert!(made(&host).contains(&said));
-    let reply = TaskAction::Reply("And for Sunday?".into());
-    agents.update(cx, |agents, cx| _ = agents.task_action(&past, reply, cx));
-    let own = opens_a_page(&agents, &past, cx);
-    assert_ne!(own, 0);
-    give(cx);
-    assert_eq!(shown(cx).as_deref(), Some(past.as_str()));
-    let spaces = |own: Option<u64>, cx: &mut VisualTestContext| {
-        let mut spaces = vec![space(1, PROFILE), space(2, 8)];
-        if let Some(own) = own {
-            host.space_agents
-                .borrow_mut()
-                .insert(own, past.clone().into());
-            let mut entry = space(own, PROFILE);
-            entry.5 = "Claude".into();
-            spaces.push(entry);
-        } else {
-            host.space_agents.borrow_mut().clear();
-        }
-        shell.update(cx, |shell, cx| shell.set_spaces(spaces, cx));
-        cx.run_until_parked();
-    };
-    spaces(Some(own), cx);
-    assert_eq!(shown(cx).as_deref(), Some(past.as_str()));
-    assert_eq!(shell.read_with(cx, |shell, _| shell.task_open()), Some(own));
-    spaces(None, cx);
-    assert_eq!(shown(cx), None);
 }
 
 #[gpui::test]

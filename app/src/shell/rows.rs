@@ -244,10 +244,6 @@ impl Shell {
                 .clamp(0., 1.);
             if opened.whole { (done, 1.) } else { (1., done) }
         });
-        let row_in = match row {
-            Row::Tab(tab) if !ghost && self.landing(tab) => 0.,
-            _ => row_in,
-        };
         let depth = match (row, &self.drag) {
             (_, Some(drag)) if ghost => drag.depth,
             (Row::Tab(tab), _) => self.listed_depth(tab),
@@ -874,9 +870,6 @@ impl Shell {
             return false;
         }
         let y = self.list_y(at.y);
-        if event.button == MouseButton::Left && self.moved_under_rest(y) {
-            return true;
-        }
         let row_at = |tops: &[(u64, f32)]| {
             tops.iter()
                 .find_map(|&(tab, top)| (top..top + ROW_PITCH).contains(&y).then_some(tab))

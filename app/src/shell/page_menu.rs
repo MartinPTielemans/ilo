@@ -168,13 +168,6 @@ impl Shell {
             Some(title) => with_translate(items, title),
             None => items,
         };
-        let returns = (self.talk.as_ref())
-            .filter(|talk| talk.hands(tab, cx))
-            .map(|talk| talk.agent.clone());
-        let items = match returns.is_some() {
-            true => with_return(items),
-            false => items,
-        };
         let commands: Vec<i32> = items.iter().map(|item| item.command).collect();
         self.context_menu_in(
             entries(&items),
@@ -182,15 +175,6 @@ impl Shell {
             false,
             Box::new(move |chosen, shell, cx| {
                 let command = chosen.and_then(|at| commands.get(at).copied());
-                if command == Some(RETURN_TAB)
-                    && let Some(agent) = returns.clone()
-                {
-                    shell.browser.close_page_menu(tab, None, cx);
-                    log!("browser: command return-tab via page menu");
-                    let action = crate::agents::task::TaskAction::ReturnTab(tab);
-                    shell.browser.task(agent, action, cx);
-                    return;
-                }
                 if command == Some(TRANSLATE) {
                     shell.browser.close_page_menu(tab, None, cx);
                     shell.run_translate_row(tab, cx);
@@ -204,28 +188,6 @@ impl Shell {
 }
 
 const TRANSLATE: i32 = i32::MIN;
-
-const RETURN_TAB: i32 = i32::MIN + 1;
-
-fn with_return(items: Vec<PageMenuItem>) -> Vec<PageMenuItem> {
-    let row = PageMenuItem {
-        command: RETURN_TAB,
-        title: super::conversation::words::RETURN_TAB.into(),
-        parent: None,
-        enabled: true,
-        checked: false,
-    };
-    let line = PageMenuItem {
-        command: 0,
-        title: SharedString::default(),
-        ..row.clone()
-    };
-    let moved = (items.into_iter()).map(|item| PageMenuItem {
-        parent: item.parent.map(|parent| parent + 2),
-        ..item
-    });
-    [row, line].into_iter().chain(moved).collect()
-}
 
 const VIEW_SOURCE: i32 = 35002;
 const PRINT: i32 = 35003;

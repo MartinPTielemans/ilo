@@ -279,8 +279,6 @@ impl Shell {
         }
         if to_page {
             self.page_took_keyboard(window, cx);
-        } else {
-            self.ilo_keys_window_left("app", cx);
         }
     }
 

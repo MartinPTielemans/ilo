@@ -1,6 +1,6 @@
 use super::*;
 use crate::agents::task::ilo;
-use crate::shell::conversation::pages::{Paged, paged};
+use crate::agents::task::pages::{Paged, paged};
 
 fn step(glyph: &'static str, words: &str, came: &str, failed: bool) -> Record {
     Record::Step {

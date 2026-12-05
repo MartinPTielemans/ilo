@@ -382,12 +382,6 @@ fn states(palette: &Palette, window: &[Rgba], gray: f32) -> Vec<(String, Hsla, f
             lay_on(Ground::Chip, window, toast::CHIP_FILL, &PRESSABLE),
         ),
         (
-            "page chip key",
-            palette.text(shell::conversation::CHIP_KEY),
-            TEXT,
-            lay_on(Ground::Chip, window, toast::CHIP_FILL, &PRESSABLE),
-        ),
-        (
             "command bar row",
             palette.on_overlay(command_bar::DIM),
             TEXT,

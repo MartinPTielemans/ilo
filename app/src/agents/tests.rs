@@ -3856,13 +3856,12 @@ fn only_the_model_menus_click_picks_a_threads_model() {
         }
     }
     made.sort();
-    assert_eq!(made.len(), 3, "{made:#?}");
+    assert_eq!(made.len(), 2, "{made:#?}");
     assert!(
         made[0].starts_with("agents/task.rs: TaskAction::PickModel(on, id) =>"),
         "{made:#?}"
     );
-    assert!(made[1].starts_with("shell/conversation.rs: "), "{made:#?}");
-    assert!(made[2].starts_with("woven2_thread.rs: "), "{made:#?}");
+    assert!(made[1].starts_with("woven2_thread.rs: "), "{made:#?}");
     let thread = std::fs::read_to_string(src.join("woven2_thread.rs")).unwrap();
     let at = thread.find("TaskAction::PickModel(").unwrap();
     let routed = thread[..at]
@@ -3872,16 +3871,6 @@ fn only_the_model_menus_click_picks_a_threads_model() {
     assert!(
         routed.starts_with("fn thread_orders(") && routed.contains("ThreadAction::Send {"),
         "made outside the thread composer's send"
-    );
-    let view = std::fs::read_to_string(src.join("shell/conversation.rs")).unwrap();
-    let at = view.find("TaskAction::PickModel(").unwrap();
-    let menu = view[..at]
-        .rfind("fn ")
-        .map(|start| &view[start..])
-        .unwrap_or_default();
-    assert!(
-        menu.starts_with("fn model_menu("),
-        "made outside the model menu"
     );
 }
 
@@ -10119,7 +10108,7 @@ mod tasks {
 
     fn page_lines(agents: &Entity<Agents>, agent: &str, cx: &mut TestAppContext) -> Vec<String> {
         use crate::agents::task::Line;
-        use crate::shell::conversation::pages::{Paged, paged};
+        use crate::agents::task::pages::{Paged, paged};
         let talk = agents.read_with(cx, |agents, cx| agents.conversation(agent, cx).unwrap());
         let traces = talk.lines.iter().filter_map(|line| match line {
             Line::Trace(trace) => Some(trace),

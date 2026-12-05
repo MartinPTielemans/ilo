@@ -26,9 +26,11 @@ pub mod handed;
 pub mod ilo;
 mod log_of;
 mod looped;
+pub(crate) mod pages;
 mod pick_up;
 pub(super) mod revoke;
 pub(super) mod switched;
+pub(crate) mod words;
 pub use revoke::FolderInUse;
 pub use woven_agents::task::{PAGES, Road, SUMMARY_LENGTH, with_added};
 
@@ -2771,7 +2773,7 @@ impl Agents {
             return;
         };
         log!("browser: task {agent} ended as {why}");
-        use crate::shell::conversation::words;
+        use crate::agents::task::words;
         let (said, _) = words::head(&ilo::IloKind::NotOurTools, &task.name);
         let why = format!("{} {said}.", words::MARK);
         self.place_in(agent, super::lines::Happened::NotOurTools);

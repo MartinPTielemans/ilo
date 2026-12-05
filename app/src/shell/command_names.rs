@@ -51,7 +51,6 @@ impl Command {
             ExpandFolders => &["Expand All Folders"],
             RevealTab => &["Reveal Tab in Sidebar"],
             FocusSidebar => &["Focus Sidebar"],
-            FocusAgentQuestion => &["Focus Agent Question"],
             FocusMenu => &[concat!("Focus ", env!("APP_NAME"), " Menu")],
             BackToPinnedUrl => &["Back to Pinned URL"],
             ResetSpaceTabs => &["Reset all tabs in this Space"],

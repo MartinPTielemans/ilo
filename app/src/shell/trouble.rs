@@ -22,7 +22,6 @@ use crate::tokens::shell::trouble::BUTTON_INSET;
 use crate::tokens::shell::trouble::LINE;
 use crate::tokens::shell::trouble::WORDS_SIZE;
 use crate::tokens::text;
-pub(super) const CARD_GLYPH: &str = "icons/triangle-alert.svg";
 pub(super) const MARK: &str = "icons/circle-alert.svg";
 
 #[derive(Default)]
@@ -60,18 +59,11 @@ impl Shell {
         }
     }
 
-    fn crash_shown(&self) -> u64 {
-        match self.task_area {
-            Some(_) => self.task_page_live().unwrap_or(0),
-            None => self.selected,
-        }
-    }
-
     pub(super) fn step_crash_cards(&mut self, window: &mut Window) {
         if self.crash_cards.is_empty() {
             return;
         }
-        let panes = self.panes(self.crash_shown());
+        let panes = self.panes(self.selected);
         let now = Instant::now();
         for (&tab, card) in &mut self.crash_cards {
             if !panes.contains(&tab) {
@@ -92,7 +84,7 @@ impl Shell {
         frame: Bounds<Pixels>,
         cx: &mut Context<Self>,
     ) -> Vec<Stateful<Div>> {
-        let shown = self.crash_shown();
+        let shown = self.selected;
         if self.crash_cards.is_empty() || shown == 0 {
             return Vec::new();
         }
@@ -143,12 +135,7 @@ impl Shell {
                             MouseButton::Left,
                             cx.listener(move |shell, _, _, cx| {
                                 cx.stop_propagation();
-                                if shell.watch_tile_shown() == Some(tab) {
-                                    shell.press_watch_tile(cx);
-                                } else {
-                                    shell.page_pressed(tab, cx);
-                                }
-                                if shell.task_area.is_none() && shell.selected != tab {
+                                if shell.selected != tab {
                                     shell.select(tab, cx);
                                 }
                             }),

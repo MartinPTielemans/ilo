@@ -60,7 +60,6 @@ impl Shell {
             None => self.page_dialogs.remove(&tab),
         };
         self.note_waits(tab, cx);
-        self.step_aside_to_ask(cx);
         cx.notify();
     }
 
@@ -89,7 +88,6 @@ impl Shell {
         crate::agents::page_dialog_answered(tab, reply.accept, cx);
         if stayed {
             crate::updates::restart_stopped(cx);
-            self.close_refused(cx);
         }
         self.browser.answer_page_dialog(tab, id, reply, cx);
         cx.notify();
@@ -103,8 +101,7 @@ impl Shell {
     }
 
     pub(super) fn show_page_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.task_area.is_none()
-            && self.selected != 0
+        if self.selected != 0
             && !self.tab_open(self.selected)
             && self.page_dialog_up.is_some_and(|(tab, id)| {
                 self.tab_open(tab) && self.page_dialogs.get(&tab).is_some_and(|d| d.id == id)
@@ -112,25 +109,14 @@ impl Shell {
         {
             return;
         }
-        let shown: Vec<u64> = match &self.task_area {
-            None => {
-                let panes = self.panes(self.selected);
-                std::iter::once(self.selected)
-                    .chain(panes.into_iter().filter(|&tab| tab != self.selected))
-                    .collect()
-            }
-            Some(_) => self
-                .watched_task_page()
-                .map(|(_, tab)| tab)
-                .into_iter()
-                .collect(),
-        };
+        let panes = self.panes(self.selected);
+        let shown: Vec<u64> = std::iter::once(self.selected)
+            .chain(panes.into_iter().filter(|&tab| tab != self.selected))
+            .collect();
         let asked = shown.into_iter().find_map(|tab| {
             let dialog = self.page_dialogs.get(&tab)?;
             (!self.page(tab).system_engine).then_some((tab, dialog))
         });
-        let asked = asked
-            .filter(|(_, dialog)| self.task_area.is_none() || dialog.kind == DialogKind::SignIn);
         let asked = asked.or_else(|| self.little_sent_asks());
         let asked = asked.map(|(tab, dialog)| (tab, dialog.clone()));
         let waits = asked.as_ref().is_some_and(|(tab, dialog)| {
@@ -207,7 +193,6 @@ impl Shell {
     pub(super) fn page_took_keyboard(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.page_keyboard = Some(window.focused(cx).map(|focused| focused.downgrade()));
         self.field_let_go(cx);
-        self.leave_ilo_keys(cx);
     }
 
     pub(crate) fn take_keyboard(&mut self, cx: &mut App) {

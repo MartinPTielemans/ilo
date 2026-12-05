@@ -161,22 +161,6 @@ pub(crate) fn ui_keyboard_left_in(id: bc::bc_id) {
     });
 }
 
-pub(crate) unsafe extern "C" fn tab_page_pressed(_: *mut c_void, tab: bc::bc_id) {
-    update_app_later(move |cx| {
-        let shells = WINDOWS.with_borrow(|windows| {
-            windows
-                .iter()
-                .map(|window| window.shell.clone())
-                .collect::<Vec<_>>()
-        });
-        for shell in shells {
-            shell
-                .update(cx, |shell, cx| shell.page_pressed(tab, cx))
-                .ok();
-        }
-    });
-}
-
 pub(crate) fn update_shells(change: impl Fn(&mut Shell, &mut Context<Shell>)) {
     let Some(cx) = CX.with_borrow(Clone::clone) else {
         return;

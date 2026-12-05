@@ -76,8 +76,6 @@ pub(crate) struct Recorder {
     pub(super) detents: Cell<usize>,
     pub(super) moves: Cell<usize>,
     pub(super) drags_tabs: Cell<bool>,
-    pub(super) shows_tiles: Cell<Option<bool>>,
-    pub(super) tiles_taking_wheel: RefCell<HashSet<u64>>,
     pub(super) tab_windows: RefCell<HashMap<u64, u64>>,
     pub(super) default_browser: Cell<bool>,
     pub(super) os: Cell<Option<crate::default_browser::Os>>,
@@ -160,13 +158,11 @@ pub(crate) struct Recorder {
     pub(super) shown_now: Cell<u64>,
     pub(super) find_typing: Cell<bool>,
     pub(super) page_keys: Cell<Option<bool>>,
-    pub(super) key_repeated: Cell<bool>,
     pub(super) app_active: Cell<bool>,
     pub(super) notes: RefCell<Vec<(u64, Option<u64>)>>,
     pub(super) boards: RefCell<Vec<u64>>,
     pub(super) site_search_settings: Cell<usize>,
     pub(super) app_asks: RefCell<Vec<&'static str>>,
-    pub(super) quit_going: RefCell<Option<Rc<dyn Fn(&mut App)>>>,
     pub(super) clear_browsing_data: Cell<usize>,
     pub(super) profile_folders: RefCell<HashMap<u64, std::path::PathBuf>>,
     pub(super) agent_history: RefCell<HashMap<u64, String>>,
@@ -1881,10 +1877,6 @@ impl Browser for Recorder {
         self.page_keys.get()
     }
 
-    fn key_repeated(&self) -> bool {
-        self.key_repeated.get()
-    }
-
     fn app_active(&self) -> bool {
         self.app_active.get()
     }
@@ -1998,14 +1990,6 @@ impl Browser for Recorder {
         self.record("off limits".into());
     }
 
-    fn agent_access(&self, _: &mut App) {
-        self.record("agent access".into());
-    }
-
-    fn skill(&self, name: &'static str, _: &mut App) {
-        self.record(format!("skill {name}"));
-    }
-
     fn agents_settings(&self, _: &mut App) {
         self.record("agents settings".into());
     }
@@ -2049,14 +2033,6 @@ impl Browser for Recorder {
         self.record(format!("task {agent} {action:?}"));
     }
 
-    fn show_task(&self, agent: SharedString, _: &mut App) {
-        self.record(format!("show task {agent}"));
-    }
-
-    fn ask_again(&self, asked: SharedString, _: &mut App) {
-        self.record(format!("ask again {asked}"));
-    }
-
     fn keeps_picture(&self, tab: u64, _: &str, _: &App) -> bool {
         self.keeps.borrow().contains(&tab)
     }
@@ -2071,17 +2047,12 @@ impl Browser for Recorder {
         (self.card_pictures.borrow_mut()).push((agent, tab, picture.is_some()));
     }
 
-    fn task_picture(&self, tab: u64, _: u64, _: &mut App) {
-        self.record(format!("task picture {tab}"));
-    }
-
     fn find_next(&self, _: u64, _: bool, _: &mut App) {}
 
     fn jump_to_selection(&self, _: u64, _: &mut App) {}
 
-    fn quit(&self, going: Rc<dyn Fn(&mut App)>, _: &mut App) {
+    fn quit(&self, _: &mut App) {
         self.app_asks.borrow_mut().push("quit");
-        *self.quit_going.borrow_mut() = Some(going);
     }
 
     fn new_window(&self, _: &mut App) {
@@ -2160,12 +2131,6 @@ impl Browser for Recorder {
         self.record(format!("setting {space} {setting:?} {on}"))
     }
 
-    fn archive_after(&self, _: u64) -> Option<(f64, Vec<f64>)> {
-        let (hour, day) = (3600., 24. * 3600.);
-        let offered = vec![12. * hour, day, 7. * day, 30. * day, -1.];
-        Some((self.archive_after.get()?, offered))
-    }
-
     fn set_archive_after(&self, space: u64, seconds: f64, _: &mut App) {
         self.archive_after.set(Some(seconds));
         self.record(format!("archive after {space} {seconds}"))
@@ -2190,34 +2155,6 @@ impl Browser for Recorder {
 
     fn show_in_window(&self, window: u64, tab: u64, _: &mut App) {
         self.record(format!("show {tab} in window {window}"))
-    }
-
-    fn show_tile(&self, tab: u64, at: Bounds<Pixels>, radius: f32, takes_wheel: bool) -> bool {
-        let Some(shows) = self.shows_tiles.get() else {
-            return false;
-        };
-        let mut wheels = self.tiles_taking_wheel.borrow_mut();
-        if shows && takes_wheel {
-            wheels.insert(tab);
-        } else {
-            wheels.remove(&tab);
-        }
-        drop(wheels);
-        self.record(format!(
-            "tile {tab} at {} {} {} {} radius {radius}",
-            f32::from(at.origin.x),
-            f32::from(at.origin.y),
-            f32::from(at.size.width),
-            f32::from(at.size.height)
-        ));
-        shows
-    }
-
-    fn end_tile(&self, tab: u64) {
-        if self.shows_tiles.get().is_some() {
-            self.tiles_taking_wheel.borrow_mut().remove(&tab);
-            self.record(format!("end tile {tab}"));
-        }
     }
 
     fn tab_to_new_window(&self, tab: u64, at: Option<Point<f32>>, grab: Point<f32>, _: &mut App) {

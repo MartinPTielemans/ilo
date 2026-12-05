@@ -592,10 +592,7 @@ const ONE_LOOK: &[&str] = &[
     "shell.rs",
     "shell/rows.rs",
     "shell/sidebar.rs",
-    "shell/task_cards/card.rs",
-    "shell/task_cards/glyph.rs",
     "dialog.rs",
-    "shell/conversation.rs",
     "shell/themes.rs",
 ];
 

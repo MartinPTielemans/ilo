@@ -670,17 +670,6 @@ impl Browser for Engine {
         });
     }
 
-    fn ask_again(&self, asked: SharedString, cx: &mut App) {
-        cx.defer(move |cx| with_overlays(move |cx| command_bar::ask_again(asked, cx), cx));
-    }
-
-    fn show_task(&self, agent: SharedString, _: &mut App) {
-        agents_core::update(move |agents, cx| {
-            agents.task_shown(&agent, cx);
-            cx.notify();
-        });
-    }
-
     fn keeps_picture(&self, tab: u64, url: &str, cx: &App) -> bool {
         browser::agents::global(cx).is_some_and(|agents| agents.read(cx).keeps_picture_at(tab, url))
     }
@@ -693,12 +682,6 @@ impl Browser for Engine {
         _: &mut App,
     ) {
         agents_core::update(move |agents, cx| agents.card_pictured(&agent, tab, picture, cx));
-    }
-
-    fn task_picture(&self, tab: u64, request: u64, _: &mut App) {
-        let width = (2. * browser::tokens::shell::conversation::PICTURE_WIDTH) as i32;
-        let height = (2. * browser::tokens::shell::conversation::PICTURE_HEIGHT) as i32;
-        unsafe { bc::bc_tab_picture(tab, request, width, height) };
     }
 
     fn show_page_dialog(&self, shown: Option<shell::ShownPageDialog>, cx: &mut App) {
@@ -1970,19 +1953,6 @@ impl Browser for Engine {
         offer::typing(self.window, cx) || boost_editor::typing(cx) || folder_preview::typing(cx)
     }
 
-    fn key_repeated(&self) -> bool {
-        #[cfg(target_os = "linux")]
-        {
-            thread_local!(static LAST_HELD: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) });
-            let held = gpui_linux::held_key().map(|(_, press)| press);
-            held.is_some() && LAST_HELD.replace(held) == held
-        }
-        #[cfg(not(target_os = "linux"))]
-        unsafe {
-            platform::host_key_repeated()
-        }
-    }
-
     fn app_active(&self) -> bool {
         #[cfg(target_os = "linux")]
         return needs_you::app_active();
@@ -2143,15 +2113,6 @@ impl Browser for Engine {
         settings::show_row(section, browser::agents::fence::HEADING.into(), cx);
     }
 
-    fn agent_access(&self, cx: &mut App) {
-        let section = browser::settings_column::Section::Access;
-        settings::show_row(section, browser::agents::tier::ACCESS.into(), cx);
-    }
-
-    fn skill(&self, name: &'static str, cx: &mut App) {
-        settings::show_skill(name, cx);
-    }
-
     fn agents_settings(&self, cx: &mut App) {
         settings::show_agents(cx);
     }
@@ -2272,14 +2233,6 @@ impl Browser for Engine {
         });
     }
 
-    fn show_tile(&self, tab: u64, at: Bounds<Pixels>, radius: f32, takes_wheel: bool) -> bool {
-        unsafe { bc::bc_tab_show_tile(tab, self.ui_view, rect(at), f64::from(radius), takes_wheel) }
-    }
-
-    fn end_tile(&self, tab: u64) {
-        unsafe { bc::bc_tab_end_tile(tab) };
-    }
-
     fn tab_to_new_window(&self, tab: u64, at: Option<Point<f32>>, grab: Point<f32>, cx: &mut App) {
         let id = self.window;
         cx.defer(move |cx| {
@@ -2360,16 +2313,6 @@ impl Browser for Engine {
                 bc::bc_profile_set_offers_to_save(profile, bc::BC_SAVE_PASSWORDS as i32, on);
             },
         }
-    }
-
-    fn archive_after(&self, space: u64) -> Option<(f64, Vec<f64>)> {
-        let after = unsafe { bc::bc_profile_archive_after(bc::bc_space_profile(space)) };
-        let after = if after == 0. {
-            unsafe { bc::bc_archive_after() }
-        } else {
-            after
-        };
-        Some((after, settings::archive_times()))
     }
 
     fn set_archive_after(&self, space: u64, seconds: f64, _: &mut App) {
@@ -2555,15 +2498,11 @@ impl Browser for Engine {
         .detach();
     }
 
-    fn quit(&self, going: Rc<dyn Fn(&mut App)>, cx: &mut App) {
+    fn quit(&self, cx: &mut App) {
         cx.defer(save_launch_picture);
         if !unsafe { bc::bc_warn_before_quitting() } || front().1.is_null() {
-            return cx.defer(move |cx| {
-                going(cx);
-                quit_because("the user's Quit, which had nothing to ask");
-            });
+            return cx.defer(|_| quit_because("the user's Quit, which had nothing to ask"));
         }
-        let also_going = going.clone();
         let question = dialog::Question {
             choice: None,
             icon: None,
@@ -2575,10 +2514,9 @@ impl Browser for Engine {
             tone: dialog::Tone::Accent,
             also: Some((
                 "Quit, and don’t ask again".into(),
-                Box::new(move |cx| {
+                Box::new(|_| {
                     log!("browser: warn before quitting off");
                     unsafe { bc::bc_set_warn_before_quitting(false) };
-                    also_going(cx);
                     quit_because("the user's Quit, answered");
                 }),
             )),
@@ -2586,8 +2524,7 @@ impl Browser for Engine {
             check: None,
             on_return: dialog::Return::Action,
         };
-        let quit = Box::new(move |_: Vec<String>, cx: &mut App| {
-            going(cx);
+        let quit = Box::new(|_: Vec<String>, _: &mut App| {
             quit_because("the user's Quit, answered");
         });
         with_overlays(move |cx| dialog::pose(None, question, quit, cx), cx);

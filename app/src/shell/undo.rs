@@ -33,7 +33,6 @@ impl What {
     pub const CLOSE_TABS: What = What::said("Close Tabs", "Tabs Closed");
     pub const CLOSE_PREVIEW: What = What::quiet("Close Link Preview");
     pub const REMOVE_TAB: What = What::said(super::rows::REMOVE_TIP, "Tab Removed");
-    pub const DISMISS_TASK: What = What::quiet("Dismiss Thread");
     pub const PIN: What = What::quiet("Pin Tab");
     pub const UNPIN: What = What::quiet("Unpin Tab");
     pub const PIN_TABS: What = What::quiet("Pin Tabs");
@@ -227,8 +226,6 @@ pub(super) enum Edit {
     Many(Vec<Edit>),
     ReopenPreview(Closed),
     ClosePreview(Closed),
-    RestoreTask(SharedString),
-    DismissTask(SharedString),
     UndeleteTask(SharedString),
     DeleteTask(SharedString),
     PutBackSuggestion(u64),
@@ -366,10 +363,7 @@ impl Edit {
                 }
             }
             Edit::ReopenPreview(closed) | Edit::ClosePreview(closed) => id(&mut closed.over),
-            Edit::RestoreTask(_)
-            | Edit::DismissTask(_)
-            | Edit::UndeleteTask(_)
-            | Edit::DeleteTask(_) => {}
+            Edit::UndeleteTask(_) | Edit::DeleteTask(_) => {}
             Edit::PutBackSuggestion(_) | Edit::RemoveSuggestion(_) => {}
             Edit::RestoreBoard { tabs, .. } => tabs.iter_mut().for_each(|tab| tab.rekey(from, to)),
             Edit::DeleteBoard { .. }
@@ -458,19 +452,6 @@ impl Edit {
                 shell.filter(true, cx);
                 let past = Box::new(past);
                 Some(Edit::RestoreThread { profile, past })
-            }
-            Edit::RestoreTask(agent) => {
-                shell
-                    .browser
-                    .task(agent.clone(), crate::agents::task::TaskAction::Restore, cx);
-                Some(Edit::DismissTask(agent))
-            }
-            Edit::DismissTask(agent) if shell.thread_runs(&agent) => None,
-            Edit::DismissTask(agent) => {
-                shell
-                    .browser
-                    .task(agent.clone(), crate::agents::task::TaskAction::Dismiss, cx);
-                Some(Edit::RestoreTask(agent))
             }
             Edit::UndeleteTask(agent) => {
                 shell
@@ -801,7 +782,6 @@ impl Shell {
         {
             self.closed_preview = None;
             self.closed_pinned = None;
-            self.closed_task = None;
         }
         self.history.stack.keep(Entry { what, edit });
         match what.toast {
@@ -930,8 +910,7 @@ impl Shell {
 
     pub(super) fn reopens_closed(&self) -> bool {
         let pinned = (self.closed_pinned.as_ref()).is_some_and(|back| self.history.holds(back));
-        self.closed_task.is_some()
-            || (self.closed_preview.as_ref()).is_some_and(|closed| self.has_tab(closed.over))
+        (self.closed_preview.as_ref()).is_some_and(|closed| self.has_tab(closed.over))
             || pinned
             || self.browser.reopens_closed()
     }
@@ -942,9 +921,6 @@ impl Shell {
     }
 
     fn reopen_last_closed(&mut self, cx: &mut Context<Self>) {
-        if let Some((agent, _)) = self.closed_task.take() {
-            return self.bring_back_task(agent, cx);
-        }
         if let Some(closed) = self.closed_preview.clone()
             && self.reopen_preview(&closed, "reopen-closed-tab", cx)
         {
@@ -963,14 +939,6 @@ impl Shell {
     }
 
     pub(super) fn bring_back_task(&mut self, agent: SharedString, cx: &mut Context<Self>) {
-        if self
-            .closed_task
-            .as_ref()
-            .is_some_and(|(closed, _)| *closed == agent)
-        {
-            self.closed_task = None;
-        }
-        self.history.forget(&Edit::RestoreTask(agent.clone()));
         self.browser
             .task(agent, crate::agents::task::TaskAction::Restore, cx);
         self.send_edit_titles(false, cx);
@@ -1451,13 +1419,6 @@ impl Shell {
             .iter()
             .map(|task| task.agent.clone())
             .collect();
-        if self
-            .closed_task
-            .as_ref()
-            .is_some_and(|(closed, _)| tasks.contains(closed))
-        {
-            self.closed_task = None;
-        }
         for agent in &tasks {
             log!("browser: remove archived task {agent}");
             self.browser

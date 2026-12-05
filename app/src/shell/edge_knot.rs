@@ -8,7 +8,6 @@ use gpui::{
 use super::Shell;
 use super::access::Accessible as _;
 use super::knot::{self, Knot};
-use crate::agents::task::Dot;
 use crate::palette::{Palette, Tone, over};
 use crate::tokens::floating::{FILL, RIM};
 use crate::tokens::palette::INK_HOVER_MIX;
@@ -23,8 +22,7 @@ pub const PRESS_GUARD: Duration = Duration::from_millis(500);
 impl Shell {
     pub(super) fn note_waiting(&mut self) {
         let homes: Vec<u64> = self.spaces.iter().map(|space| space.id).collect();
-        self.thread_waits = (self.task_cards.iter())
-            .any(|card| card.dot == Dot::Waiting && homes.contains(&card.home));
+        self.thread_waits = (self.waiting_homes.iter()).any(|home| homes.contains(home));
     }
 
     pub(super) fn edge_knot_top(&self) -> Option<f32> {

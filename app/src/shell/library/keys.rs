@@ -141,7 +141,7 @@ impl Shell {
     }
 
     fn shows_agents_page(&self) -> bool {
-        self.task_core != 0 || self.agent_page().is_some()
+        self.task_core != 0
     }
 
     pub(super) fn with_card_keys(

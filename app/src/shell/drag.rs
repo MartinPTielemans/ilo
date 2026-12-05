@@ -10,7 +10,6 @@ use super::{
     Closing, Curve, DRAG_START, Drag, Edit, FOLDER_INDENT, HeldRow, LIST_GLIDE, LIST_GLIDE_POWER,
     ListGlide, Opened, PLATE_HEIGHT, PLATE_INSET, PLATE_RADIUS, PRESS_SCALE, PRESS_TIME, Place,
     ROW_HEIGHT, ROW_PITCH, Shape, Shell, Slot, TILE_HEIGHT, TILE_RADIUS, What, files, slots,
-    task_cards,
 };
 
 const INCOMING: u64 = 0;
@@ -336,7 +335,6 @@ impl Shell {
             line: None,
             resting: None,
             onto: None,
-            onto_card: None,
             dropped: false,
             over_page: None,
             shape: Shape::new(matches!(from, Place::Favorite(_))),
@@ -459,10 +457,7 @@ impl Shell {
                     let blocks = (self.shown_space())
                         .map(|space| space.live_blocks(&pinned))
                         .unwrap_or_default();
-                    let cards = (self.shown_space())
-                        .map(|space| task_cards::blocks(&space.placed, &today))
-                        .unwrap_or_default();
-                    let layout = slots(self.list_head(), &pinned, &blocks, &today, &cards);
+                    let layout = slots(self.list_head(), &pinned, &blocks, &today);
                     ((in_pinned, index), layout[&Slot::Tab(tab)], layout)
                 })
                 .collect();
@@ -524,12 +519,7 @@ impl Shell {
         let was_onto = self.drag.as_ref().and_then(|drag| drag.onto);
         let onto = was_onto.filter(|&(row, _)| middle == Some(row));
         let onto = onto.map(|(row, _)| (row, self.left_half(row, pointer.x)));
-        let was_card = self.drag.as_ref().and_then(|drag| drag.onto_card);
-        let card = (!incoming && !over_favorites && !away)
-            .then(|| self.card_taking_back(tab, pointer.y))
-            .flatten();
-        let onto = onto.filter(|_| card.is_none());
-        let (place, line) = if onto.is_some() || card.is_some() {
+        let (place, line) = if onto.is_some() {
             (to, None)
         } else {
             (place, line)
@@ -541,7 +531,6 @@ impl Shell {
             drag.depth = depth;
             drag.line = line;
             drag.onto = onto;
-            drag.onto_card = card;
             drag.shape.turn(
                 over_favorites,
                 crate::motion::start_at(self.clock.now(), cx),
@@ -553,13 +542,6 @@ impl Shell {
             }
             None if was_onto.is_some() => log!("browser: drop onto none"),
             _ => {}
-        }
-        if card != was_card {
-            match card {
-                Some(n) => log!("browser: drop onto task {n}"),
-                None => log!("browser: drop onto task none"),
-            }
-            self.drag_detent(cx);
         }
         let entered = incoming && to == Place::List(false, usize::MAX);
         if (place != to || depth != kept_depth || onto != was_onto) && !entered {
@@ -696,30 +678,6 @@ impl Shell {
         })
     }
 
-    fn card_taking_back(&self, tab: u64, y: f32) -> Option<u64> {
-        let y = self.list_y(y);
-        let layout = self.layout();
-        let space = self.shown_space()?;
-        space.placed.iter().find_map(|placed| {
-            let top = *layout.get(&Slot::Task(placed.n))?;
-            let over = top <= y && y <= top + placed.room;
-            let kept = (self.task_cards.iter())
-                .any(|card| card.agent == placed.agent && card.kept.contains(&tab));
-            (over && kept).then_some(placed.n)
-        })
-    }
-
-    fn give_back_to_card(&mut self, n: u64, tab: u64, cx: &mut Context<Self>) {
-        let agent = (self.shown_space())
-            .and_then(|space| space.placed.iter().find(|placed| placed.n == n))
-            .map(|placed| placed.agent.clone());
-        if let Some(agent) = agent {
-            log!("browser: dragged {tab} onto task {agent}");
-            let action = crate::agents::task::TaskAction::GiveBack(tab);
-            self.browser.task(agent, action, cx);
-        }
-    }
-
     fn line_at(&self, pinned: &[u64], today: &[u64], place: Place) -> Option<f32> {
         let Place::List(in_pinned, index) = place else {
             return None;
@@ -781,12 +739,6 @@ impl Shell {
                 log!("browser: dragged {tab} to space {space} {list}");
                 self.move_to_space(tab, space, pin, cx);
             }
-            cx.notify();
-            return;
-        }
-        if let Some(n) = drag.onto_card {
-            self.settle_drag(cx);
-            self.give_back_to_card(n, tab, cx);
             cx.notify();
             return;
         }
@@ -1381,7 +1333,6 @@ impl Shell {
                     if phase == DispatchPhase::Capture {
                         moved
                             .update(cx, |shell, cx| {
-                                shell.forget_moved();
                                 shell.drag_to(event.position, cx);
                                 shell.drag_over_space_button(event.position, window, cx);
                             })

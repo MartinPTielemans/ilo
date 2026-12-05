@@ -2,24 +2,13 @@ use std::time::Instant;
 
 use gpui::{App, Hsla, Styled as _, Svg, Window};
 
-use crate::agents::task::Live;
 use crate::palette::Palette;
 use crate::tokens::mark::INK;
 use crate::tokens::shell::FAVICON_DRAWN;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Knot {
-    Working,
     Waiting,
-}
-
-impl Knot {
-    pub fn of(stoppable: bool, live: &Live) -> Option<Self> {
-        stoppable.then_some(match live.waits() {
-            false => Self::Working,
-            true => Self::Waiting,
-        })
-    }
 }
 
 #[derive(Default)]
@@ -33,13 +22,6 @@ impl Timed {
         let (_, since) = self.0.filter(|_| moves)?;
         Some(strength(now.duration_since(since).as_secs_f32()))
     }
-
-    #[cfg(test)]
-    pub fn rewind(&mut self, by: std::time::Duration) {
-        if let Some((_, since)) = &mut self.0 {
-            *since -= by;
-        }
-    }
 }
 
 pub(crate) fn moves(window: &Window, cx: &App) -> bool {
@@ -49,7 +31,7 @@ pub(crate) fn moves(window: &Window, cx: &App) -> bool {
 pub(crate) fn knot(size: f32, palette: &Palette, says: Option<Knot>, strength: Option<f32>) -> Svg {
     let ink = match says {
         Some(Knot::Waiting) => Hsla::from(palette.needs_you),
-        _ => palette.text(INK),
+        None => palette.text(INK),
     };
     inked(size, palette, ink, strength)
 }

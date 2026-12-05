@@ -72,7 +72,7 @@ fn open_clicked(id: u64, cx: &mut App) {
 }
 
 fn show_needed(window: BrowserWindow, agent: SharedString, cx: &mut App) {
-    update_window_in(window.id, cx, |shell, cx| shell.show_needed_task(agent, cx));
+    crate::woven2::open_thread(window.id, &agent, cx);
 }
 
 #[cfg(target_os = "macos")]

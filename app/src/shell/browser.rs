@@ -537,9 +537,6 @@ pub trait Browser {
     }
     fn field_window_typing(&self, cx: &mut App) -> bool;
     fn page_has_keyboard(&self, cx: &App) -> Option<bool>;
-    fn key_repeated(&self) -> bool {
-        false
-    }
     fn app_active(&self) -> bool {
         false
     }
@@ -593,8 +590,6 @@ pub trait Browser {
     }
     fn settings(&self, cx: &mut App);
     fn off_limits(&self, _cx: &mut App) {}
-    fn agent_access(&self, _cx: &mut App) {}
-    fn skill(&self, _name: &'static str, _cx: &mut App) {}
     fn agents_settings(&self, _cx: &mut App) {}
     fn shortcuts(&self, cx: &mut App);
     fn about(&self, cx: &mut App);
@@ -606,9 +601,6 @@ pub trait Browser {
     fn passwords(&self, space: u64, cx: &mut App);
     fn show_autofill(&self, tab: u64, logins: bool) -> bool;
     fn task(&self, agent: SharedString, action: crate::agents::task::TaskAction, cx: &mut App);
-    fn show_task(&self, agent: SharedString, cx: &mut App);
-    fn ask_again(&self, _asked: SharedString, _cx: &mut App) {}
-    fn task_picture(&self, tab: u64, request: u64, cx: &mut App);
     fn keeps_picture(&self, _tab: u64, _url: &str, _cx: &App) -> bool {
         false
     }
@@ -623,7 +615,7 @@ pub trait Browser {
     fn stop_agent(&self, agent: SharedString, cx: &mut App);
     fn find_next(&self, tab: u64, forward: bool, cx: &mut App);
     fn jump_to_selection(&self, tab: u64, cx: &mut App);
-    fn quit(&self, going: Rc<dyn Fn(&mut App)>, cx: &mut App);
+    fn quit(&self, cx: &mut App);
     fn new_window(&self, cx: &mut App);
     fn welcome(&self, _cx: &mut App) {}
     fn is_default_browser(&self) -> bool {
@@ -655,9 +647,6 @@ pub trait Browser {
         None
     }
     fn set_setting(&self, _space: u64, _setting: Setting, _on: bool, _cx: &mut App) {}
-    fn archive_after(&self, _space: u64) -> Option<(f64, Vec<f64>)> {
-        None
-    }
     fn set_archive_after(&self, _space: u64, _seconds: f64, _cx: &mut App) {}
     fn new_private_window(&self, cx: &mut App);
     fn new_blank_window(&self, cx: &mut App);
@@ -667,10 +656,6 @@ pub trait Browser {
         false
     }
     fn show_in_window(&self, _window: u64, _tab: u64, _cx: &mut App) {}
-    fn show_tile(&self, _tab: u64, _at: Bounds<Pixels>, _radius: f32, _takes_wheel: bool) -> bool {
-        false
-    }
-    fn end_tile(&self, _tab: u64) {}
     fn tab_to_new_window(
         &self,
         _tab: u64,

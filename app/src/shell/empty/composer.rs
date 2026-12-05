@@ -1,11 +1,7 @@
-use gpui::{
-    Bounds, Context, Entity, Hsla, Pixels, SharedString, Window, div, point, prelude::*, px, rgba,
-};
+use gpui::{Bounds, Context, Entity, Hsla, Pixels, Window, div, point, prelude::*, px, rgba};
 
-use crate::agents::task::Card;
 use crate::command_bar::CommandBar;
 use crate::palette::{Palette, Tone};
-use crate::shell::ShowStarted;
 use crate::tokens::command_bar::{REST_HEIGHT as BAR_HEIGHT, REST_WIDTH as BAR_WIDTH};
 use crate::tokens::shell::composer::*;
 
@@ -28,8 +24,6 @@ fn hung_under(chip: Option<Bounds<Pixels>>, clicked: gpui::Point<Pixels>) -> gpu
     let names = crate::menu::PADDING + crate::menu::ROW_X + crate::menu::CHECK + crate::menu::GAP;
     chip.origin + point(px(CHIP_INSET - names), chip.size.height + px(MENU_DROP))
 }
-
-pub(in crate::shell) const SETTINGS: &str = "Settings…";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Owed {
@@ -55,9 +49,7 @@ impl Shell {
                         self.page_keyboard = Some(Some(self.focus_handle.downgrade()));
                     }
                     window.focus(&self.focus_handle, cx);
-                    let users_page = self.selected != 0
-                        && self.talk_agent().is_none()
-                        && self.watched_task_page().is_none();
+                    let users_page = self.selected != 0;
                     if resting.held_for_page && users_page && !page_has {
                         self.browser.focus_page(cx);
                         log!(
@@ -104,7 +96,7 @@ impl Shell {
     }
 
     fn resting_uncovered(&self) -> bool {
-        self.rests_on_bar() && self.task_area.is_none() && self.library.is_none()
+        self.rests_on_bar() && self.library.is_none()
     }
 
     pub(in crate::shell) fn keys_to_resting(&mut self, cx: &mut Context<Self>) -> bool {
@@ -187,47 +179,6 @@ impl Shell {
                 bar.rests_in_private(private, cx);
                 bar.agents_changed(cx);
             });
-        }
-    }
-
-    pub fn bar_starting(&mut self) {
-        self.show_started = Some(ShowStarted::Asked {
-            home: self.space(),
-            over: self.selected,
-        });
-    }
-
-    pub fn composed_started(&mut self, agent: Option<SharedString>) {
-        let Some(ShowStarted::Asked { over, .. }) = self.show_started else {
-            return;
-        };
-        self.show_started = agent.map(|agent| ShowStarted::Task { agent, over });
-    }
-
-    pub(in crate::shell) fn show_started_task(
-        &mut self,
-        was: Option<&[SharedString]>,
-        cx: &mut Context<Self>,
-    ) {
-        let started = |card: &&Card| match &self.show_started {
-            Some(ShowStarted::Asked { home, .. }) => {
-                card.home == *home && was.is_some_and(|was| !was.contains(&card.agent))
-            }
-            Some(ShowStarted::Task { agent, .. }) => card.agent == *agent,
-            None => false,
-        };
-        let Some(card) = self.task_cards.iter().find(started) else {
-            return;
-        };
-        let over = self.show_started.as_ref().map_or(0, ShowStarted::over);
-        let (agent, home, space) = (card.agent.clone(), card.home, card.space);
-        if space != 0 && self.task_space(space).is_none() {
-            self.show_started = Some(ShowStarted::Task { agent, over });
-            return;
-        }
-        self.show_started = None;
-        if self.selected == over && self.space() == home {
-            self.show_task(agent, cx);
         }
     }
 

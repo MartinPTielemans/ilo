@@ -8,12 +8,10 @@ use gpui::{
 
 use super::drag::detents::shell_with;
 use super::panes::pane_frames;
-use super::task_cards::tests::card;
 use super::{
     CARD_INSET, CARD_RADIUS, Folders, Page, REVEAL_WAIT, SIDEBAR_HIDE, SPLIT_GAP, Shell, SidePanel,
     Split, recorder::Recorder,
 };
-use crate::agents::task::Dot;
 
 const VIEWPORT: Size<Pixels> = size(px(1000.), px(700.));
 
@@ -232,21 +230,6 @@ fn the_reveal_strip_is_the_resize_edge(cx: &mut TestAppContext) {
     assert!(!to(&shell, 400., 300., cx));
     assert!(!to(&shell, 2., 300., cx));
     assert!(to(&shell, 2., 304., cx), "2 points in didn't bring it out");
-}
-
-#[gpui::test]
-fn a_waiting_task_leaves_the_page_where_it_is(cx: &mut TestAppContext) {
-    let shell = shell(cx);
-    toggle(&shell, cx);
-    shell.update(cx, |shell, cx| {
-        shell.set_task_cards(vec![card(1, Dot::Working)], cx)
-    });
-    let before = frame(&shell, cx);
-    shell.update(cx, |shell, cx| {
-        shell.set_task_cards(vec![card(1, Dot::Waiting)], cx)
-    });
-    assert_eq!(frame(&shell, cx), before);
-    assert_eq!(before, (whole_window(), 0.));
 }
 
 fn developer_window(

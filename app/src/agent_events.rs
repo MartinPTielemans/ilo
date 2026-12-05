@@ -18,12 +18,6 @@ pub(crate) unsafe extern "C" fn agent_activity(
     };
     let tab = entry.tab;
     browser::agents::tools::log_activity(&agent, tab, &action, &about, &refused);
-    if refused.is_empty() {
-        let agent = SharedString::from(agent.clone());
-        update_app_later(move |cx| {
-            update_shells_in(cx, |shell, cx| shell.agent_acted(agent.clone(), tab, cx))
-        });
-    }
     if !agents_core::calling() {
         agents_core::update(move |agents, cx| {
             agents.checked(&agent, tab, &action, &refused, named.as_deref(), cx)
@@ -49,7 +43,6 @@ pub(crate) unsafe extern "C" fn agent_session_ended(
     };
     log!("browser: agent session ended {agent} {tab} {why}");
     update_app_later(move |cx| {
-        update_shells_in(cx, |shell, cx| shell.agent_session_ended(&agent, tab, cx));
         if let Some(agents) = browser::agents::global(cx) {
             agents.update(cx, |agents, cx| agents.session_ended(&agent, tab, why, cx));
         }
@@ -91,18 +84,6 @@ pub(crate) unsafe extern "C" fn agent_page_element(
         b.width,
         b.height
     );
-    let element = Bounds::new(
-        point(px(b.x as f32), px(b.y as f32)),
-        size(px(b.width as f32), px(b.height as f32)),
-    );
-    agents_core::update(move |agents, cx| {
-        let Some(tag) = agents.ref_of(request) else {
-            return;
-        };
-        update_shells_in(cx, |shell, cx| {
-            shell.agent_pointing(tab, tag.clone().into(), element, cx)
-        });
-    });
 }
 
 pub(crate) unsafe extern "C" fn tab_text(

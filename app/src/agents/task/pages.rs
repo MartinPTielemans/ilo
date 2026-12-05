@@ -3,7 +3,7 @@ use gpui::SharedString;
 use crate::agents::task::{TraceItem, TraceStep};
 
 pub(crate) enum Paged<'a> {
-    Item(usize, &'a TraceItem),
+    Item(&'a TraceItem),
     Page(Page<'a>),
 }
 
@@ -25,13 +25,13 @@ impl Page<'_> {
 
 pub(crate) fn paged(items: &[TraceItem]) -> Vec<Paged<'_>> {
     let mut paged: Vec<Paged> = Vec::new();
-    for (index, item) in items.iter().enumerate() {
+    for item in items {
         let on = match item {
             TraceItem::Step(step) => step.page.as_ref().map(|on| (step, on)),
             _ => None,
         };
         let Some((step, on)) = on else {
-            paged.push(Paged::Item(index, item));
+            paged.push(Paged::Item(item));
             continue;
         };
         match paged.last_mut() {
@@ -53,12 +53,6 @@ pub(crate) fn paged(items: &[TraceItem]) -> Vec<Paged<'_>> {
         }
     }
     paged
-}
-
-pub(super) fn split_at(paged: &[Paged], at: usize) -> Option<usize> {
-    let helper = |each: &Paged| matches!(each, Paged::Item(_, TraceItem::Helper { .. }));
-    let first = helper(paged.get(at)?) && (at == 0 || !helper(&paged[at - 1]));
-    first.then(|| paged[at..].iter().take_while(|each| helper(each)).count())
 }
 
 #[cfg(test)]
@@ -91,7 +85,7 @@ mod tests {
     fn keys(paged: &[Paged]) -> Vec<String> {
         (paged.iter())
             .map(|each| match each {
-                Paged::Item(index, _) => format!("item {index}"),
+                Paged::Item(_) => "item".to_string(),
                 Paged::Page(page) => format!(
                     "page {} [{}]",
                     page.site,
@@ -118,7 +112,7 @@ mod tests {
             keys(&paged(&items)),
             [
                 "page a.example [0 1 2]",
-                "item 3",
+                "item",
                 "page b.example [4 5]",
                 "page c.example [6]"
             ]
@@ -143,31 +137,5 @@ mod tests {
             }
             assert_eq!(shown(&items), [0, 1]);
         }
-    }
-
-    #[test]
-    fn the_split_counts_the_helpers_under_it() {
-        let helper = |key| TraceItem::Helper {
-            step: match step(key, None) {
-                TraceItem::Step(step) => step,
-                _ => unreachable!(),
-            },
-            name: "".into(),
-            tab: None,
-            began: None,
-            ended: None,
-            steps: Vec::new(),
-        };
-        let items = [
-            step(0, None),
-            helper(1),
-            helper(2),
-            helper(3),
-            step(4, None),
-            helper(5),
-        ];
-        let paged = paged(&items);
-        let splits: Vec<_> = (0..paged.len()).map(|at| split_at(&paged, at)).collect();
-        assert_eq!(splits, [None, Some(3), None, None, None, Some(1)]);
     }
 }

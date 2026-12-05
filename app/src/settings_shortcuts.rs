@@ -72,7 +72,6 @@ pub const SHORTCUTS: &[(&str, &[(&str, Keys)])] = &[
             of(Command::BackToPinnedUrl),
             of(Command::RevealTab),
             of(Command::FocusSidebar),
-            of(Command::FocusAgentQuestion),
             of(Command::FocusMenu),
             of(Command::Clear),
             of(Command::SortBySite),

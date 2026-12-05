@@ -22,7 +22,6 @@ impl Shell {
             self.toggle_sidebar(cx);
         }
         self.leave_keys("menu", cx);
-        self.leave_strip("menu", cx);
         self.take_keyboard(cx);
         self.focus_keys = true;
         self.keyed_menu = Some(from_page);

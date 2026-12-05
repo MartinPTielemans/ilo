@@ -5,9 +5,9 @@ use super::{Line, OnPage, Opens, Task, Trace, TraceItem, TraceStep};
 use crate::agents::Agents;
 use crate::agents::kept::log::Record;
 use crate::agents::lines::STOPS;
+use crate::agents::task::pages::{Page, Paged, paged};
+use crate::agents::task::words;
 use crate::agents::tools;
-use crate::shell::conversation::pages::{Page, Paged, paged};
-use crate::shell::conversation::words;
 
 impl Agents {
     pub(super) fn log_of(&self, task: &Task, cx: &App) -> Vec<Record> {
@@ -50,14 +50,14 @@ impl Agents {
                                     page.shown().map(|step| self.step_of(task, step, kept_from)),
                                 );
                             }
-                            Paged::Item(_, TraceItem::Said(text)) => {
+                            Paged::Item(TraceItem::Said(text)) => {
                                 records.push(Record::Aside(text.to_string()))
                             }
-                            Paged::Item(_, TraceItem::Step(step))
-                            | Paged::Item(_, TraceItem::Helper { step, .. }) => {
+                            Paged::Item(TraceItem::Step(step))
+                            | Paged::Item(TraceItem::Helper { step, .. }) => {
                                 records.push(self.on_its_page(task, step, cx))
                             }
-                            Paged::Item(_, TraceItem::Thinking) => {}
+                            Paged::Item(TraceItem::Thinking) => {}
                         }
                     }
                 }

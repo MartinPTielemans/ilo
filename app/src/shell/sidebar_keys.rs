@@ -5,7 +5,6 @@ use gpui::{
     prelude::*, px,
 };
 
-use super::page_ends::StripStop;
 use super::{Command, Shell, Slot, commands::Run};
 use crate::tokens::shell::{KEYED, KEYED_RING};
 
@@ -43,24 +42,10 @@ pub(super) fn bind(cx: &mut App) {
     ]);
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Ring {
-    Row(u64),
-    Card(StripStop),
-}
-
 impl Shell {
     pub(super) fn focus_sidebar(&mut self, cx: &mut Context<Self>) {
         if !self.dock(cx) && self.sidebar_hidden {
             self.toggle_sidebar(cx);
-        }
-        let card = self.shown_card();
-        if let Some(stop) =
-            card.filter(|&stop| self.card_stops().iter().any(|&(each, _)| each == stop))
-        {
-            self.take_keyboard(cx);
-            self.focus_keys = true;
-            return self.key_strip(stop, cx);
         }
         let rows = self.key_rows();
         let shown =
@@ -73,11 +58,11 @@ impl Shell {
         self.key_row(row, cx);
     }
 
-    pub(super) fn tab_in(&mut self, reverse: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn tab_in(&mut self, _reverse: bool, window: &mut Window, cx: &mut Context<Self>) {
         if !self.focus_handle.is_focused(window) {
             return cx.propagate();
         }
-        if self.tab_into_library(cx) || self.tab_into_strip(reverse, cx) {
+        if self.tab_into_library(cx) {
             return;
         }
         self.run(Command::FocusSidebar, "tab", cx);
@@ -85,7 +70,6 @@ impl Shell {
 
     pub(super) fn key_row(&mut self, row: u64, cx: &mut Context<Self>) {
         self.keyed = Some(row);
-        self.keyed_strip = None;
         self.leave_menu_keys("sidebar", cx);
         match row {
             NEW_TAB => self.scroll_to_slot(Slot::NewTab, "new tab"),
@@ -103,45 +87,33 @@ impl Shell {
             return;
         }
         let ring = self.key_ring();
-        let keyed_card = (self.keyed_strip).filter(|stop| stop.at_foot());
-        let at = match (keyed_card, self.keyed) {
-            (Some(stop), _) => ring.iter().position(|&each| each == Ring::Card(stop)),
-            (None, Some(row)) => ring.iter().position(|&each| each == Ring::Row(row)),
-            (None, None) => return cx.propagate(),
+        let at = match self.keyed {
+            Some(row) => ring.iter().position(|&each| each == row),
+            None => return cx.propagate(),
         };
         let next = match at {
             Some(at) if down => ring.get(at + 1),
             Some(at) => at.checked_sub(1).and_then(|at| ring.get(at)),
             None => ring.first(),
         };
-        match next {
-            Some(&Ring::Row(row)) => self.key_row(row, cx),
-            Some(&Ring::Card(stop)) => self.key_strip(stop, cx),
-            None => {}
+        if let Some(&row) = next {
+            self.key_row(row, cx);
         }
     }
 
-    fn key_ring(&self) -> Vec<Ring> {
-        let cards = self.card_stops();
-        if self.watched_task_page().is_some() {
-            return cards
-                .into_iter()
-                .map(|(stop, _)| Ring::Card(stop))
-                .collect();
-        }
+    fn key_ring(&self) -> Vec<u64> {
         let layout = self.layout();
         let mut top = f32::MIN;
-        let mut ring: Vec<(f32, Ring)> = (self.key_rows().into_iter())
+        let mut ring: Vec<(f32, u64)> = (self.key_rows().into_iter())
             .map(|row| {
                 let slot = match row {
                     NEW_TAB => Slot::NewTab,
                     row => Slot::Tab(row),
                 };
                 top = layout.get(&slot).copied().unwrap_or(top);
-                (top, Ring::Row(row))
+                (top, row)
             })
             .collect();
-        ring.extend(cards.into_iter().map(|(stop, top)| (top, Ring::Card(stop))));
         ring.sort_by(|a, b| a.0.total_cmp(&b.0));
         ring.into_iter().map(|(_, stop)| stop).collect()
     }
@@ -239,9 +211,6 @@ impl Shell {
         if self.key_open_menu(cx) {
             return;
         }
-        if let Some(stop) = self.keyed_strip {
-            return self.key_strip_show(stop, cx);
-        }
         if let Some(folder) = self.keyed.filter(|&row| self.is_folder(row)) {
             return self.key_fold(folder, !self.folder_open(folder), cx);
         }
@@ -262,9 +231,6 @@ impl Shell {
         if self.keyed_menu.is_some() {
             return self.give_back_menu_keys("escape", cx);
         }
-        if self.keyed_strip.is_some() {
-            return self.leave_strip("escape", cx);
-        }
         if self.keyed.is_none() {
             return cx.propagate();
         }
@@ -283,7 +249,6 @@ impl Shell {
         let gone = self.sidebar_hidden || self.library.is_some() || self.page_fullscreen;
         if gone {
             self.leave_keys("sidebar", cx);
-            self.leave_strip("sidebar", cx);
             self.leave_menu_keys("sidebar", cx);
         }
         if let Some(keyed) = self.keyed {
@@ -296,18 +261,11 @@ impl Shell {
         } else {
             self.keyed_rows.clear();
         }
-        if let Some(stop) = self.keyed_strip
-            && !self.ring_stops(cx).contains(&Some(stop))
-            && !self.card_stops().iter().any(|&(each, _)| each == stop)
-        {
-            self.leave_strip("strip", cx);
-        }
         let ringed = self.ring_up();
         if std::mem::take(&mut self.focus_keys) && ringed {
             window.focus(&self.sidebar_keys, cx);
         } else if ringed && !self.sidebar_keys.is_focused(window) {
             self.leave_keys("focus", cx);
-            self.leave_strip("focus", cx);
             self.leave_menu_keys("focus", cx);
         }
         let ringed = self.ring_up();
@@ -317,7 +275,7 @@ impl Shell {
     }
 
     fn ring_up(&self) -> bool {
-        self.keyed.is_some() || self.keyed_strip.is_some() || self.keyed_menu.is_some()
+        self.keyed.is_some() || self.keyed_menu.is_some()
     }
 
     pub(super) fn with_keys(

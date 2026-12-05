@@ -9,7 +9,7 @@ use super::{
     FILTER_CHEVRON, FILTER_PAD_RIGHT, HEADING_BOTTOM, HEADING_HEIGHT, HEADING_TOP, Item,
     SEARCH_HEIGHT, SEARCH_RIGHT, SEARCH_TOP,
 };
-use crate::agents::task::{ArchivedTask, Card, Dot, Word};
+use crate::agents::task::{ArchivedTask, Dot};
 use crate::product::PRODUCT;
 use crate::shell::recorder::Recorder;
 use crate::shell::{Folders, Section, Shell};
@@ -35,36 +35,6 @@ fn task(n: u64, ended: f64) -> ArchivedTask {
         ended,
         pages: "1 page".into(),
         home: 0,
-    }
-}
-
-fn card() -> Card {
-    Card {
-        kept_picture: None,
-        agent: "task-1".into(),
-        home: 1,
-        space: 101,
-        name: "Claude".into(),
-        replies: true,
-        title: "Lisbon museum hours".into(),
-        unnamed: false,
-        status: "Most open at 10".into(),
-        steps: Vec::new(),
-        last_tab: None,
-        line: None,
-        ended_at: None,
-        asks: false,
-        dot: Dot::Done,
-        wait: Default::default(),
-        word: Word::for_dot(Dot::Done),
-        pages: Vec::new(),
-        tier: Default::default(),
-        question: None,
-        open: Vec::new(),
-        page_steps: Vec::new(),
-        retry: false,
-        fix: None,
-        kept: Vec::new(),
     }
 }
 
@@ -194,35 +164,14 @@ fn an_archived_threads_knot_and_title_stand_where_a_closed_tabs_do(cx: &mut Test
 }
 
 #[gpui::test]
-fn a_click_brings_a_task_back_with_its_conversation(cx: &mut TestAppContext) {
+fn a_click_brings_a_task_back(cx: &mut TestAppContext) {
     let (shell, host, cx) = archive(cx);
-    shell.update(cx, |shell, cx| {
-        shell.keep(
-            super::What::DISMISS_TASK,
-            Some(super::Edit::RestoreTask("task-1".into())),
-            cx,
-        )
-    });
     cx.simulate_click(row(1), Modifiers::none());
     cx.run_until_parked();
     assert_eq!(host.take(), ["task task-1 Restore"]);
     assert!(
         !shell.read_with(cx, |shell, _| shell.library_open),
         "the Library stayed open"
-    );
-    shell.update(cx, |shell, cx| shell.set_task_cards(vec![card()], cx));
-    cx.run_until_parked();
-    assert!(
-        host.take().contains(&"show task task-1".to_string()),
-        "its conversation didn't open"
-    );
-    assert_eq!(
-        shell.read_with(cx, |shell, _| shell.talk_agent()),
-        Some("task-1".into())
-    );
-    assert!(
-        !shell.update(cx, |shell, cx| shell.undo(cx)),
-        "⌘Z dismissed it again"
     );
 }
 

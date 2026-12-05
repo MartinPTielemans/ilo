@@ -798,7 +798,6 @@ fn start_reading(now: bool, cx: &mut App) {
     cx.set_global(GlobalAgents(made.clone()));
     cx.observe(&made, |agents, cx| {
         crate::broom_host::agents_changed(cx);
-        let status = agents.read(cx).status();
         let cards = agents.read(cx).shown_cards(cx);
         let when = agents.read(cx).notify();
         browser::needs_you::follow(&cards, when, cx);
@@ -818,12 +817,14 @@ fn start_reading(now: bool, cx: &mut App) {
             );
         }
         let archived = agents.read(cx).archived_tasks(cx);
-        let kept = agents.read(cx).kept_cards(cx);
         let shells: Vec<_> = WINDOWS
             .with_borrow(|windows| windows.iter().map(|window| window.shell.clone()).collect());
-        let conversation = |agent: &str, cx: &App| agents.read(cx).conversation(agent, cx);
         let stood = agents.read(cx).past_stand_ins();
-        browser::shell::send_agents(status, cards, archived, kept, conversation, &shells, cx);
+        let waiting = (cards.iter())
+            .filter(|card| card.dot == browser::agents::task::Dot::Waiting)
+            .map(|card| card.home)
+            .collect();
+        browser::shell::send_agents(archived, waiting, &shells, cx);
         browser::shell::send_past_stand_ins(&stood, &shells, cx);
         browser::command_bar::task_agents_changed(cx);
     })

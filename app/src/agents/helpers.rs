@@ -527,7 +527,7 @@ impl Agents {
             Out::Ended(Some(failure)) => ended_badly(&failure_words(&name, cli, failure)),
             Out::Refused(why) => {
                 log!("browser: strand {strand} ended as {why}");
-                use crate::shell::conversation::words;
+                use crate::agents::task::words;
                 let (said, _) = words::head(&IloKind::NotOurTools, &name);
                 ended_badly(&format!("{PRODUCT} {said}."))
             }

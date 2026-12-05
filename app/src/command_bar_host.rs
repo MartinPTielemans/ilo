@@ -215,23 +215,9 @@ impl command_bar::Host for Bar {
         agents_core::update(|agents, cx| agents.task_ask_shown(cx));
     }
 
-    fn asking(&self, shown: bool, cx: &mut App) {
+    fn asking(&self, shown: bool, _: &mut App) {
         if shown {
             agents_core::update(|agents, cx| agents.task_ask_shown(cx));
-            let front = front().0;
-            let shells: Vec<_> = WINDOWS.with_borrow(|windows| {
-                windows
-                    .iter()
-                    .map(|window| (window.id == front, window.shell.clone()))
-                    .collect()
-            });
-            for (shown, shell) in shells {
-                shell
-                    .update(cx, |shell, cx| shell.set_ask_slot(shown, cx))
-                    .ok();
-            }
-        } else {
-            update_shells_in(cx, |shell, cx| shell.set_ask_slot(false, cx));
         }
     }
 
@@ -249,43 +235,12 @@ impl command_bar::Host for Bar {
     ) {
         let agent = agent.to_string();
         let window = front().0;
-        let still = browser::motion::still(cx);
-        let from = rgba_u32(browser::palette::current(cx).overlay);
-        let folded = match update_window_in(window, cx, |shell, _| shell.fold_target()).flatten() {
-            Some((to, radius, fill)) => {
-                use browser::tokens::shell::task::motion::{CROSSFADE, FOLD, FOLD_FADE};
-                let fade = if still { CROSSFADE } else { FOLD_FADE };
-                unsafe {
-                    platform::host_fold_overlay(
-                        COMMAND_BAR,
-                        f32::from(to.origin.x).into(),
-                        f32::from(to.origin.y).into(),
-                        f32::from(to.size.width).into(),
-                        f32::from(to.size.height).into(),
-                        radius.into(),
-                        from,
-                        rgba_u32(fill.into()),
-                        FOLD.into(),
-                        fade.into(),
-                        still,
-                    )
-                }
-            }
-            None => {
-                unsafe { platform::host_hide_overlay(COMMAND_BAR) };
-                false
-            }
-        };
-        update_window_in(window, cx, |shell, cx| {
-            shell.command_bar_dismissed(cx);
-            shell.fold_started(folded, cx);
-            shell.bar_starting();
-        });
+        unsafe { platform::host_hide_overlay(COMMAND_BAR) };
+        update_window_in(window, cx, |shell, cx| shell.command_bar_dismissed(cx));
         start_thread(
             &agent,
             asked,
             (tier, model, effort, files, tabs, pictures),
-            window,
             cx,
         );
     }
@@ -303,13 +258,10 @@ impl command_bar::Host for Bar {
         cx: &mut App,
     ) {
         let agent = agent.to_string();
-        let window = front().0;
-        update_window_in(window, cx, |shell, _| shell.bar_starting());
         start_thread(
             &agent,
             asked,
             (tier, model, effort, files, tabs, pictures),
-            window,
             cx,
         );
     }
@@ -393,7 +345,6 @@ fn start_thread(
         browser::agents::task::handed::Picked,
         Vec<browser::agents::picture::Picture>,
     ),
-    window: bc::bc_id,
     cx: &mut App,
 ) {
     let home = front_space(cx);
@@ -405,7 +356,7 @@ fn start_thread(
             None => agents.loop_road(&agent, model.as_deref()),
         };
         let Some(road) = road else {
-            return update_shells_in(cx, |shell, cx| shell.set_ask_slot(false, cx));
+            return;
         };
         let start = browser::agents::task::Start {
             tier,
@@ -423,16 +374,5 @@ fn start_thread(
         if let (Some(cli), true) = (cli, started.is_some()) {
             agents.remember_start(home, cli, tier, model, effort);
         }
-        update_window_in(window, cx, |shell, _| {
-            shell.composed_started(started.clone().map(Into::into))
-        });
-        if started.is_none() {
-            update_shells_in(cx, |shell, cx| shell.set_ask_slot(false, cx));
-        }
     });
-}
-
-pub(crate) fn rgba_u32(color: gpui::Rgba) -> u32 {
-    let byte = |value: f32| (value.clamp(0., 1.) * 255.).round() as u32;
-    byte(color.r) << 24 | byte(color.g) << 16 | byte(color.b) << 8 | byte(color.a)
 }

@@ -83,12 +83,7 @@ impl Shell {
         if self.window_watches.is_empty() {
             self.window_watches = vec![
                 cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
-                cx.observe_window_activation(window, |shell, window, cx| {
-                    if !window.is_window_active() {
-                        shell.ilo_keys_window_inactive(cx);
-                    }
-                    cx.notify()
-                }),
+                cx.observe_window_activation(window, |_, _, cx| cx.notify()),
             ];
         }
     }

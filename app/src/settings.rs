@@ -84,10 +84,6 @@ const ARCHIVE_AFTER: [(&str, f64); 5] = [
 
 const ARCHIVE_NEVER: f64 = -1.;
 
-pub(crate) fn archive_times() -> Vec<f64> {
-    ARCHIVE_AFTER.iter().map(|&(_, seconds)| seconds).collect()
-}
-
 const PAGE_ZOOM: [(&str, f64); 11] = [
     ("50%", 0.5),
     ("67%", 2. / 3.),
@@ -1150,21 +1146,6 @@ pub fn show_row(section: Section, row: SharedString, cx: &mut App) {
         window
             .update(cx, |settings, window, cx| {
                 settings.show_found(section, row, window, cx)
-            })
-            .ok();
-    });
-}
-
-pub fn show_skill(name: &'static str, cx: &mut App) {
-    cx.defer(move |cx| {
-        show_now(cx);
-        let Some(window) = cx.try_global::<SettingsWindow>().map(|settings| settings.0) else {
-            return;
-        };
-        window
-            .update(cx, |settings, window, cx| {
-                settings.notes_opened.insert(name);
-                settings.show_found(Section::Access, name.into(), window, cx)
             })
             .ok();
     });

@@ -905,45 +905,45 @@ mod tests {
     #[test]
     fn a_commands_key_shows_as_its_platform_has_it() {
         let keys = UserKeys::default();
-        let focus = Command::FocusAgentQuestion;
-        assert_eq!(keys.label_on(focus, true).as_deref(), Some("Alt+Shift+A"));
-        assert_eq!(keys.label_on(focus, false).as_deref(), Some("⌥⇧⌘A"));
-        assert_eq!(keys.chips_on(focus, true), keystroke_keys("ctrl-shift-a"));
+        let library = Command::ViewLibrary;
         assert_eq!(
-            keys.chips_on(focus, false),
-            keystroke_keys("alt-shift-cmd-a")
+            keys.label_on(library, true).as_deref(),
+            Some("Ctrl+Shift+L")
         );
+        assert_eq!(keys.label_on(library, false).as_deref(), Some("⇧⌘L"));
+        assert_eq!(keys.chips_on(library, true), ["⇧", "⌘", "L"]);
+        assert_eq!(keys.chips_on(library, false), ["⇧", "⌘", "L"]);
     }
 
     #[test]
     fn a_recorded_key_shows_where_it_runs() {
         let mut keys = UserKeys::default();
-        let focus = Command::FocusAgentQuestion;
-        keys.set_key(focus, 0, vec!["ctrl-shift-a".into()])
+        let library = Command::ViewLibrary;
+        keys.set_key(library, 0, vec!["ctrl-alt-l".into()])
             .expect("the key was refused");
-        assert_eq!(keys.command_for("ctrl-shift-a", false), Some(focus));
-        assert_eq!(keys.shown_keys(focus), [["ctrl-shift-a"]]);
-        assert_eq!(keys.chips(focus), keystroke_keys("ctrl-shift-a"));
+        assert_eq!(keys.command_for("ctrl-alt-l", false), Some(library));
+        assert_eq!(keys.shown_keys(library), [["ctrl-alt-l"]]);
+        assert_eq!(keys.chips(library), keystroke_keys("ctrl-alt-l"));
     }
 
     #[test]
     fn a_changed_key_takes_no_other_platforms_key() {
         let mut keys = UserKeys::default();
-        let focus = Command::FocusAgentQuestion;
-        keys.set_key(focus, 0, vec!["ctrl-alt-k".into()])
+        let library = Command::ViewLibrary;
+        keys.set_key(library, 0, vec!["ctrl-alt-k".into()])
             .expect("the key was refused");
-        assert_eq!(keys.keys(focus), ["ctrl-alt-k"]);
-        assert_eq!(keys.command_for("ctrl-shift-a", false), None);
+        assert_eq!(keys.keys(library), ["ctrl-alt-k"]);
+        assert_eq!(keys.command_for("shift-cmd-l", false), None);
     }
 
     #[test]
     fn the_other_platforms_keys_run_nothing_on_the_mac() {
         let keys = UserKeys::default();
         assert_eq!(keys.command_for("shift-escape", false), None);
-        assert_eq!(keys.command_for("ctrl-shift-a", false), None);
+        assert_eq!(keys.command_for("ctrl-shift-l", false), None);
         assert_eq!(
-            keys.command_for("alt-shift-cmd-a", false),
-            Some(Command::FocusAgentQuestion)
+            keys.command_for("shift-cmd-l", false),
+            Some(Command::ViewLibrary)
         );
     }
 

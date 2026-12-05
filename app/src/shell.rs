@@ -14,9 +14,9 @@ use gpui::{
     AnyElement, App, BackgroundExecutor, Bounds, BoxShadow, Context, CursorStyle, DispatchPhase,
     Entity, FocusHandle, Focusable, FontWeight, Global, HitboxBehavior, Hsla, Image,
     ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
-    MouseUpEvent, PathBuilder, Pixels, Point, ResizeEdge, Rgba, Role, ScrollHandle, SharedString,
-    Size, Subscription, Task, Window, WindowTextSystem, canvas, div, point, prelude::*, px, rgb,
-    rgba, size, svg,
+    MouseUpEvent, Pixels, Point, ResizeEdge, Rgba, Role, ScrollHandle, SharedString, Size,
+    Subscription, Task, Window, WindowTextSystem, canvas, div, point, prelude::*, px, rgb, rgba,
+    svg,
 };
 
 use crate::{
@@ -28,8 +28,9 @@ use crate::{
 };
 
 mod access;
-mod agent_bar;
+mod agent_feed;
 mod agent_pointer;
+mod agent_spaces;
 #[cfg(test)]
 mod app_menu_tests;
 mod arrange;
@@ -65,7 +66,6 @@ mod clean_link;
 mod close_tab;
 mod command_names;
 mod commands;
-pub(crate) mod conversation;
 #[cfg(test)]
 mod copy_tests;
 mod display_face;
@@ -109,7 +109,6 @@ mod little;
 #[cfg(test)]
 mod little_tests;
 mod live_folders;
-mod live_tiles;
 mod media_player;
 mod menu_bar;
 mod menu_keys;
@@ -139,18 +138,15 @@ mod side_tests;
 mod sort_folders;
 #[cfg(test)]
 mod space_order_tests;
+mod status_mark;
 mod tab_picks;
-mod task_cards;
-#[cfg(test)]
-mod today_line_tests;
-#[cfg(test)]
 #[cfg(test)]
 mod undo_tests;
 #[cfg(test)]
 mod window_corner_tests;
 #[cfg(test)]
 mod window_move_tests;
-pub use conversation::{bind_keys as bind_conversation_keys, send_agents, send_past_stand_ins};
+pub use agent_feed::{send_agents, send_past_stand_ins};
 mod picture;
 mod recent_downloads;
 mod recent_tabs;
@@ -159,7 +155,6 @@ mod recent_tabs_tests;
 #[cfg(test)]
 pub(crate) mod recorder;
 mod return_mark;
-mod ring;
 mod rows;
 mod safe_start;
 mod scripting;
@@ -182,7 +177,6 @@ pub(crate) mod swap;
 mod swipe;
 #[cfg(test)]
 mod tab_background_tests;
-mod task_area;
 mod themes;
 mod tile_theme;
 mod trace;
@@ -208,8 +202,7 @@ pub use commands::{
     BAR_ROWS, BAR_TABS_SHOWN, BarCommand, BarSpace, BarTab, CancelName, Command, KEY_CONTEXT,
     KeepName, Match, Run, agents_page_shown, bar_commands, bind_keys, copy_from_bar,
     copy_url_of_preview, find_commands, key_name, keystroke_keys, keystroke_label, menu_item,
-    pane_added, pressed_label, run_from_bar, shown_tab, task_page_shown, window_became_key,
-    with_named_rows,
+    pane_added, pressed_label, run_from_bar, shown_tab, window_became_key, with_named_rows,
 };
 pub use display_face::{display_text, display_text_weighted};
 pub use drag::{WindowDragEnd, dropped_urls};
@@ -355,12 +348,10 @@ use crate::tokens::shell::{TILE_MARK, TILE_MARK_INSET};
 const ICONLESS_NAME_X: f32 = FAVICON_X + (FAVICON_SIZE - FAVICON_DRAWN) / 2.;
 use crate::tokens::shell::SPACE_ICON_SLOT;
 const SPACE_ICON_X: f32 = FAVICON_X + FAVICON_SIZE / 2. - SPACE_ICON_SLOT / 2.;
-use crate::tokens::shell::ICON_PLACEHOLDER_LINE;
 use crate::tokens::shell::PINNED_CARET;
 use crate::tokens::shell::PINNED_CARET_GAP;
 use crate::tokens::shell::PINNED_CARET_PLATE;
 use crate::tokens::shell::{SPACE_DONE_HEIGHT, SPACE_DONE_WIDTH, SPACE_MORE, SPACE_MORE_INSET};
-const ICON_PLACEHOLDER_DASH: (f32, f32) = (4., 2.);
 const SPACE_ICON_TEXT: f32 = EMOJI_SIZE;
 use crate::tokens::shell::FOLDER_INDENT;
 use crate::tokens::shell::LIST_TRAIL;
@@ -561,7 +552,6 @@ struct Space {
     shown: u64,
     peeked: Vec<u64>,
     live_rooms: HashMap<u64, live_folders::LiveLayout>,
-    placed: Vec<task_cards::Placed>,
 }
 
 impl Space {
@@ -772,13 +762,12 @@ impl Space {
     }
 
     fn has_today(&self) -> bool {
-        !self.today.is_empty() || !self.placed.is_empty()
+        !self.today.is_empty()
     }
 
     fn slots(&self, head: f32) -> HashMap<Slot, f32> {
         let (pinned, today) = self.rows();
-        let cards = task_cards::blocks(&self.placed, &today);
-        slots(head, &pinned, &self.live_blocks(&pinned), &today, &cards)
+        slots(head, &pinned, &self.live_blocks(&pinned), &today)
     }
 
     fn live_blocks(&self, pinned: &[u64]) -> Vec<(usize, u64, usize, f32)> {
@@ -855,7 +844,6 @@ enum Slot {
     Divider,
     NewTab,
     Live(u64, usize),
-    Task(u64),
 }
 
 #[derive(Clone, Copy)]
@@ -948,7 +936,6 @@ struct Drag {
     line: Option<f32>,
     resting: Option<(u64, Task<()>)>,
     onto: Option<(u64, bool)>,
-    onto_card: Option<u64>,
     dropped: bool,
     over_page: Option<split_targets::OverPage>,
     shape: Shape,
@@ -1063,20 +1050,6 @@ enum Switch {
     Tab(u64),
 }
 
-#[derive(Clone, Debug, PartialEq)]
-enum ShowStarted {
-    Asked { home: u64, over: u64 },
-    Task { agent: SharedString, over: u64 },
-}
-
-impl ShowStarted {
-    fn over(&self) -> u64 {
-        match self {
-            ShowStarted::Asked { over, .. } | ShowStarted::Task { over, .. } => *over,
-        }
-    }
-}
-
 pub struct Shell {
     browser: Rc<dyn Browser>,
     focus_handle: FocusHandle,
@@ -1095,7 +1068,6 @@ pub struct Shell {
     profiles: Vec<(u64, SharedString)>,
     tabs: HashMap<u64, Tab>,
     breath: Breath,
-    agents_at: HashMap<SharedString, u64>,
     selected: u64,
     recent: Vec<u64>,
     walked: Option<u64>,
@@ -1153,7 +1125,6 @@ pub struct Shell {
     sidebar_keys: FocusHandle,
     focus_keys: bool,
     keyed_drawn: Rc<Cell<Option<(u64, Bounds<Pixels>)>>>,
-    keyed_strip: Option<page_ends::StripStop>,
     keyed_menu: Option<bool>,
     menu_ring_drawn: Rc<Cell<bool>>,
     page_ends: page_ends::PageEnds,
@@ -1197,7 +1168,6 @@ pub struct Shell {
     wheel_paged: Option<Instant>,
     hovered_favicon: Option<u64>,
     a11y: bool,
-    task_told: Option<(usize, SharedString)>,
     drawn_hover: (Option<Row>, Option<u64>, &'static str),
     history: undo::History,
     undo_offered: bool,
@@ -1266,7 +1236,6 @@ pub struct Shell {
     drop_targets_shown: bool,
     content_scale: split_targets::ContentScale,
     content_scale_told: f32,
-    agent_pointer: Option<agent_pointer::AgentPointer>,
     link_over: Option<split_targets::LinkOver>,
     pane_corner: (f32, f32, f32),
     archive: Vec<Archived>,
@@ -1327,30 +1296,17 @@ pub struct Shell {
     pair_wants_keyboard: bool,
     cast: Option<(u64, Cast)>,
     cast_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
-    task_cards: Vec<crate::agents::task::Card>,
-    edge_knot_since: Option<Instant>,
+    waiting_homes: Vec<u64>,
     thread_waits: bool,
+    edge_knot_since: Option<Instant>,
     edge_knot_at: Option<(f32, f32, bool)>,
     edge_knot_sign: knot::Timed,
     edge_knot_moving: bool,
-    task_list: task_cards::TaskList,
-    closed_task: Option<(SharedString, f64)>,
     archived_tasks: Vec<crate::agents::task::ArchivedTask>,
     agent_history: Vec<crate::agent_history::Past>,
     past_stand_ins: Vec<(String, SharedString)>,
-    show_restored: Option<SharedString>,
-    show_started: Option<ShowStarted>,
-    kept_cards: Vec<crate::agents::task::Card>,
-    talk: Option<conversation::Talk>,
-    drafts: HashMap<SharedString, conversation::Draft>,
-    focus_talk: bool,
-    agent_status: Vec<crate::agents::Status>,
     task_spaces: Vec<Space>,
-    task_area: Option<task_area::TaskArea>,
-    task_closing: Option<task_area::Closing>,
     task_core: u64,
-    task_live_logged: Option<u64>,
-    task_page_at: Rc<Cell<Option<Bounds<Pixels>>>>,
     own_plane_at: Cell<Option<Bounds<Pixels>>>,
     media_dismissed: HashSet<u64>,
     media_logged: RefCell<Vec<u64>>,
@@ -1469,7 +1425,6 @@ impl Shell {
             profiles: Vec::new(),
             tabs: HashMap::new(),
             breath: Breath::default(),
-            agents_at: HashMap::new(),
             recent: Vec::new(),
             walked: None,
             held: None,
@@ -1527,7 +1482,6 @@ impl Shell {
             sidebar_keys: cx.focus_handle(),
             focus_keys: false,
             keyed_drawn: Rc::default(),
-            keyed_strip: None,
             keyed_menu: None,
             menu_ring_drawn: Rc::default(),
             page_ends: Default::default(),
@@ -1571,7 +1525,6 @@ impl Shell {
             wheel_paged: None,
             hovered_favicon: None,
             a11y: false,
-            task_told: None,
             drawn_hover: (None, None, "0"),
             history: undo::History::default(),
             undo_offered: false,
@@ -1640,7 +1593,6 @@ impl Shell {
             drop_targets_shown: false,
             content_scale: Default::default(),
             content_scale_told: 1.,
-            agent_pointer: None,
             link_over: None,
             pane_corner: (0., 0., 0.),
             archive: Vec::new(),
@@ -1701,30 +1653,17 @@ impl Shell {
             cast: None,
             cast_drawn: Rc::default(),
             question_settling: RefCell::default(),
-            task_cards: Vec::new(),
-            edge_knot_since: None,
+            waiting_homes: Vec::new(),
             thread_waits: false,
+            edge_knot_since: None,
             edge_knot_at: None,
             edge_knot_sign: knot::Timed::default(),
             edge_knot_moving: false,
-            task_list: task_cards::TaskList::default(),
-            closed_task: None,
             archived_tasks: Vec::new(),
             agent_history: Vec::new(),
             past_stand_ins: Vec::new(),
-            show_restored: None,
-            show_started: None,
-            kept_cards: Vec::new(),
-            talk: None,
-            drafts: HashMap::new(),
-            focus_talk: false,
-            agent_status: Vec::new(),
             task_spaces: Vec::new(),
-            task_area: None,
-            task_closing: None,
             task_core: 0,
-            task_live_logged: None,
-            task_page_at: Rc::default(),
             own_plane_at: Cell::default(),
             media_dismissed: HashSet::new(),
             media_logged: RefCell::default(),
@@ -1835,7 +1774,6 @@ impl Shell {
             shown: 0,
             peeked: Vec::new(),
             live_rooms: Default::default(),
-            placed: Vec::new(),
         }];
         shell
     }
@@ -1886,7 +1824,6 @@ impl Shell {
             shown: 0,
             peeked: Vec::new(),
             live_rooms: Default::default(),
-            placed: Vec::new(),
         }];
         shell
     }
@@ -1972,10 +1909,8 @@ impl Shell {
 
     fn layout(&self) -> HashMap<Slot, f32> {
         let head = self.list_head();
-        self.shown_space().map_or_else(
-            || slots(head, &[], &[], &[], &[]),
-            |space| space.slots(head),
-        )
+        self.shown_space()
+            .map_or_else(|| slots(head, &[], &[], &[]), |space| space.slots(head))
     }
 
     pub(super) fn favorite_split(&self, tab: u64) -> Option<&Split> {
@@ -2151,7 +2086,7 @@ impl Shell {
         }
         self.page_held = None;
         let (frame, radius) = self.page_frame(viewport);
-        Some((self.task_page_frame(frame, viewport), radius))
+        Some((frame, radius))
     }
 
     fn lay_out_page(&mut self, cx: &mut Context<Self>) {
@@ -2350,7 +2285,6 @@ impl Shell {
                         shown: 0,
                         peeked: Vec::new(),
                         live_rooms: Default::default(),
-                        placed: Vec::new(),
                     };
                 };
                 if space.name != name {
@@ -2392,7 +2326,6 @@ impl Shell {
                     shown: space.shown,
                     peeked: std::mem::take(&mut space.peeked),
                     live_rooms: std::mem::take(&mut space.live_rooms),
-                    placed: std::mem::take(&mut space.placed),
                 }
             })
             .collect();
@@ -2416,8 +2349,6 @@ impl Shell {
         if filled {
             self.toast_spaces(made, cx);
         }
-        self.task_spaces_changed(cx);
-        self.place_cards(cx);
         self.update_menus(cx);
         self.update_title(cx);
         cx.notify();
@@ -2442,9 +2373,6 @@ impl Shell {
     }
 
     pub fn set_space(&mut self, space: u64, cx: &mut Context<Self>) {
-        if space != self.space() {
-            self.show_started = None;
-        }
         if self.close_waits.is_some_and(|(waits, _)| waits != space) {
             self.close_waits = None;
         }
@@ -2530,7 +2458,6 @@ impl Shell {
         self.update_menus(cx);
         self.update_title(cx);
         self.history_space_shown(cx);
-        self.card_space_shown(cx);
         cx.notify();
     }
 
@@ -2557,8 +2484,7 @@ impl Shell {
             .filter(|&tab| listed.insert(tab))
             .collect();
         entry.pinned = pinned;
-        let was = std::mem::replace(&mut entry.today, today);
-        task_cards::stand_again(&mut entry.placed, &was, &entry.today);
+        entry.today = today;
         for split in &splits {
             let was = entry
                 .splits
@@ -2742,11 +2668,6 @@ impl Shell {
             self.tabs.remove(&tab);
             crate::hover_card::forget(tab, cx);
         }
-        self.agents_at.retain(|_, tab| {
-            spaces.iter().chain(task_spaces).any(|space| {
-                !space.agent.is_empty() && (space.pinned.contains(tab) || space.today.contains(tab))
-            })
-        });
         self.crash_cards.retain(|tab, _| open(tab));
         self.forget_switches(open, cx);
         self.recent.retain(open);
@@ -2802,9 +2723,6 @@ impl Shell {
     }
 
     pub fn set_selected(&mut self, tab: u64, cx: &mut Context<Self>) {
-        if (self.show_started.as_ref()).is_some_and(|started| started.over() != tab) {
-            self.show_started = None;
-        }
         let close_waits = self.close_waits.take();
         if self.task_tab_shown(tab, cx) {
             return;
@@ -2963,7 +2881,7 @@ impl Shell {
     }
 
     fn shown_has_plate(&self) -> bool {
-        !self.new_tab && self.task_area.is_none()
+        !self.new_tab
     }
 
     fn shown(&mut self, tab: u64, cx: &mut App) {
@@ -3185,9 +3103,6 @@ impl Shell {
         if developer_changed || (url_changed && self.today().contains(&tab)) {
             self.update_menus(cx);
         }
-        if sounded {
-            self.talk_redraw(cx);
-        }
         if let Some(url) = committed {
             self.live_page_committed(tab, &url, cx);
         }
@@ -3340,24 +3255,6 @@ impl Shell {
         self.spaces.iter().find(|space| space.id == self.space)
     }
 
-    pub fn agent_acted(&mut self, agent: SharedString, tab: u64, cx: &mut Context<Self>) {
-        let before = self.agents_at.insert(agent.clone(), tab);
-        if before != Some(tab) {
-            log!("browser: agent {agent} at work in {tab}");
-            for tab in before.into_iter().chain([tab]) {
-                self.tab_changed(tab, true, cx);
-            }
-        }
-    }
-
-    pub fn agent_session_ended(&mut self, agent: &str, tab: u64, cx: &mut Context<Self>) {
-        if self.agents_at.get(agent) == Some(&tab) {
-            self.agents_at.remove(agent);
-            log!("browser: agent {agent} done in {tab}");
-            self.tab_changed(tab, true, cx);
-        }
-    }
-
     fn show_space_at(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
         if let Some(space) = index.and_then(|index| self.spaces.get(index)) {
             self.show_space(space.id, cx);
@@ -3365,9 +3262,6 @@ impl Shell {
     }
 
     fn show_space(&mut self, space: u64, cx: &mut Context<Self>) {
-        if self.task_area.is_some() {
-            self.leave_task_area(cx);
-        }
         if space == self.space {
             return;
         }
@@ -3379,9 +3273,6 @@ impl Shell {
     fn select(&mut self, tab: u64, cx: &mut Context<Self>) {
         self.close_waits = None;
         let core_away = self.task_core != 0;
-        if self.task_select(tab, cx) {
-            return;
-        }
         if self.tab_asked() == tab && !self.pictured(tab) && !core_away {
             return;
         }
@@ -3826,7 +3717,6 @@ impl Render for Shell {
         }
         self.step_keys(window, cx);
         self.step_keyed_drawn();
-        self.focus_talk(window, cx);
         self.focus_pair(window, cx);
         let drawn = self
             .renaming
@@ -3886,8 +3776,6 @@ impl Render for Shell {
         self.step_library(window, cx);
         self.step_new_space(window);
         self.step_flight(window, cx);
-        self.step_task_area(window, cx);
-        self.step_task_list(window, cx);
         self.step_picture(window, cx);
         self.step_recent_downloads(window, cx);
         self.step_media_stack(window, cx);
@@ -4022,8 +3910,6 @@ impl Render for Shell {
         let own_buttons = self
             .draws_own_window_buttons()
             .then(|| self.window_buttons(self.viewport.width, cx));
-        let normal = self.task_area.is_none();
-        let task_area = self.task_area_element(cx);
         let empty_card = self.empty_card(window, cx);
         self.breath.arm(cx);
         div()
@@ -4091,24 +3977,20 @@ impl Render for Shell {
                     .child(self.window_background())
                     .child(self.leave_listener(cx))
                     .child(self.ui_press_listener(cx))
-                    .when(normal, |shell| {
-                        shell
-                            .children(self.cards())
-                            .children(self.little_bar(cx))
-                            .children(self.sign_in_bar(cx))
-                            .children(
-                                self.little
-                                    .is_some()
-                                    .then(|| self.question_card(cx))
-                                    .flatten(),
-                            )
-                            .children(self.picture_element(cx))
-                            .children(empty_card)
-                            .children(self.crash_cards(self.page_frame(self.viewport).0, cx))
-                            .children(self.pane_gaps(cx))
-                            .children(self.pane_handles(cx))
-                    })
-                    .children(task_area)
+                    .children(self.cards())
+                    .children(self.little_bar(cx))
+                    .children(self.sign_in_bar(cx))
+                    .children(
+                        self.little
+                            .is_some()
+                            .then(|| self.question_card(cx))
+                            .flatten(),
+                    )
+                    .children(self.picture_element(cx))
+                    .children(empty_card)
+                    .children(self.crash_cards(self.page_frame(self.viewport).0, cx))
+                    .children(self.pane_gaps(cx))
+                    .children(self.pane_handles(cx))
                     .children(self.side_panel(cx))
                     .children(under)
                     .children(sidebar)
@@ -4118,8 +4000,7 @@ impl Render for Shell {
                     .child(self.scroll_listener(true, cx))
                     .child(self.navigate_listener(cx))
                     .children(self.reveal_edge(cx))
-                    .children(self.resize_bands(cx))
-                    .children(self.task_announcer()),
+                    .children(self.resize_bands(cx)),
             )
     }
 }
@@ -4238,7 +4119,6 @@ impl Shell {
             .children(self.media_player_cards(cx))
             .children(self.update_banner(cx))
             .children(self.safe_start_card(cx))
-            .children(self.task_ghosts())
             .children(self.drm_note_card(cx));
         sidebar
             .child(page)
@@ -4437,10 +4317,7 @@ impl Shell {
             .shown_space()
             .map(|space| space.live_blocks(&pinned))
             .unwrap_or_default();
-        let cards = (self.shown_space())
-            .map(|space| task_cards::blocks(&space.placed, &today))
-            .unwrap_or_default();
-        let drawn = slots(self.list_head(), &pinned, &blocks, &today, &cards)
+        let drawn = slots(self.list_head(), &pinned, &blocks, &today)
             .into_iter()
             .filter_map(|(slot, top)| match slot {
                 Slot::Tab(tab) => Some((tab, top + self.slide(slot))),
@@ -4457,13 +4334,8 @@ impl Shell {
             rows.push((None, self.today_gap(cx).into_any_element()));
         }
         rows.push((None, self.new_tab_row(cx).into_any_element()));
-        for at in 0..=today.len() {
-            for &(_, n, _) in cards.iter().filter(|card| card.0 == at) {
-                rows.push((None, self.task_card(n, cx)));
-            }
-            if let Some(&tab) = today.get(at) {
-                rows.push((Some(tab), self.list_row(tab, cx)));
-            }
+        for &tab in &today {
+            rows.push((Some(tab), self.list_row(tab, cx)));
         }
         let over_list = self.drag.as_ref().filter(|drag| {
             drag.moving && drag.over_page.is_none() && matches!(drag.to, Place::List(..))
@@ -4603,7 +4475,6 @@ impl Shell {
         self.step_clear(window, cx);
         self.step_pinned_turn(window);
         self.step_split_folds(window, cx);
-        self.step_task_list(window, cx);
         let left = REVEAL_INSET - (REVEAL_INSET + self.width()) * (1. - self.reveal_out());
         let span = f32::from(window.viewport_size().width);
         let left = match self.right {
@@ -4901,7 +4772,6 @@ fn slots(
     pinned: &[u64],
     blocks: &[(usize, u64, usize, f32)],
     today: &[u64],
-    cards: &[(usize, u64, f32)],
 ) -> HashMap<Slot, f32> {
     let rows = (pinned.iter().enumerate())
         .flat_map(|(at, &tab)| {
@@ -4910,14 +4780,9 @@ fn slots(
                 .map(|&(_, folder, run, room)| (Slot::Live(folder, run), room));
             std::iter::once((Slot::Tab(tab), ROW_PITCH)).chain(live)
         })
-        .chain((!today.is_empty() || !cards.is_empty()).then_some((Slot::Divider, TODAY_GAP)))
+        .chain((!today.is_empty()).then_some((Slot::Divider, TODAY_GAP)))
         .chain([(Slot::NewTab, ROW_PITCH)])
-        .chain((0..=today.len()).flat_map(|at| {
-            let cards = (cards.iter())
-                .filter(move |card| card.0 == at)
-                .map(|&(_, n, room)| (Slot::Task(n), room));
-            cards.chain(today.get(at).map(|&tab| (Slot::Tab(tab), ROW_PITCH)))
-        }));
+        .chain(today.iter().map(|&tab| (Slot::Tab(tab), ROW_PITCH)));
     let mut top = head;
     rows.map(|(slot, height)| {
         top += height;
@@ -4951,26 +4816,6 @@ fn name_box(palette: &Palette, icon: bool, on_titles: bool) -> gpui::Div {
         .text_size(px(text::BODY))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(palette.text(SPACE_NAME))
-}
-
-pub(super) fn dashed_plate(color: Hsla, radius: f32) -> gpui::Canvas<()> {
-    let line = ICON_PLACEHOLDER_LINE;
-    canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
-            let inset = px(line / 2.);
-            let inner = Bounds::new(
-                bounds.origin + point(inset, inset),
-                bounds.size - size(inset * 2., inset * 2.),
-            );
-            let (dash, gap) = ICON_PLACEHOLDER_DASH;
-            let mut path = PathBuilder::stroke(px(line)).dash_array(&[px(dash), px(gap)]);
-            split_targets::rounded_rect(&mut path, inner, px(radius) - inset);
-            if let Ok(path) = path.build() {
-                window.paint_path(path, color);
-            }
-        },
-    )
 }
 
 pub(super) fn space_icon(palette: &Palette, icon: &str) -> Option<gpui::Div> {
@@ -5394,7 +5239,6 @@ mod tests {
             shown: 0,
             peeked: Vec::new(),
             live_rooms: Default::default(),
-            placed: Vec::new(),
         }
     }
 

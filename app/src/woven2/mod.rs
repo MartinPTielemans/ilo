@@ -145,9 +145,6 @@ impl woven_ui::Host for Glue {
             None => {
                 log!("browser: ui2 thread closed");
                 modal::close_thread(self.window, cx);
-                if let Some(shell) = self.shell.upgrade() {
-                    shell.update(cx, |shell, cx| shell.close_task(cx));
-                }
             }
         }
     }
@@ -197,7 +194,7 @@ fn with_agents(cx: &mut App, change: impl FnOnce(&mut Agents, &mut gpui::Context
     }
 }
 
-fn open_thread(window: bc::bc_id, agent: &str, cx: &mut App) -> bool {
+pub(crate) fn open_thread(window: bc::bc_id, agent: &str, cx: &mut App) -> bool {
     show_task(agent, cx);
     modal::thread(window, agent, cx)
 }

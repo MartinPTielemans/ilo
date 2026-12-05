@@ -249,10 +249,7 @@ fn key_before_page(tab: bc::bc_id, key: *const bc::bc_key) -> (bool, &'static st
     if ![c"Shift", c"Control", c"Alt", c"Meta"].contains(&name) {
         update_app(hover_card::close);
     }
-    update_tab_window(tab, |shell, cx| {
-        shell.leave_keys("page", cx);
-        shell.leave_ilo_keys(cx);
-    });
+    update_tab_window(tab, |shell, cx| shell.leave_keys("page", cx));
     if let Some(kept) = link_card_key(tab, unsafe { &*key }) {
         return (kept, "link card");
     }
@@ -263,18 +260,6 @@ fn key_before_page(tab: bc::bc_id, key: *const bc::bc_key) -> (bool, &'static st
         return (true, "reserved shortcut");
     }
     let keystroke = keystroke(unsafe { &*key });
-    if update_tab_window(tab, |shell, cx| shell.run_agent_page_key(&keystroke, cx)).unwrap_or(false)
-    {
-        return (true, "agent bar");
-    }
-    let repeat = repeated_here || unsafe { platform::host_key_repeated() };
-    if update_tab_window(tab, |shell, cx| {
-        shell.run_ilo_page_key(&keystroke, repeat, cx)
-    })
-    .unwrap_or(false)
-    {
-        return (true, "agent card");
-    }
     if keystroke == "escape"
         && update_tab_window(tab, |shell, cx| {
             (shell.zapping(tab) || shell.arranging(tab)) && shell.escape_boost(cx)
@@ -295,6 +280,7 @@ fn key_before_page(tab: bc::bc_id, key: *const bc::bc_key) -> (bool, &'static st
     {
         return (true, "extension");
     }
+    let repeat = repeated_here || unsafe { platform::host_key_repeated() };
     let cx = CX.with_borrow(Clone::clone);
     let shortcut = cx.as_ref().and_then(|cx| {
         cx.try_read_global(|keys: &shell::UserKeys, _| keys.command_for(&keystroke, false))
@@ -1118,7 +1104,7 @@ fn switches_and_host(given: Vec<String>) -> (Vec<CString>, bc::bc_host) {
         tab_press_before_page: Some(tab_press_before_page),
         tab_press_moved: Some(tab_press_moved),
         tab_press_released: Some(tab_press_released),
-        tab_page_pressed: Some(tab_page_pressed),
+        tab_page_pressed: None,
         tab_page_in_field: Some(tab_page_in_field),
         tab_boost_zapped: Some(tab_boost_zapped),
         tab_boost_zap_ended: Some(tab_boost_zap_ended),

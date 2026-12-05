@@ -4,14 +4,14 @@ use std::{
 };
 
 use gpui::{
-    Entity, EntityInputHandler, Modifiers, Pixels, Point, SharedString, TestAppContext,
-    VisualTestContext, point, px,
+    Entity, EntityInputHandler, Modifiers, Pixels, Point, TestAppContext, VisualTestContext, point,
+    px,
 };
 
-use crate::agents::task::{ArchivedTask, Card, Dot};
+use crate::agents::task::{ArchivedTask, Dot};
 use crate::command_bar::PLACEHOLDER_TEXT;
 use crate::shell::{
-    Command, Folders, Page, ROW_HEIGHT, SECONDARY, Shell, Slot,
+    Folders, Page, ROW_HEIGHT, SECONDARY, Shell, Slot,
     empty::{
         FADE,
         composer::group_top,
@@ -19,7 +19,6 @@ use crate::shell::{
     },
     library::Archived,
     recorder::{Recorder, shell_main_while_active},
-    task_cards::tests::card,
 };
 
 fn window_with_no_tab(
@@ -802,155 +801,6 @@ fn the_composer_at_rest_starts_its_thread_with_what_the_plus_added(cx: &mut Test
     );
 }
 
-fn composed(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
-    let (shell, cx, host) = window_with_no_tab(cx);
-    cx.simulate_click(middle(&shell, cx), Modifiers::none());
-    cx.simulate_input("book a table");
-    cx.simulate_keystrokes("tab enter");
-    assert!(
-        (host.resting.borrow().iter()).any(|call| call.starts_with("run task at rest")),
-        "↩ started nothing"
-    );
-    shell.update(cx, |shell, _| shell.bar_starting());
-    (shell, cx, host)
-}
-
-fn made(cards: &[Card], shell: &Entity<Shell>, host: &Recorder, cx: &mut VisualTestContext) {
-    let space = |id: u64, name: &str, agent: &str| {
-        let (name, agent) = (name.to_string().into(), agent.to_string().into());
-        (id, name, None, 0, "".into(), agent, "".into())
-    };
-    let mut spaces = vec![space(1, "Space", "")];
-    for made in cards {
-        host.space_agents
-            .borrow_mut()
-            .insert(made.space, made.agent.clone());
-        spaces.push(space(made.space, &made.title, "Claude"));
-    }
-    shell.update(cx, |shell, cx| {
-        shell.set_spaces(spaces, cx);
-        for made in cards {
-            shell.set_tabs(
-                made.space,
-                Vec::new(),
-                vec![made.space * 10],
-                Vec::new(),
-                Folders::default(),
-                cx,
-            );
-        }
-    });
-}
-
-fn opened(
-    shell: &Entity<Shell>,
-    cards: Vec<Card>,
-    cx: &mut VisualTestContext,
-) -> Option<SharedString> {
-    shell.update(cx, |shell, cx| shell.set_task_cards(cards, cx));
-    cx.run_until_parked();
-    shell.read_with(cx, |shell, _| shell.talk_agent())
-}
-
-#[gpui::test]
-fn return_in_ask_opens_the_started_task(cx: &mut TestAppContext) {
-    let (shell, cx, host) = composed(cx);
-    let started = card(2, Dot::Working);
-    made(std::slice::from_ref(&started), &shell, &host, cx);
-    let elsewhere = Card {
-        home: 2,
-        ..card(1, Dot::Working)
-    };
-    let cards = vec![elsewhere.clone()];
-    assert_eq!(
-        opened(&shell, cards, cx),
-        None,
-        "another Space's task opened"
-    );
-    assert_eq!(
-        opened(&shell, vec![started, elsewhere], cx),
-        Some("task-2".into()),
-        "the started task's view didn't open"
-    );
-}
-
-fn thread_from_empty_space(
-    started: Card,
-    cx: &mut TestAppContext,
-) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
-    let (shell, cx, host) = composed(cx);
-    cx.update(|_, cx| {
-        crate::shell::commands::bind_keys(cx);
-        cx.set_reduce_motion(true);
-    });
-    made(std::slice::from_ref(&started), &shell, &host, cx);
-    let agent = started.agent.clone();
-    assert_eq!(opened(&shell, vec![started], cx), Some(agent));
-    host.bar_open.set(false);
-    (shell, cx, host)
-}
-
-#[gpui::test]
-fn cmd_t_and_cmd_l_open_the_bar_over_a_thread_asked_from_an_empty_space(cx: &mut TestAppContext) {
-    for key in ["cmd-t", "cmd-l"] {
-        for composer in [true, false] {
-            let (shell, cx, host) = thread_from_empty_space(card(2, Dot::Working), &mut *cx);
-            crate::shell::conversation::tests::thread_focused(composer, &shell, cx);
-            cx.simulate_keystrokes(key);
-            cx.run_until_parked();
-            let route = format!("{key}, composer {composer}");
-            assert!(
-                host.bar_open.take(),
-                "{route}: no bar opened over the thread"
-            );
-            assert_eq!(
-                host.bar_edits.borrow().last().cloned().flatten(),
-                None,
-                "{route}: the bar edits the thread in place of a new tab"
-            );
-            let agent = shell.read_with(&*cx, |shell, _| shell.talk_agent());
-            assert_eq!(agent.as_deref(), Some("task-2"), "{route}: the thread went");
-        }
-    }
-}
-
-#[gpui::test]
-fn cmd_t_and_cmd_l_from_a_watched_page_over_a_thread_asked_from_an_empty_space(
-    cx: &mut TestAppContext,
-) {
-    for (command, edits) in [(Command::NewTab, None), (Command::EditUrl, Some(1020))] {
-        let started = card(2, Dot::Working);
-        let (shell, cx, host) = thread_from_empty_space(started.clone(), &mut *cx);
-        let thumb = gpui::Bounds::new(point(px(400.), px(300.)), gpui::size(px(160.), px(100.)));
-        shell.update(cx, |shell, cx| {
-            assert!(shell.watch_task_page(1020, thumb, None, false, cx));
-            shell.set_space(started.space, cx);
-            shell.set_selected(1020, cx);
-        });
-        cx.run_until_parked();
-        let live = shell.read_with(&*cx, |shell, _| shell.task_page_live());
-        assert_eq!(live, Some(1020), "the watched page isn't live");
-        shell.update(cx, |shell, cx| shell.run_for_page(command, cx));
-        cx.run_until_parked();
-        let route = command.name();
-        assert!(host.bar_open.take(), "{route}: no bar opened over the page");
-        assert_eq!(
-            host.bar_edits.borrow().last().cloned().flatten(),
-            edits,
-            "{route}: the bar edits the wrong tab"
-        );
-        let (agent, watched) = shell.read_with(&*cx, |shell, _| {
-            (
-                shell.talk_agent(),
-                shell.watched_task_page().map(|(_, tab)| tab),
-            )
-        });
-        assert_eq!(agent.as_deref(), Some("task-2"), "{route}: the thread went");
-        let kept = (command == Command::EditUrl).then_some(1020);
-        assert_eq!(watched, kept, "{route}: the watched page");
-    }
-}
-
 #[gpui::test]
 fn cmd_t_opens_the_bar_over_the_library_on_an_empty_space(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_no_tab(cx);
@@ -972,132 +822,6 @@ fn cmd_t_opens_the_bar_over_the_library_on_an_empty_space(cx: &mut TestAppContex
     assert!(
         !asked,
         "the resting field took the keyboard as the Library closed"
-    );
-}
-
-#[gpui::test]
-fn a_thread_with_no_reply_keeps_the_keyboard_from_the_resting_field(cx: &mut TestAppContext) {
-    let (shell, cx, host) = window_with_no_tab(cx);
-    let started = Card {
-        replies: false,
-        ..card(2, Dot::Working)
-    };
-    made(std::slice::from_ref(&started), &shell, &host, cx);
-    shell.update(cx, |shell, cx| {
-        shell.set_task_cards(vec![started.clone()], cx);
-        shell.show_task(started.agent.clone(), cx);
-    });
-    cx.update(|window, _| window.activate_window());
-    cx.run_until_parked();
-    let agent = shell.read_with(&*cx, |shell, _| shell.talk_agent());
-    assert_eq!(agent.as_deref(), Some("task-2"), "the thread didn't show");
-    let asked = cx.update(|window, cx| shell.read(cx).field_asked(window, cx));
-    assert!(
-        !asked,
-        "the resting field under the thread took the keyboard"
-    );
-}
-
-#[gpui::test]
-fn return_in_ask_opens_its_task_when_its_space_comes_after_its_card(cx: &mut TestAppContext) {
-    let (shell, cx, host) = composed(cx);
-    let started = card(2, Dot::Working);
-    shell.update(cx, |shell, cx| {
-        shell.composed_started(Some("task-2".into()));
-        shell.set_task_cards(vec![started.clone()], cx);
-    });
-    cx.run_until_parked();
-    let area = |cx: &mut VisualTestContext| {
-        shell.read_with(cx, |shell, _| {
-            (shell.talk_agent(), shell.task_area.is_some())
-        })
-    };
-    assert_eq!(
-        area(cx),
-        (None, false),
-        "it opened with no Space to open in"
-    );
-    made(std::slice::from_ref(&started), &shell, &host, cx);
-    cx.run_until_parked();
-    assert_eq!(
-        area(cx),
-        (Some("task-2".into()), true),
-        "the started task's conversation didn't take the page's place once its Space came"
-    );
-}
-
-#[gpui::test]
-fn return_in_the_bars_composer_opens_its_task_over_the_tab(cx: &mut TestAppContext) {
-    for (another_shown, opened) in [(false, Some("task-2")), (true, None)] {
-        let (shell, cx, host) = window_with_no_tab(cx);
-        let started = card(2, Dot::Working);
-        shell.update(cx, |shell, cx| {
-            shell.set_selected(1, cx);
-            shell.bar_starting();
-            shell.composed_started(Some("task-2".into()));
-            shell.set_task_cards(vec![started.clone()], cx);
-            if another_shown {
-                shell.set_selected(2, cx);
-            }
-        });
-        made(std::slice::from_ref(&started), &shell, &host, cx);
-        cx.run_until_parked();
-        let shown = shell.read_with(cx, |shell, _| {
-            (shell.talk_agent(), shell.task_area.is_some())
-        });
-        assert_eq!(
-            shown,
-            (opened.map(SharedString::from), opened.is_some()),
-            "with another tab shown first: {another_shown}"
-        );
-    }
-}
-
-#[gpui::test]
-fn return_in_ask_opens_the_task_it_started_alone(cx: &mut TestAppContext) {
-    let (shell, cx, host) = composed(cx);
-    let (other, started) = (card(3, Dot::Working), card(2, Dot::Working));
-    made(&[other.clone(), started.clone()], &shell, &host, cx);
-    shell.update(cx, |shell, _| shell.composed_started(Some("task-2".into())));
-    assert_eq!(opened(&shell, vec![other.clone()], cx), None);
-    assert_eq!(
-        opened(&shell, vec![other, started], cx),
-        Some("task-2".into())
-    );
-}
-
-#[gpui::test]
-fn a_start_that_made_no_task_opens_no_later_one(cx: &mut TestAppContext) {
-    let (shell, cx, host) = composed(cx);
-    let later = card(2, Dot::Working);
-    made(std::slice::from_ref(&later), &shell, &host, cx);
-    shell.update(cx, |shell, _| shell.composed_started(None));
-    assert_eq!(
-        opened(&shell, vec![later], cx),
-        None,
-        "a stale mark opened it"
-    );
-}
-
-#[gpui::test]
-fn leaving_the_empty_page_forgets_the_start(cx: &mut TestAppContext) {
-    let (shell, cx, host) = window_with_no_tab(cx);
-    let (seen, later) = (card(3, Dot::Working), card(2, Dot::Working));
-    made(&[seen.clone(), later.clone()], &shell, &host, cx);
-    assert_eq!(opened(&shell, vec![seen.clone()], cx), None);
-    cx.simulate_click(middle(&shell, cx), Modifiers::none());
-    cx.simulate_input("book a table");
-    cx.simulate_keystrokes("tab enter");
-    shell.update(cx, |shell, _| shell.bar_starting());
-    shell.update(cx, |shell, cx| shell.show_task("task-3".into(), cx));
-    cx.run_until_parked();
-    shell.update(cx, |shell, cx| shell.close_task(cx));
-    cx.run_until_parked();
-    assert_eq!(shell.read_with(cx, |shell, _| shell.talk_agent()), None);
-    assert_eq!(
-        opened(&shell, vec![seen, later], cx),
-        None,
-        "a mark left from before opened it"
     );
 }
 
@@ -1224,14 +948,6 @@ fn cmd_t_and_cmd_l_give_the_field_the_keyboard_and_open_no_bar(cx: &mut TestAppC
             );
         }
     }
-    shell.update(cx, |shell, cx| {
-        shell.ask_again("Find two tickets".into(), cx)
-    });
-    assert_eq!(
-        host.command_bars.take().len(),
-        1,
-        "Start Again opened no bar"
-    );
 }
 
 #[gpui::test]

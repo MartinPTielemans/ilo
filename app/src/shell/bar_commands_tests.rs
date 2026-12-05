@@ -164,11 +164,6 @@ fn reopen_closed_tab_is_dimmed_in_file_while_nothing_is(cx: &mut TestAppContext)
     host.nothing_closed.set(true);
     shell.update(cx, |shell, cx| shell.refresh_menus(cx));
     assert!(reopen_dimmed(&host), "not dimmed with nothing to reopen");
-    shell.update(cx, |shell, cx| shell.dismiss_task("agent".into(), cx));
-    assert!(
-        !reopen_dimmed(&host),
-        "still dimmed after a task was dismissed"
-    );
 }
 
 #[gpui::test]

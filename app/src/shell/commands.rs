@@ -6,7 +6,6 @@ use gpui::{
     WeakEntity, actions, point,
 };
 
-use crate::agents::task;
 use crate::build_info::{self, BuildInfo};
 use crate::theme::Appearance;
 use crate::usage::{self, Usage};
@@ -17,7 +16,7 @@ use super::command_names::{
     STAY_ON_TOP, TOGGLE_SIDEBAR, UNPIN_TAB,
 };
 use super::{
-    COPIED_TIME, Edit, Section, Shell, Space, Swapped, UserKeys, What, agent_bar, boost,
+    COPIED_TIME, Edit, Section, Shell, Space, Swapped, UserKeys, What, boost,
     browser::WindowButton,
     clean_link,
     drag::dropped_urls,
@@ -59,7 +58,6 @@ pub enum Command {
     ExpandFolders,
     RevealTab,
     FocusSidebar,
-    FocusAgentQuestion,
     FocusMenu,
     BackToPinnedUrl,
     ResetSpaceTabs,
@@ -247,8 +245,6 @@ pub(super) const SHORTCUTS: &[(&str, Command, bool)] = &[
     ("ctrl-d", Command::ToggleDeveloperMode, false),
     ("cmd-s", Command::ToggleSidebar, false),
     ("f6", Command::FocusSidebar, false),
-    ("alt-shift-cmd-a", Command::FocusAgentQuestion, false),
-    ("ctrl-shift-a", Command::FocusAgentQuestion, false),
     ("f10", Command::FocusMenu, false),
     ("shift-cmd-l", Command::ViewLibrary, false),
     ("shift-cmd-j", Command::ViewDownloads, false),
@@ -330,18 +326,6 @@ pub(super) const BAR_COMMANDS: &[(&str, Command, &[&str])] = &[
     row(Command::ExpandFolders, &[]),
     row(Command::RevealTab, &["locate"]),
     row(Command::FocusSidebar, &["keyboard", "arrow keys"]),
-    row(
-        Command::FocusAgentQuestion,
-        &[
-            "answer",
-            "allow",
-            "approve",
-            "deny",
-            "permission",
-            "request",
-            "prompt",
-        ],
-    ),
     row(Command::FocusMenu, &["keyboard", "open menu"]),
     row(Command::NewFolder, &[]),
     row(Command::BackToPinnedUrl, &["reset tab"]),
@@ -876,7 +860,6 @@ impl Command {
             Command::ExpandFolders => "expand-folders",
             Command::RevealTab => "reveal-tab",
             Command::FocusSidebar => "focus-sidebar",
-            Command::FocusAgentQuestion => "focus-agent-question",
             Command::FocusMenu => "focus-menu",
             Command::BackToPinnedUrl => "back-to-pinned-url",
             Command::ResetSpaceTabs => "reset-space-tabs",
@@ -1061,7 +1044,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("enter", KeepName, Some("Naming")),
         KeyBinding::new("escape", CancelName, Some("Naming")),
     ]);
-    super::bind_conversation_keys(cx);
+    crate::selectable::bind_keys(cx);
     cx.on_action(|run: &Run, cx| {
         let leaves = moves_pane(run.0) && crate::dialog::asks_page(cx);
         if crate::dialog::awaits_answer(cx) && !leaves {
@@ -1078,7 +1061,6 @@ pub fn bind_keys(cx: &mut App) {
         }
     });
     extensions::bind(cx);
-    agent_bar::bind(cx);
     drm_note::bind(cx);
     translate::bind(cx);
     boost::bind(cx);
@@ -1109,16 +1091,11 @@ pub fn shown_tab(cx: &App) -> u64 {
     shell.map_or(0, |shell| shell.read(cx).selected)
 }
 
-pub fn task_page_shown(tab: u64, cx: &App) -> bool {
-    let shell = key_shell(cx).and_then(|shell| shell.upgrade());
-    shell.is_some_and(|shell| shell.read(cx).task_page_live() == Some(tab))
-}
-
 pub fn agents_page_shown(cx: &App) -> bool {
     let shell = key_shell(cx).and_then(|shell| shell.upgrade());
     shell.is_some_and(|shell| {
         let shell = shell.read(cx);
-        shell.task_area.is_some() || !shell.browser.space_agent(shell.space).is_empty()
+        !shell.browser.space_agent(shell.space).is_empty()
     })
 }
 
@@ -1172,10 +1149,6 @@ impl Shell {
 
     pub fn run(&mut self, command: Command, from: &str, cx: &mut Context<Self>) {
         log!("browser: command {} via {from}", command.name());
-        let closes = matches!(command, Command::CloseWindow | Command::Quit);
-        if users_own(from) && !closes {
-            self.forget_closing(cx);
-        }
         self.edit_url_waits = None;
         if !matches!(command, Command::CloseTab) {
             self.close_waits = None;
@@ -1206,9 +1179,6 @@ impl Shell {
             shell.cancel_drag(cx) || shell.cancel_space_drag(cx) || shell.unchoose(cx)
         };
         if matches!(command, Command::Stop) && put_back(self, cx) {
-            return;
-        }
-        if self.run_in_task_area(command, from, cx) {
             return;
         }
         let key = matches!(from, "ui" | "page");
@@ -1267,7 +1237,6 @@ impl Shell {
             Command::OpenInMainWindow => return self.open_in_main_window(cx),
             Command::CloseWindow => {
                 if !self.browser.close_other_window(cx) {
-                    self.about_to_close(cx);
                     self.browser.close_window(cx);
                 }
                 return;
@@ -1296,9 +1265,6 @@ impl Shell {
             Command::ExpandPinned => return self.set_pinned_open(true, cx),
             Command::RevealTab => return self.reveal_tab(cx),
             Command::FocusSidebar => return self.focus_sidebar(cx),
-            Command::FocusAgentQuestion => {
-                return self.focus_agent_question(from, cx);
-            }
             Command::FocusMenu => return self.focus_menu(from == "page", cx),
             Command::BackToPinnedUrl => return self.back_to_pinned_url(vec![self.selected], cx),
             Command::ResetSpaceTabs => return self.back_to_pinned_url(self.tabs_to_reset(), cx),
@@ -1412,11 +1378,7 @@ impl Shell {
                 return;
             }
             Command::Quit => {
-                let shell = cx.weak_entity();
-                let going = std::rc::Rc::new(move |cx: &mut App| {
-                    shell.update(cx, |shell, cx| shell.about_to_close(cx)).ok();
-                });
-                return self.browser.quit(going, cx);
+                return self.browser.quit(cx);
             }
             Command::AddSplit => return self.add_pane(cx),
             Command::NewNote => return self.browser.new_note(self.space, None, cx),
@@ -1574,47 +1536,9 @@ impl Shell {
 
     fn clear(&mut self, cx: &mut Context<Self>) {
         let space = self.space;
-        let threads = self.finished_today_threads();
         let clear = self.clear_now(cx);
-        for agent in &threads {
-            self.keep_stood(agent);
-            self.browser
-                .task(agent.clone(), task::TaskAction::Dismiss, cx);
-        }
-        if !threads.is_empty() {
-            log!("browser: cleared {} threads", threads.len());
-            self.closed_preview = None;
-            self.closed_pinned = None;
-            self.closed_task = None;
-        }
-        let mut back: Vec<Edit> = (clear.into_iter())
-            .map(|clear| Edit::UndoClear { space, clear })
-            .collect();
-        back.extend(threads.into_iter().map(Edit::RestoreTask));
-        let back = match back.len() {
-            0 | 1 => back.pop(),
-            _ => Some(Edit::Many(back)),
-        };
+        let back = clear.map(|clear| Edit::UndoClear { space, clear });
         self.keep(What::CLEAR, back, cx);
-    }
-
-    pub(super) fn thread_runs(&self, agent: &str) -> bool {
-        (self.task_cards.iter()).any(|card| {
-            card.agent == agent && matches!(card.dot, task::Dot::Working | task::Dot::Waiting)
-        })
-    }
-
-    fn finished_today_threads(&self) -> Vec<SharedString> {
-        let placed = self.shown_space().map_or(&[][..], |space| &space.placed);
-        (placed.iter())
-            .filter(|placed| {
-                (self.task_cards.iter()).any(|card| {
-                    card.agent == placed.agent
-                        && matches!(card.dot, task::Dot::Done | task::Dot::Ended)
-                })
-            })
-            .map(|placed| placed.agent.clone())
-            .collect()
     }
 
     pub(super) fn clear_now(&mut self, cx: &mut Context<Self>) -> Option<u64> {
@@ -1931,9 +1855,8 @@ impl Shell {
             Command::FocusSidebar => {
                 self.library.is_none() && !self.page_fullscreen && !self.sidebar_rows().is_empty()
             }
-            Command::FocusAgentQuestion => self.talk.is_some(),
             Command::FocusMenu => self.menu_reaches(),
-            Command::Clear => !self.today().is_empty() || !self.finished_today_threads().is_empty(),
+            Command::Clear => !self.today().is_empty(),
             Command::SortBySite => self.sorted_by_site(self.space).is_some(),
             Command::SortIntoFolders => self.browser.broom().is_some_and(super::Broom::sorts),
             Command::FavoriteTab => {
@@ -2157,10 +2080,6 @@ pub(super) fn space_tabs(space: &Space) -> impl Iterator<Item = u64> + '_ {
     pinned.chain(&space.today).copied()
 }
 
-fn users_own(from: &str) -> bool {
-    !matches!(from, "launch" | "onboarding" | "new window" | "preview")
-}
-
 pub(super) fn private_runs(command: Command) -> bool {
     !matches!(
         command,
@@ -2257,7 +2176,6 @@ mod tests {
         assert_eq!(keystroke_label_on(run, true), "Ctrl+↩");
         assert_eq!(keystroke_label_on(stop, false), "⌘.");
         assert_eq!(keystroke_label_on(run, false), "⌘↩");
-        assert_eq!(super::super::agent_bar::stop_keys(), keystroke_label(stop));
         for (key, symbol) in [("enter", "↩"), ("tab", "⇥")] {
             assert_eq!(key_name(key, false), symbol);
             assert_eq!(key_name(key, true), symbol);

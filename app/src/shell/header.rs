@@ -47,10 +47,7 @@ use crate::tokens::text;
 
 impl Shell {
     pub(super) fn field_tab(&self) -> u64 {
-        match self.task_area {
-            Some(_) => self.task_page_live().unwrap_or(0),
-            None => self.selected,
-        }
+        self.selected
     }
 
     fn nav_button(
@@ -526,22 +523,8 @@ impl Shell {
     }
 
     pub(super) fn url_field_words(&self, url: &str, cx: &App) -> (SharedString, Hsla) {
-        if let Some(title) = self.thread_title_shown() {
-            return (title, self.palette.text(SECONDARY).into());
-        }
-        let shown = match self.task_area {
-            Some(_) => 1.,
-            None => self.empty_opacity(cx.background_executor().now()),
-        };
+        let shown = self.empty_opacity(cx.background_executor().now());
         self.url_words(self.field_tab(), url, shown)
-    }
-
-    pub(super) fn thread_title_shown(&self) -> Option<SharedString> {
-        if self.task_area.is_none() || self.field_tab() != 0 {
-            return None;
-        }
-        let title = &self.task_card_shown()?.title;
-        (!title.trim().is_empty()).then(|| title.clone())
     }
 
     pub(super) fn url_words(&self, tab: u64, url: &str, shown: f32) -> (SharedString, Hsla) {
@@ -563,9 +546,7 @@ impl Shell {
         let url = self.url(self.field_tab());
         let (words, color) = self.url_field_words(&url, cx);
         if *self.url_field_drawn.borrow() != words {
-            if self.thread_title_shown().is_some() {
-                log!("browser: url field (a thread's title)");
-            } else if crate::agents::sign_in::quiet(self.field_tab()) {
+            if crate::agents::sign_in::quiet(self.field_tab()) {
                 log!("browser: url field (a sign-in's page)");
             } else {
                 log!("browser: url field {words}");

@@ -5,7 +5,6 @@ use std::time::Duration;
 use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
 
 use super::edge_knot::PRESS_GUARD;
-use super::task_cards::tests::card;
 use super::{Folders, Shell, recorder::Recorder};
 use crate::agents::task::Dot;
 use crate::tokens::shell::edge_knot::{HEIGHT, TOP, WIDTH};
@@ -31,7 +30,12 @@ fn window(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>, &mut VisualT
 }
 
 fn waiting(shell: &Entity<Shell>, dot: Dot, cx: &mut VisualTestContext) {
-    shell.update(cx, |shell, cx| shell.set_task_cards(vec![card(1, dot)], cx));
+    let homes = if dot == Dot::Waiting {
+        vec![1]
+    } else {
+        Vec::new()
+    };
+    shell.update(cx, |shell, cx| shell.set_waiting_homes(homes, cx));
     cx.run_until_parked();
     away(shell, cx);
 }
@@ -68,9 +72,7 @@ fn it_shows_while_a_thread_needs_the_user(cx: &mut TestAppContext) {
         shell.read_with(cx, |shell, _| shell.page_frame(shell.viewport))
     };
     let before = frame(cx);
-    shell.update(cx, |shell, cx| {
-        shell.set_task_cards(vec![card(1, Dot::Waiting)], cx)
-    });
+    shell.update(cx, |shell, cx| shell.set_waiting_homes(vec![1], cx));
     cx.run_until_parked();
     assert_eq!(
         knot_calls(&host),
@@ -84,18 +86,6 @@ fn it_shows_while_a_thread_needs_the_user(cx: &mut TestAppContext) {
     waiting(&shell, Dot::Done, cx);
     assert_eq!(knot_calls(&host), ["edge knot hidden"]);
     assert!(!shown(&shell, cx));
-}
-
-#[gpui::test]
-fn a_thread_of_another_space_shows_it(cx: &mut TestAppContext) {
-    let (shell, _, cx) = window(cx);
-    let space = shell.read_with(cx, |shell, _| shell.space);
-    let card = card(1, Dot::Waiting);
-    assert_ne!(card.space, space);
-    shell.update(cx, |shell, cx| shell.set_task_cards(vec![card], cx));
-    cx.run_until_parked();
-    away(&shell, cx);
-    assert!(shown(&shell, cx));
 }
 
 #[gpui::test]
@@ -148,7 +138,7 @@ fn a_little_window_has_none(cx: &mut TestAppContext) {
         cx.add_window_view(|_, cx| Shell::little_window(host, 9, 1, 1, Some(&main), cx));
     little.update(cx, |shell, cx| {
         shell.sidebar_hidden = true;
-        shell.set_task_cards(vec![card(1, Dot::Waiting)], cx);
+        shell.set_waiting_homes(vec![1], cx);
     });
     cx.run_until_parked();
     assert!(!shown(&little, cx));
@@ -244,29 +234,6 @@ fn a_resize_shows_it_again(cx: &mut TestAppContext) {
         knot_calls(&host),
         [format!("edge knot at {TOP} {WIDTH} {HEIGHT}")]
     );
-}
-
-#[gpui::test]
-fn it_says_nothing_of_the_thread(cx: &mut TestAppContext) {
-    let (shell, _, cx) = window(cx);
-    let titled = |n: u64, title: &str| crate::agents::task::Card {
-        title: title.to_string().into(),
-        ..card(n, Dot::Waiting)
-    };
-    let look = |cards, cx: &mut VisualTestContext| {
-        shell.update(cx, |shell, cx| shell.set_task_cards(cards, cx));
-        cx.run_until_parked();
-        away(&shell, cx);
-        assert!(shown(&shell, cx));
-        shell.read_with(cx, |shell, _| shell.edge_knot_look())
-    };
-    let one = look(vec![titled(1, "Book the 08:40 ferry")], cx);
-    assert_eq!(look(vec![titled(1, "Find a flight")], cx), one, "a title");
-    let two = vec![
-        titled(2, "Find a flight"),
-        titled(1, "Book the 08:40 ferry"),
-    ];
-    assert_eq!(look(two, cx), one, "a second thread");
 }
 
 #[gpui::test]
