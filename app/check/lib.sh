@@ -104,8 +104,8 @@ fi
 app_id=$checked_app_id
 cmd_key=metaKey
 { windows || [ "$(uname)" = Linux ]; } && cmd_key=ctrlKey
-url_toast='^browser: toast shown Copied Current URL \[share\]$'
-[ "$(uname)" != Linux ] || url_toast='^browser: toast shown Copied Current URL$'
+url_toast='^browser: toast shown Link copied \[share\]$'
+[ "$(uname)" != Linux ] || url_toast='^browser: toast shown Link copied$'
 page_point="600 400"
 sidebar_point="100 400"
 

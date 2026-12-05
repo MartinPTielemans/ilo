@@ -124,6 +124,7 @@ impl Shell {
         });
         let show = Show {
             window: self.browser.window(),
+            viewport: self.viewport,
             items,
             selected,
             heard,

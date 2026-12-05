@@ -376,10 +376,10 @@ fn states(palette: &Palette, window: &[Rgba], gray: f32) -> Vec<(String, Hsla, f
             lay(window, 0., &PRESSABLE),
         ),
         (
-            "toast chip key",
-            palette.text(toast::KEY_COLOR),
+            "toast button",
+            palette.on_overlay(toast::QUIET),
             TEXT,
-            lay_on(Ground::Chip, window, toast::CHIP_FILL, &PRESSABLE),
+            lay(&overlay, 0., &[]),
         ),
         (
             "command bar row",

@@ -1218,8 +1218,6 @@ std::map<void*, Corner> g_find_bars;
 std::map<void*, Corner> g_offers;
 std::map<void*, std::pair<double, double>> g_pane_corners;
 std::map<void*, double> g_page_lefts;
-Floating g_hud;
-double g_hud_right = 0, g_hud_top = 0, g_hud_margin = 0;
 Floating g_drop_targets;
 Floating g_dialog;
 HWND g_dialog_lent = nullptr;
@@ -1397,9 +1395,9 @@ Place ToastPlace(void* ui_view) {
   double content_width, content_height, width, height;
   ContentSize(Root(ui_view), &content_width, &content_height);
   WindowSize(g_toast.hwnd, &width, &height);
-  auto [right, top] = g_pane_corners[ui_view];
+  const double right = g_pane_corners[ui_view].first;
   const double left = g_page_lefts[ui_view];
-  return {left, top, (std::max)(content_width - right - left, 0.0), height};
+  return {left, content_height - height, (std::max)(content_width - right - left, 0.0), height};
 }
 
 void PlaceToast() {
@@ -3535,42 +3533,6 @@ void host_set_pane_corner(void* ui_view, double left, double right, double top) 
   g_page_lefts[ui_view] = left;
   if (g_toast_over == ui_view) {
     PlaceToast();
-  }
-}
-
-void host_add_hud(void* hud_view, double right, double top, double margin) {
-  Adopt(g_hud, hud_view, "hud", true, nullptr);
-  g_hud_right = right;
-  g_hud_top = top;
-  g_hud_margin = margin;
-}
-
-void host_show_hud(void* ui_view) {
-  double content_width, content_height, width, height;
-  ContentSize(Root(ui_view), &content_width, &content_height);
-  WindowSize(g_hud.hwnd, &width, &height);
-  auto [extra_right, extra_top] = g_pane_corners[ui_view];
-  double top = g_hud_top;
-  if (auto it = g_find_bars.find(ui_view); it != g_find_bars.end()) {
-    HWND bar = it->second.floating.hwnd;
-    double bar_width, bar_height;
-    if (bar && IsWindowVisible(bar)) {
-      PanelSize(it->second.floating, &bar_width, &bar_height);
-      top = it->second.top + bar_height + 8 - g_hud_margin;
-    }
-  }
-  Show(g_hud, ui_view, content_width - g_hud_right - extra_right - width, top + extra_top, -1, -1,
-       false);
-  if (g_hud.hwnd && IsWindowVisible(g_hud.hwnd)) {
-    fprintf(stderr, "browser: zoom hud shown\n");
-  }
-}
-
-void host_hide_hud(void) {
-  const bool shown = g_hud.hwnd && IsWindowVisible(g_hud.hwnd);
-  Hide(g_hud);
-  if (shown) {
-    fprintf(stderr, "browser: zoom hud hidden\n");
   }
 }
 

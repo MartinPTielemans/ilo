@@ -11,8 +11,8 @@ use gpui::{
 
 use super::{
     CHECK, Closed, Closing, DETAIL_GAP, GAP, ICON, Key, Layout, Look, OUT_ARROW, Outcome, PADDING,
-    Pointer, QUIET_RADIUS, RADIUS, ROW_X, Request, SUBMENU_REST, SWATCH, Swatch, Tracking, as_held,
-    described, described_held, key_of, lay_out, lay_out_over, narrowed, title_ink,
+    Pointer, QUIET_RADIUS, RADIUS, ROW_GAP, ROW_X, Request, SUBMENU_REST, SWATCH, Swatch, Tracking,
+    as_held, described, described_held, key_of, lay_out, lay_out_over, narrowed, title_ink,
 };
 use gpui::Focusable as _;
 
@@ -265,12 +265,12 @@ fn a_menu_opens_at_the_pointer_and_flips_where_the_screen_ends() {
     assert_eq!(root.origin, at(100., 100.));
     assert_eq!(
         f32::from(root.size.width),
-        200.,
+        super::MIN_WIDTH,
         "no narrower than the least"
     );
     assert_eq!(
         f32::from(root.size.height),
-        PADDING + 7. * 24. + 2. * 9. + PADDING
+        PADDING + 7. * super::ROW + 2. * super::LINE + 8. * ROW_GAP + PADDING
     );
 
     let menu = lay_out(&tab_menu(), at(1200., 780.), area(), &width_of);
@@ -350,7 +350,7 @@ fn a_submenu_opens_beside_its_row_and_on_the_left_where_the_right_has_no_room() 
         root.right() - px(4.),
         "over its parent's edge by 4"
     );
-    let row_top = 100. + PADDING + 4. * 24. + 9.;
+    let row_top = 100. + PADDING + 4. * (super::ROW + ROW_GAP) + super::LINE + ROW_GAP;
     assert_eq!(sub.top(), px(row_top - PADDING));
 
     let menu = lay_out(&tab_menu(), at(1000., 100.), area(), &width_of);
@@ -379,7 +379,7 @@ fn a_long_title_widens_the_menu_to_the_most() {
 
 #[test]
 fn an_items_detail_widens_the_menu_and_is_described_after_its_title() {
-    let title = "A title of thirty characters..";
+    let title = "A title of thirty-two characters";
     let plain = lay_out(&[item(title)], at(10., 10.), area(), &width_of);
     let detailed = [MenuEntry {
         detail: Some("A detail".into()),
@@ -863,7 +863,8 @@ fn the_host_drives_the_menu_and_the_menu_closes_outside_its_update(cx: &mut Test
     let chosen = show_menu(cx);
     let reach = crate::elevation::menu_reach();
     let window_at = point(px(100. - reach.sides), px(100. - reach.above));
-    let duplicate = point(px(150.), px(100. + PADDING + 81. + 12.)) - window_at;
+    let duplicate = 3. * (super::ROW + ROW_GAP) + super::LINE + ROW_GAP + super::ROW / 2.;
+    let duplicate = point(px(150.), px(100. + PADDING + duplicate)) - window_at;
     cx.cx.update(|cx: &mut App| {
         super::pointer(Pointer::Released, point(px(100.), px(100.)) - window_at, cx);
         assert!(super::pointer(Pointer::Moved, duplicate, cx));
@@ -1003,7 +1004,7 @@ fn a_pop_ups_menu_opens_with_its_choice_over_the_buttons_title() {
     );
     assert_eq!(
         root.bounds.origin.y,
-        button.y - px(PADDING + super::QUIET_ROW + lower),
+        button.y - px(PADDING + super::QUIET_ROW + ROW_GAP + lower),
         "Default above it"
     );
 
@@ -2126,7 +2127,7 @@ fn a_row_dragged_past_the_next_lands_in_its_slot_and_the_menu_stays_open() {
     assert!(menu.is_held(0));
     assert_eq!(
         menu.sorting.sent.to.get(&1),
-        Some(&-24.),
+        Some(&-(super::ROW + ROW_GAP)),
         "the row passed makes room"
     );
     assert_eq!(menu.sorting.sent.to.get(&2), None, "and only that one");
@@ -2145,7 +2146,7 @@ fn escape_and_a_drag_back_move_nothing_and_a_click_still_picks() {
     let (from, over) = (row_of(&menu, 0), row_of(&menu, 2));
     menu.pressed(from);
     menu.moved(over, Instant::now());
-    assert_eq!(menu.sorting.sent.to.get(&1), Some(&-24.));
+    assert_eq!(menu.sorting.sent.to.get(&1), Some(&-(super::ROW + ROW_GAP)));
     menu.key(Key::Escape, Instant::now());
     assert!(!menu.is_held(0));
     assert!(menu.sorting.sent.to.is_empty(), "the rows spring back");
@@ -2244,15 +2245,16 @@ fn command_z_undoes_the_last_reorder_before_it_closes_the_menu(cx: &mut TestAppC
 }
 
 #[test]
-fn a_menus_row_is_the_flat_plate_in_both_looks() {
-    for tone in [crate::palette::Tone::Dark, crate::palette::Tone::Light] {
-        let palette = crate::palette::Palette::of(None, tone);
-        let row = super::Highlight::plate(tone == crate::palette::Tone::Light);
-        assert_eq!(row.fill.a, palette.flat_plate().a, "{tone:?}");
-        assert!(
-            row.pressed.a > row.fill.a,
-            "{tone:?}: pressed is no stronger"
-        );
+fn a_menus_lit_row_is_lifted_on_a_hairline_ring_in_both_looks() {
+    use crate::tokens::menu::{DARK_LIFT, HAIRLINE, LIGHT_LIFT};
+    for (light, lift) in [(false, DARK_LIFT), (true, LIGHT_LIFT)] {
+        let row = super::Highlight::plate(light);
+        assert_eq!(row.fill, gpui::rgba(lift), "{light}");
+        assert_ne!(row.pressed, row.fill, "{light}: a press shows");
+        let shadows = super::lift(light);
+        assert!(shadows.iter().any(|shadow| shadow.inset), "{light}");
+        let ring = shadows.iter().find(|shadow| shadow.spread_radius > px(0.));
+        assert_eq!(ring.map(|ring| ring.spread_radius), Some(px(HAIRLINE)));
     }
 }
 

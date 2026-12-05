@@ -574,22 +574,26 @@ inset = 10.0
 not-handed = 0.4
 
 [menu]
-row = 24.0
-row-radius = 7.0
-padding = 5.0
-radius = 12.0
-quiet-row = 28.0
-quiet-row-radius = 9.0
+row = 30.0
+row-radius = 8.0
+padding = 6.0
+radius = 14.0
+quiet-row = 30.0
+quiet-row-radius = 8.0
 quiet-radius = 14.0
-row-x = 8.0
-line = 9.0
-text = 13.0
+row-x = 10.0
+line = 8.5
+hairline = 0.5
+line-x = 6.0
+row-gap = 2.0
+text = 12.5
+shortcut-text = 11.0
 header-text = 11.0
 gap = 6.0
 detail-gap = 4.0
 check = 12.0
 chevron = 12.0
-min-width = 200.0
+min-width = 244.0
 max-width = 320.0
 scroll-rows = 8
 reorder-scroll-edge = 12.0
@@ -608,20 +612,30 @@ light-top-light = 0xffff_ff80
 light-top-light-end = 0xffff_ff24
 light-inner-rim = 0xffff_ffb8
 top-light-stop = 0.46
-dark-label = 0xf2f2_f3eb
+dark-label = 0xf2f2_f3c2
 dark-secondary = 0xf2f2_f39a
-dark-line = 0xf2f2_f31a
+dark-line = 0xffff_ff16
 dark-disabled = 0xf2f2_f361
 dark-destructive = 0xf192_7eff
-light-label = 0x1616_18e6
+light-label = 0x1616_18c2
 light-secondary = 0x1616_189e
-light-line = 0x1616_181a
+light-line = 0x0f17_2a17
 light-disabled = 0x1616_1861
 light-destructive = 0xc236_2bff
 destructive-fill = 0xb326_1eff
 destructive-label = 0xf2f2_f3ff
 pressed = 0x1616_182e
 pressed-step = 0.06
+dark-lift = 0xffff_ff1c
+dark-lift-top = 0xffff_ff26
+dark-lift-ring = 0xffff_ff1a
+light-lift = 0xffff_fffa
+light-lift-top = 0xffff_ffff
+light-lift-ring = 0x0f17_2a14
+light-lift-drop = 0x0f17_2a0f
+lift-top-y = 1.0
+lift-drop-y = 2.0
+lift-drop-blur = 6.0
 swatch = 10.0
 favicon = 16.0
 icon = 16.0
@@ -1844,6 +1858,8 @@ header-text = 13.0
 
 [shell.split-targets]
 link-edge-zone = 0.15
+zone-wash-dark = 0xffffff
+zone-wash-light = 0x0f172a
 target-radius = 20.0
 target-dash-inset = 9.5
 target-edge = 0.14
@@ -2296,7 +2312,36 @@ foot-below = 6.0
 foot-row = 28.0
 
 [tab-switcher]
-rows = 8
+padding = 12.0
+strip-radius = 20.0
+gap = 10.0
+card-width = 170.0
+card-height = 112.0
+card-radius = 12.0
+card-padding = 12.0
+favicon = 16.0
+title = 12.5
+title-line = 16.0
+title-lines = 2
+host = 11.0
+host-ink = 0.48
+rim = 0.5
+highlight = 1.0
+scrim = 0x0000_0061
+
+[tab-switcher.dark]
+card = 0xffff_ff0b
+hovered = 0xffff_ff14
+selected = 0xffff_ff1c
+lift-highlight = 0xffff_ff1f
+lift-ring = 0xffff_ff1a
+
+[tab-switcher.light]
+card = 0x0f17_2a0a
+hovered = 0x0f17_2a12
+selected = 0xffff_fffa
+lift-highlight = 0xffff_ffff
+lift-ring = 0x0f17_2a14
 
 [tab-switcher.motion]
 delay = 0.16
@@ -2483,22 +2528,22 @@ grain-pitch = 5.0
 grain-dots = 0.85
 
 [toast]
-height = 46.5
-text-left = 12.5
-text-right = 13.5
-radius = 16.0
-text-size = 13.0
-chip-height = 26.0
-chip-radius = 6.0
+height = 36.0
+text-left = 14.0
+text-right = 14.0
+radius = 18.0
+text-size = 12.5
+chip-height = 24.0
+chip-radius = 12.0
 chip-x = 9.0
 chip-gap = 8.0
 chip-fill = 0.1
-chip-glyph = 13.0
-key-gap = 5.0
-key-color = 0.6
+chip-glyph = 12.0
+icon = 12.0
+key-gap = 4.0
+quiet = 0.48
+bottom = 48.0
 window-height = 114.0
-note-height = 41.0
-note-top = 4.0
 
 [tooltip]
 gap = 6.0
@@ -2608,12 +2653,3 @@ start = 0.4
 solid = 0x18181a
 hovered-title-past = 0.95
 hovered-title = 4.2
-
-[zoom-hud]
-height = 41.5
-padding = 16.0
-radius = 12.0
-text-size = 13.0
-margin = 40.0
-window-width = 178.0
-window-height = 122.0

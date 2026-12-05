@@ -26,6 +26,7 @@ impl Host for Recorder {
 }
 
 const TIME: Duration = Duration::from_secs(5);
+const TOP: f32 = WINDOW_HEIGHT - BOTTOM - HEIGHT;
 
 fn open_toast(cx: &mut TestAppContext) -> Rc<Recorder> {
     let host = Rc::new(Recorder::default());
@@ -360,13 +361,8 @@ fn a_resting_toast_comes_back_after_another_until_its_button_takes_it(cx: &mut T
 #[test]
 fn the_toasts_shadow_fades_out_inside_its_window() {
     let reach = Level::Popover.reach();
-    for (height, top) in [(HEIGHT, TOP), (NOTE_HEIGHT, NOTE_TOP)] {
-        let below = WINDOW_HEIGHT - top - height;
-        assert!(
-            below >= reach.below,
-            "{below} below a toast of {height}, {reach:?}"
-        );
-    }
+    assert!(BOTTOM >= reach.below, "{BOTTOM} below, {reach:?}");
+    assert!(TOP >= reach.above, "{TOP} above, {reach:?}");
 }
 
 #[gpui::test]
@@ -390,9 +386,12 @@ fn the_host_is_told_where_the_plate_is_once_it_is_at_rest(cx: &mut TestAppContex
     let plate = plates[0];
     assert_eq!(f32::from(plate.size.height), HEIGHT);
     assert_eq!(f32::from(plate.origin.y), TOP);
-    assert_eq!(f32::from(plate.right()), page - RIGHT);
     assert!(
-        f32::from(plate.size.width) < page - RIGHT - WINDOW_MARGIN,
+        (f32::from(plate.center().x) - page / 2.).abs() < 1.,
+        "{plate:?}"
+    );
+    assert!(
+        f32::from(plate.size.width) < page - 2. * WINDOW_MARGIN,
         "{plate:?}"
     );
     assert!(f32::from(plate.origin.x) > 0. && f32::from(plate.bottom()) < WINDOW_HEIGHT);
@@ -419,7 +418,7 @@ fn a_toast_too_long_for_its_page_shortens_its_words(cx: &mut TestAppContext) {
         .pop()
         .expect("the host wasn't told where the plate is");
     assert_eq!(f32::from(plate.origin.x), WINDOW_MARGIN, "{plate:?}");
-    assert_eq!(f32::from(plate.right()), page - RIGHT);
+    assert_eq!(f32::from(plate.right()), page - WINDOW_MARGIN);
     assert_eq!(f32::from(plate.origin.y), TOP);
     assert_eq!(f32::from(plate.size.height), HEIGHT);
 }

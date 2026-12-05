@@ -581,15 +581,6 @@ unsigned g_link_changes = 0;
 void (*g_link_pointer)(double x, double y);
 id g_link_monitor;
 
-Browser* g_hud_over;
-NSWindow* g_hud;
-NSView* g_hud_view;
-bool g_hud_shown = false;
-double g_hud_right;
-double g_hud_top;
-double g_hud_margin;
-unsigned g_hud_changes = 0;
-
 Browser* g_drop_targets_over;
 NSWindow* g_drop_targets;
 NSView* g_drop_targets_view;
@@ -975,8 +966,7 @@ void PlaceToast() {
   const double height = NSHeight(g_toast.frame);
   const double left = NSMinX(frame) + g_toast_over->page_left;
   const double right = NSMaxX(frame) - g_toast_over->page_right;
-  [g_toast setFrame:NSMakeRect(left, NSMaxY(frame) - g_toast_over->page_top - height,
-                               std::max(right - left, 0.0), height)
+  [g_toast setFrame:NSMakeRect(left, NSMinY(frame), std::max(right - left, 0.0), height)
             display:NO];
 }
 
@@ -1152,19 +1142,6 @@ void RaiseOverlays(Browser* browser, NSWindow* window) {
       [overlay.window orderWindow:NSWindowAbove relativeTo:window.windowNumber];
     }
   }
-}
-
-void PlaceHud() {
-  Browser* browser = g_hud_over;
-  NSRect content = [browser->window contentRectForFrameRect:browser->window.frame];
-  NSSize size = g_hud.frame.size;
-  const double top = browser->find_bar_shown
-                         ? browser->find_bar_top + browser->find_bar.frame.size.height + 8 -
-                               g_hud_margin
-                         : g_hud_top;
-  [g_hud setFrameOrigin:NSMakePoint(
-                            NSMaxX(content) - browser->page_right - g_hud_right - size.width,
-                            NSMaxY(content) - browser->page_top - top - size.height)];
 }
 
 void PlaceReveal(Browser* browser) {
@@ -2433,9 +2410,6 @@ static void ShowWindow(void* ui_view, NSWindow* above, bool unseen) {
                   if (browser->offer_shown) {
                     PlaceOffer(browser);
                   }
-                  if (g_hud_shown && g_hud_over == browser) {
-                    PlaceHud();
-                  }
                   if (g_dialog_shown && g_dialog_over == browser) {
                     [g_dialog setFrame:DialogFrame(browser) display:YES];
                   }
@@ -3033,9 +3007,6 @@ void host_forget_window(void* ui_view) {
   if (g_link_shown && g_link_over == browser) {
     host_hide_link_target(0);
   }
-  if (g_hud_shown && g_hud_over == browser) {
-    host_hide_hud();
-  }
   if (g_drop_targets_shown && g_drop_targets_over == browser) {
     host_hide_drop_targets();
   }
@@ -3630,9 +3601,6 @@ void host_show_find_bar(void* ui_view, bool keyboard) {
     if (browser->offer_shown) {
       PlaceOffer(browser);
     }
-    if (g_hud_shown && g_hud_over == browser) {
-      PlaceHud();
-    }
     fprintf(stderr, "browser: find bar shown\n");
   });
 }
@@ -3716,62 +3684,9 @@ void host_set_pane_corner(void* ui_view, double left, double right, double top) 
   if (browser->offer_shown) {
     PlaceOffer(browser);
   }
-  if (g_hud_shown && g_hud_over == browser) {
-    PlaceHud();
-  }
   if (g_toast_shown && g_toast_over == browser) {
     PlaceToast();
   }
-}
-
-void host_add_hud(void* hud_view, double right, double top, double margin) {
-  g_hud_view = (__bridge NSView*)hud_view;
-  g_hud = g_hud_view.window;
-  g_hud_right = right;
-  g_hud_top = top;
-  g_hud_margin = margin;
-  MakeOverlay(g_hud);
-  g_hud.styleMask = NSWindowStyleMaskBorderless;
-  g_hud.hasShadow = NO;
-  g_hud.ignoresMouseEvents = YES;
-}
-
-void host_show_hud(void* ui_view) {
-  Browser* browser = BrowserWithView(ui_view);
-  if (!g_hud || !browser || !browser->window) {
-    return;
-  }
-  g_hud_shown = true;
-  g_hud_over = browser;
-  const unsigned change = ++g_hud_changes;
-  dispatch_async(dispatch_get_main_queue(), ^{
-    if (change != g_hud_changes) {
-      return;
-    }
-    [g_hud_view.layer setNeedsDisplay];
-    [g_hud_view.layer displayIfNeeded];
-    PlaceHud();
-    if (g_hud.parentWindow != browser->window) {
-      [g_hud.parentWindow removeChildWindow:g_hud];
-      AddOver(browser->window, g_hud);
-    }
-    if (browser->find_bar_shown) {
-      [g_hud orderWindow:NSWindowAbove relativeTo:browser->find_bar.windowNumber];
-    }
-    RaiseOverlays(browser, g_hud);
-    fprintf(stderr, "browser: zoom hud shown\n");
-  });
-}
-
-void host_hide_hud() {
-  if (!g_hud_shown) {
-    return;
-  }
-  g_hud_shown = false;
-  ++g_hud_changes;
-  [g_hud.parentWindow removeChildWindow:g_hud];
-  [g_hud orderOut:nil];
-  fprintf(stderr, "browser: zoom hud hidden\n");
 }
 
 void host_add_drop_targets(void* view) {

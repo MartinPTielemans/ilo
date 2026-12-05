@@ -208,20 +208,16 @@ fn a_links_menu_opens_it_in_a_preview(cx: &mut TestAppContext) {
         shell.show_page_menu(11, made_up("link", true), at, cx)
     });
     let titles = menu(&host);
-    let first = [
-        "Open Link in New Tab",
-        "Open Link in Peek",
-        "Open Link in New Window",
-    ];
+    let first = ["Peek Link", "Open in Split View", "Open in New Tab"];
     assert_eq!(titles[..3], first);
-    cx.update(|_, cx| host.choose("Open Link in Peek", cx));
+    cx.update(|_, cx| host.choose("Peek Link", cx));
     assert_eq!(host.take(), ["page menu 11 runs -1"]);
     shell.update(cx, |shell, cx| {
         shell.set_space(2, cx);
         shell.set_selected(20, cx);
         shell.show_page_menu(20, made_up("link", true), at, cx);
     });
-    assert!(!menu(&host).contains(&"Open Link in Peek".to_string()));
+    assert!(!menu(&host).contains(&"Peek Link".to_string()));
 }
 
 #[gpui::test]
@@ -235,10 +231,7 @@ fn with_previews_off_no_link_is_asked_into_one(cx: &mut TestAppContext) {
         shell.show_page_menu(11, made_up("link", true), at, cx)
     });
     let titles = menu(&host);
-    assert_eq!(
-        titles[..2],
-        ["Open Link in New Tab", "Open Link in New Window"]
-    );
-    cx.update(|_, cx| host.choose("Open Link in New Window", cx));
-    assert_eq!(host.take(), ["page menu 11 runs 50101"]);
+    assert_eq!(titles[..2], ["Open in Split View", "Open in New Tab"]);
+    cx.update(|_, cx| host.choose("Open in New Tab", cx));
+    assert_eq!(host.take(), ["page menu 11 runs 50100"]);
 }

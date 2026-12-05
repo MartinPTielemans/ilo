@@ -458,25 +458,6 @@ impl browser::foot_bar::Host for FootBarHost {
     }
 }
 
-pub(crate) struct HudHost;
-
-impl zoom_hud::Host for HudHost {
-    fn show(&self, shell: &WeakEntity<Shell>) {
-        let ui_view = WINDOWS.with_borrow(|windows| {
-            let mut windows = windows.iter();
-            let window = windows.find(|window| window.shell.entity_id() == shell.entity_id());
-            window.map(|window| window.ui_view)
-        });
-        if let Some(ui_view) = ui_view {
-            unsafe { platform::host_show_hud(ui_view) };
-        }
-    }
-
-    fn hide(&self) {
-        unsafe { platform::host_hide_hud() };
-    }
-}
-
 fn field_window_hidden() {
     update_app_later(|cx| update_shells_in(cx, |shell, cx| shell.field_let_go(cx)));
 }
@@ -535,19 +516,17 @@ pub(crate) extern "C" fn folder_preview_dismissed() {
 pub(crate) struct TabSwitcherHost;
 
 impl tab_switcher::Host for TabSwitcherHost {
-    fn show(&self, window: u64, height: f32) {
+    fn show(&self, window: u64, viewport: gpui::Size<Pixels>) {
         let Some(view) = ui_view_of(window) else {
             return;
         };
-        let (top, width) = (
-            tab_switcher::ABOVE_MIDDLE.into(),
-            tab_switcher::WIDTH.into(),
-        );
+        let (width, height) = (f64::from(viewport.width), f64::from(viewport.height));
         #[cfg(target_os = "linux")]
         crate::keys::hold_keys_for_overlay();
         unsafe {
-            platform::host_set_overlay_height(TAB_SWITCHER, height.into());
-            platform::host_show_overlay(TAB_SWITCHER, view, true, 0., top, width);
+            platform::host_set_overlay_elevation(TAB_SWITCHER, 0., 0., 0., 0., 0.);
+            platform::host_set_overlay_height(TAB_SWITCHER, height);
+            platform::host_show_overlay(TAB_SWITCHER, view, true, 0., height / 2., width);
         }
     }
 

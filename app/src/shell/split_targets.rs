@@ -1,9 +1,13 @@
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, Bounds, Context, FontWeight, Hsla, PathBuilder, Pixels, Point, Window, canvas, div,
-    point, prelude::*, px, rgb, size,
+    AnyElement, Bounds, Context, FontWeight, Hsla, PathBuilder, Pixels, Point, Window,
+    WindowAppearance, canvas, div, point, prelude::*, px, rgb, rgba, size,
 };
+
+use woven_ui::drag::Side;
+use woven_ui::icon::{Icon, icon};
+use woven_ui::tokens::Theme;
 
 use super::{FAVICON_DRAWN, Place, Shell, TITLE_GAP};
 use crate::palette::{Palette, TARGET_ACCENT, TARGET_PLATE};
@@ -24,6 +28,17 @@ const TARGET_DASH_UNDER: (f32, f32) = (7., 2.);
 use crate::tokens::shell::split_targets::TARGET_DASHES;
 use crate::tokens::shell::split_targets::TARGET_EDGE;
 use crate::tokens::shell::split_targets::TARGET_TEXT;
+const ZONE_INSET: f32 = 14.;
+const ZONE_SHARE: f32 = 0.48;
+const ZONE_RADIUS: f32 = 20.;
+const ZONE_STROKE: f32 = 1.5;
+const ZONE_DASH: (f32, f32) = (6., 4.5);
+const ZONE_GAP: f32 = 8.;
+const ZONE_GLYPH: f32 = 13.;
+const ZONE_TITLE: f32 = 13.5;
+const ZONE_NOTE: f32 = 12.;
+const ZONE_LINE: f32 = 0.30;
+const ZONE_WASH: f32 = 0.04;
 const CONTENT_SCALE: f32 = 0.92;
 const CONTENT_SCALE_TIME: f32 = TARGET_SLIDE + TARGET_GROW;
 const TARGET_TRIGGER: f32 = 26.;
@@ -36,6 +51,7 @@ use crate::tokens::shell::split_targets::PICTURE_LIGHT;
 use crate::tokens::shell::split_targets::PICTURE_LIGHTS;
 use crate::tokens::shell::split_targets::PICTURE_RADIUS;
 use crate::tokens::shell::split_targets::PICTURE_TOP;
+use crate::tokens::shell::split_targets::{ZONE_WASH_DARK, ZONE_WASH_LIGHT};
 use crate::tokens::text;
 
 #[derive(Clone, Copy)]
@@ -401,6 +417,79 @@ impl Shell {
         }
     }
 
+    pub fn drop_zone(&self, side: Side, window: &Window) -> AnyElement {
+        let dark = matches!(
+            window.appearance(),
+            WindowAppearance::Dark | WindowAppearance::VibrantDark
+        );
+        let theme = Theme::of(dark);
+        let card = self.page_frame(self.viewport).0;
+        let zone = zone_bounds(card, side);
+        let line = Hsla::from(rgb(theme.ink >> 8)).opacity(ZONE_LINE);
+        let wash = rgb(if dark {
+            ZONE_WASH_DARK
+        } else {
+            ZONE_WASH_LIGHT
+        });
+        let dashes = canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                let inset = px(ZONE_STROKE / 2.);
+                let inner = Bounds::new(
+                    bounds.origin + point(inset, inset),
+                    size(
+                        bounds.size.width - inset * 2.,
+                        bounds.size.height - inset * 2.,
+                    ),
+                );
+                let mut path = PathBuilder::stroke(px(ZONE_STROKE))
+                    .dash_array(&[px(ZONE_DASH.0), px(ZONE_DASH.1)]);
+                rounded_rect(&mut path, inner, px(ZONE_RADIUS - ZONE_STROKE / 2.));
+                if let Ok(path) = path.build() {
+                    window.paint_path(path, line);
+                }
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+        let zone = div()
+            .absolute()
+            .left(zone.left())
+            .top(zone.top())
+            .w(zone.size.width)
+            .h(zone.size.height)
+            .rounded(px(ZONE_RADIUS))
+            .bg(Hsla::from(wash).opacity(ZONE_WASH))
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(ZONE_GAP))
+            .child(dashes)
+            .child(icon(Icon::Split, ZONE_GLYPH, theme.ink2))
+            .child(
+                div()
+                    .text_size(px(ZONE_TITLE))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgba(theme.ink))
+                    .child("Drop to open in Split View"),
+            )
+            .child(
+                div()
+                    .text_size(px(ZONE_NOTE))
+                    .text_color(rgba(theme.ink3))
+                    .child("Activates only after leaving the sidebar with split intent (>120 ms dwell)"),
+            );
+        div()
+            .size_full()
+            .relative()
+            .font_family(crate::face::UI)
+            .child(zone)
+            .into_any_element()
+    }
+
     pub fn drop_targets(&self, window: &mut Window) -> AnyElement {
         let dragged =
             (self.drag.as_ref()).and_then(|drag| Some((drag.over_page.as_ref()?, drag.tab)));
@@ -460,6 +549,16 @@ impl Shell {
             .children(picture)
             .into_any_element()
     }
+}
+
+fn zone_bounds(card: Bounds<Pixels>, side: Side) -> Bounds<Pixels> {
+    let inset = px(ZONE_INSET);
+    let size = size(card.size.width * ZONE_SHARE, card.size.height - inset * 2.);
+    let x = match side {
+        Side::Left => card.left() + inset,
+        Side::Right => card.right() - inset - size.width,
+    };
+    Bounds::new(point(x, card.top() + inset), size)
 }
 
 fn in_edge_zone(edges: &[Edge], card: Bounds<Pixels>, pointer: Point<Pixels>) -> bool {
@@ -753,7 +852,7 @@ mod tests {
 
     use gpui::{Bounds, Entity, Pixels, Point, TestAppContext, point, px, size};
 
-    use super::{Edge, grown_at, target_bounds};
+    use super::{Edge, Side, grown_at, target_bounds};
     use crate::shell::drag::detents::shell_with;
     use crate::shell::{Folders, Shell, Split, recorder::Recorder};
 
@@ -770,6 +869,19 @@ mod tests {
 
     fn in_page(card: Bounds<Pixels>, at: Point<Pixels>) -> Point<Pixels> {
         at - card.origin
+    }
+
+    #[test]
+    fn the_drop_zone_fills_the_nearer_half_inset_from_the_page() {
+        let card = Bounds::new(point(px(100.), px(20.)), size(px(1000.), px(700.)));
+        let right = super::zone_bounds(card, Side::Right);
+        assert_eq!(right.right(), card.right() - px(14.));
+        assert_eq!(right.size.width, px(480.));
+        assert_eq!(right.top(), card.top() + px(14.));
+        assert_eq!(right.bottom(), card.bottom() - px(14.));
+        let left = super::zone_bounds(card, Side::Left);
+        assert_eq!(left.left(), card.left() + px(14.));
+        assert_eq!(left.size, right.size);
     }
 
     #[gpui::test]

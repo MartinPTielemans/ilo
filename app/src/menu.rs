@@ -83,7 +83,7 @@ impl Highlight {
             crate::tokens::selected::plate::DARK
         };
         Highlight {
-            fill: Rgba { a: plate, ..ink },
+            fill: rgba(if light { LIGHT_LIFT } else { DARK_LIFT }),
             pressed: Rgba {
                 a: plate + PRESSED_STEP,
                 ..ink
@@ -211,6 +211,52 @@ pub fn glass<E: Styled + ParentElement + gpui::prelude::FluentBuilder>(
                     gpui::linear_color_stop(rgba(end), TOP_LIGHT_STOP),
                 )),
         )
+}
+
+pub fn lift(light: bool) -> Vec<gpui::BoxShadow> {
+    let shadow = |color: u32, y: f32, blur: f32, spread: f32, inset: bool| gpui::BoxShadow {
+        color: rgba(color).into(),
+        offset: point(px(0.), px(y)),
+        blur_radius: px(blur),
+        spread_radius: px(spread),
+        inset,
+    };
+    let (top, ring) = match light {
+        true => (LIGHT_LIFT_TOP, LIGHT_LIFT_RING),
+        false => (DARK_LIFT_TOP, DARK_LIFT_RING),
+    };
+    let mut shadows = vec![
+        shadow(top, LIFT_TOP_Y, 0., 0., true),
+        shadow(ring, 0., 0., HAIRLINE, false),
+    ];
+    if light {
+        shadows.push(shadow(
+            LIGHT_LIFT_DROP,
+            LIFT_DROP_Y,
+            LIFT_DROP_BLUR,
+            0.,
+            false,
+        ));
+    }
+    shadows
+}
+
+fn shortcut_label(keys: &str) -> String {
+    let label = keystroke_label(keys);
+    match keys.ends_with("-click") {
+        true => label.replace("CLICK", "Click"),
+        false => label,
+    }
+}
+
+fn mono_face(cx: &App) -> &'static str {
+    let text = cx.text_system();
+    (crate::face::MONO.iter())
+        .find(|name| {
+            let id = text.resolve_font(&gpui::font(**name));
+            (text.get_font_for_id(id)).is_some_and(|font| font.family == **name)
+        })
+        .map_or(crate::face::UI, |name| name)
 }
 
 pub trait Host {
@@ -456,7 +502,7 @@ fn panel_width(
     .filter(|entry| !entry.title.is_empty())
     .map(|entry| {
         let trailing = match &entry.shortcut {
-            Some(keys) => GAP + width_of(&keystroke_label(keys)),
+            Some(keys) => GAP + width_of(&shortcut_label(keys)),
             None => 0.,
         };
         let detail = (entry.detail.as_ref()).map_or(0., |detail| DETAIL_GAP + width_of(detail));
@@ -515,10 +561,11 @@ pub(crate) fn height(entries: &[MenuEntry]) -> f32 {
     let top = (entries.iter()).filter(|entry| entry.parent.is_none() && !entry.alternate);
     let choices = top.clone().any(marked);
     let heights: Vec<(bool, f32)> =
-        (top.map(|entry| (entry.scrolls, row_height(entry, choices)))).collect();
+        (top.map(|entry| (entry.scrolls, row_height(entry, choices) + ROW_GAP))).collect();
     let rows: f32 = heights.iter().map(|&(_, height)| height).sum();
     let hidden = scroll_run(&heights).map_or(0., |(_, _, shown, whole)| whole - shown);
-    PADDING + rows - hidden + PADDING
+    let last = if heights.is_empty() { 0. } else { ROW_GAP };
+    PADDING + rows - last - hidden + PADDING
 }
 
 pub(crate) fn lay_out(
@@ -553,7 +600,10 @@ fn lay_out_wide(
         let checks =
             items.iter().any(|&item| marked(&entries[item])) || (choices && parent.is_none());
         let heights: Vec<(bool, f32)> = (items.iter())
-            .map(|&item| (entries[item].scrolls, row_height(&entries[item], checks)))
+            .map(|&item| {
+                let height = row_height(&entries[item], checks) + ROW_GAP;
+                (entries[item].scrolls, height)
+            })
             .collect();
         let run = scroll_run(&heights);
         let mut tops = Vec::with_capacity(items.len());
@@ -579,6 +629,9 @@ fn lay_out_wide(
             {
                 y -= whole - shown;
             }
+        }
+        if !items.is_empty() {
+            y -= ROW_GAP;
         }
         let icons = has_icons(entries, &items);
         let width = panel_width(entries, &items, checks, icons, width_of);
@@ -1059,7 +1112,7 @@ impl Tracking {
 
     fn run_cells(&self, first: usize) -> (f32, f32) {
         let level = &self.layout.levels[0];
-        let pitch = row_height(&self.entries[level.items[first]], level.checks);
+        let pitch = row_height(&self.entries[level.items[first]], level.checks) + ROW_GAP;
         (pitch, level.tops[first])
     }
 
@@ -1653,6 +1706,7 @@ pub struct ContextMenu {
     fixed: Option<Point<Pixels>>,
     _rest: Option<Task<()>>,
     a11y: bool,
+    mono: &'static str,
 }
 
 struct MenuWindow(WindowHandle<ContextMenu>);
@@ -1696,6 +1750,7 @@ fn open_window(
             fixed,
             _rest: None,
             a11y: false,
+            mono: mono_face(cx),
         })
     });
     match window {
@@ -2391,7 +2446,7 @@ impl ContextMenu {
                 .into_any_element();
         }
         if entry.title.is_empty() {
-            let line = div().mx(px(ROW_X)).h(px(1.)).bg(rgba(palette.line));
+            let line = div().mx(px(LINE_X)).h(px(HAIRLINE)).bg(rgba(palette.line));
             return (placed.id(("menu-line", item)).flex().items_center())
                 .when(self.a11y, |row| row.role(Role::Splitter))
                 .child(div().flex_1().child(line))
@@ -2410,7 +2465,8 @@ impl ContextMenu {
             (false, true) => shown.look.secondary().into(),
         };
         let submenu = tracking.layout.level_of(item).is_some();
-        let shortcut = entry.shortcut.as_deref().map(keystroke_label);
+        let shortcut = entry.shortcut.as_deref().map(shortcut_label);
+        let lifted = lit && !entry.destructive;
         let pressed = lit && tracking.pressed;
         let check = lay.checks.then(|| {
             (div()
@@ -2496,7 +2552,12 @@ impl ContextMenu {
             (Some(keys), false) => Some(
                 div()
                     .flex_none()
-                    .text_color(secondary)
+                    .font_family(self.mono)
+                    .text_size(px(SHORTCUT_TEXT))
+                    .text_color(match lifted {
+                        true => shown.look.secondary().into(),
+                        false => secondary,
+                    })
                     .child(keys.clone())
                     .into_any_element(),
             ),
@@ -2536,6 +2597,10 @@ impl ContextMenu {
             .items_center()
             .gap(px(GAP))
             .when(lit, |row| row.bg(fill))
+            .when(lifted, |row| {
+                row.shadow(lift(shown.look.light))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+            })
             .when(pressed && !entry.destructive, |row| {
                 row.bg(highlight.pressed)
             })

@@ -368,7 +368,6 @@ pub enum Float {
     Menu,
     SiteControls,
     Toast,
-    ZoomHud,
     Tooltip,
     HoverCard,
     LinkPreview,
@@ -380,11 +379,10 @@ pub enum Float {
 }
 
 impl Float {
-    pub const ALL: [Float; 12] = [
+    pub const ALL: [Float; 11] = [
         Float::Menu,
         Float::SiteControls,
         Float::Toast,
-        Float::ZoomHud,
         Float::Tooltip,
         Float::HoverCard,
         Float::LinkPreview,
@@ -405,7 +403,6 @@ impl Float {
                     | Float::Picker
                     | Float::FolderPreview
                     | Float::Toast
-                    | Float::ZoomHud
             )
     }
 

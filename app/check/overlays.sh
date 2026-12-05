@@ -14,11 +14,10 @@ names=$({
   grep -o 'Adopt([^,]*, [^,]*, "[^"]*"' platform/windows/host.cc | grep -o '"[^"]*"'
   grep -o 'each(context, "[^"]*"' platform/windows/host.cc | grep -o '"[^"]*"'
 } | tr -d '"' | awk '!seen[$0]++')
-[ "$(printf '%s\n' "$names" | grep -c .)" -ge 22 ] ||
-  fail "the host's code gave fewer than the 22 names it had (#2563, #2954): $(printf '%s\n' "$names" | tr '\n' ',')"
+[ "$(printf '%s\n' "$names" | grep -c .)" -ge 21 ] ||
+  fail "the host's code gave fewer than the 21 names it had (#2563, #2954): $(printf '%s\n' "$names" | tr '\n' ',')"
 order='command bar
 find bar
-hud
 toast
 tooltip
 hover card
@@ -140,11 +139,6 @@ open() {
       send click $page_point
       post key f cmd
       expect '^browser: find bar shown$' "$2: ⌘F didn't open the find bar"
-      ;;
-    hud)
-      send click $page_point
-      send key - cmd
-      expect '^browser: zoom hud shown$' "$2: ⌘- didn't show the zoom hud"
       ;;
     toast)
       send key c cmd shift
@@ -297,10 +291,6 @@ close() {
     offer)
       send click $(pinned_row 0)
       expect '^browser: offer hidden$' "$2: showing the pinned page didn't close the offer"
-      ;;
-    hud)
-      send key 0 cmd
-      expect '^browser: zoom hud hidden$' "$2: the zoom hud didn't go by itself"
       ;;
     toast)
       expect '^browser: toast hidden$' "$2: the toast didn't go by itself"

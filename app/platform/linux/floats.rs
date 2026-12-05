@@ -9,7 +9,6 @@ use crate::motion::{self, EASE_OUT, Motion, Track};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
-    Hud,
     DropTargets,
     Toast,
     Tooltip,
@@ -30,13 +29,6 @@ struct Float {
 }
 
 #[derive(Default)]
-struct Hud {
-    right: f64,
-    top: f64,
-    margin: f64,
-}
-
-#[derive(Default)]
 struct FootBar {
     left: f64,
     right: f64,
@@ -53,7 +45,6 @@ struct Toast {
 
 thread_local! {
     static FLOATS: RefCell<Vec<Float>> = const { RefCell::new(Vec::new()) };
-    static HUD: RefCell<Hud> = RefCell::default();
     static TOAST: RefCell<Toast> = RefCell::default();
     static FOOT_BAR: RefCell<FootBar> = RefCell::default();
     static TOOLTIP: RefCell<(f64, Option<extern "C" fn()>)> = const { RefCell::new((0., None)) };
@@ -113,22 +104,13 @@ fn bounds(kind: Kind, ui_view: *mut c_void) -> Option<Bounds<Pixels>> {
     let (x, y) = match kind {
         Kind::DropTargets => return Some(Bounds::new(point(px(0.), px(0.)), content)),
         Kind::Toast => {
-            let (page_right, page_top) = crate::panels::page_corner(ui_view);
+            let (page_right, _) = crate::panels::page_corner(ui_view);
             let left = crate::panels::page_left(ui_view);
             let across = (width - page_right - left).max(0.);
             return Some(Bounds::new(
-                point(px(left as f32), px(page_top as f32)),
+                point(px(left as f32), content.height - own.height),
                 size(px(across as f32), own.height),
             ));
-        }
-        Kind::Hud => {
-            let (page_right, page_top) = crate::panels::page_corner(ui_view);
-            let (right, top, margin) = HUD.with_borrow(|hud| (hud.right, hud.top, hud.margin));
-            let top = crate::panels::below_find_bar(ui_view).map_or(top, |below| below - margin);
-            (
-                width - page_right - right - f64::from(own.width),
-                page_top + top,
-            )
         }
         Kind::Tooltip => {
             let margin = TOOLTIP.with_borrow(|(margin, _)| *margin);
@@ -307,7 +289,7 @@ fn left(view: *mut c_void) {
 }
 
 pub(crate) fn place(ui_view: *mut c_void) {
-    for kind in [Kind::Hud, Kind::DropTargets, Kind::Toast, Kind::FootBar] {
+    for kind in [Kind::DropTargets, Kind::Toast, Kind::FootBar] {
         let shown = find(kind, |float| (float.view, float.over == ui_view));
         if let Some((view, true)) = shown
             && let Some(bounds) = bounds(kind, ui_view)
@@ -319,7 +301,6 @@ pub(crate) fn place(ui_view: *mut c_void) {
 
 pub(crate) fn forget_window(ui_view: *mut c_void) {
     for kind in [
-        Kind::Hud,
         Kind::DropTargets,
         Kind::Toast,
         Kind::Tooltip,
@@ -419,26 +400,6 @@ pub extern "C" fn host_hide_foot_bar() {
 pub extern "C" fn host_hide_mini_bar() {
     if hide(Kind::MiniBar) {
         eprintln!("browser: mini bar hidden");
-    }
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn host_add_hud(hud_view: *mut c_void, right: f64, top: f64, margin: f64) {
-    HUD.set(Hud { right, top, margin });
-    add(Kind::Hud, hud_view);
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn host_show_hud(ui_view: *mut c_void) {
-    if show(Kind::Hud, ui_view).is_some() {
-        browser::log!("browser: zoom hud shown");
-    }
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn host_hide_hud() {
-    if hide(Kind::Hud) {
-        browser::log!("browser: zoom hud hidden");
     }
 }
 

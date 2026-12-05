@@ -150,14 +150,14 @@ expect "^browser: panes $a\$" "⌘W on the dropped link's pane didn't leave the 
 send click $page_point
 if windows || [ "$(uname)" = Linux ]; then
   in_window='Open link in new window' in_private='Open link in incognito window'
-  in_split='Open link in split view'
-  link_items="Open link in new tab, Open link in Peek, $in_window, $in_split, $in_private, "
-  link_items="${link_items}Save link as…, Copy link address"
+  in_split='Open in split view'
+  link_items="Peek link, $in_split, Open in new tab, Copy link address, $in_window, $in_private, "
+  link_items="${link_items}Save link as…"
 else
   in_window='Open Link in New Window' in_private='Open Link in Incognito Window'
-  in_split='Open Link in Split View'
-  link_items="Open Link in New Tab, Open Link in Peek, $in_window, $in_split, $in_private, "
-  link_items="${link_items}Save Link As…, Copy Link Address"
+  in_split='Open in Split View'
+  link_items="Peek Link, $in_split, Open in New Tab, Copy Link Address, $in_window, $in_private, "
+  link_items="${link_items}Save Link As…"
 fi
 link_menu() {
   post rightclick $((x + 20)) $((y + 20))

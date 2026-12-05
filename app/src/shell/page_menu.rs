@@ -12,12 +12,102 @@ pub struct PageMenuItem {
     pub checked: bool,
 }
 
+const NEW_TAB: i32 = 50100;
+const COPY_LINK: i32 = 50104;
+const SPLIT: i32 = 50111;
+const INSPECT: i32 = 50162;
+
+fn named(command: i32, mac: bool) -> Option<(&'static str, &'static str)> {
+    let (on_mac, elsewhere, keys) = match command {
+        BC_PAGE_MENU_PREVIEW_LINK => ("Peek Link", "Peek link", "shift-click"),
+        SPLIT => ("Open in Split View", "Open in split view", "alt-click"),
+        NEW_TAB => ("Open in New Tab", "Open in new tab", "cmd-click"),
+        COPY_LINK => ("Copy Link Address", "Copy link address", "shift-cmd-c"),
+        INSPECT => ("Inspect Element", "Inspect element", "alt-cmd-i"),
+        _ => return None,
+    };
+    Some((if mac { on_mac } else { elsewhere }, keys))
+}
+
 fn entries(items: &[PageMenuItem]) -> Vec<MenuEntry> {
+    let mac = !super::keys::OFF_THE_MAC;
     (items.iter().enumerate())
-        .map(|(at, item)| MenuEntry {
-            parent: item.parent.filter(|&parent| parent < at),
-            checked: item.checked,
-            ..MenuEntry::named(item.title.clone(), item.enabled && !item.title.is_empty())
+        .map(|(at, item)| {
+            let parent = item.parent.filter(|&parent| parent < at);
+            let named = named(item.command, mac).filter(|_| parent.is_none());
+            let title = named.map_or(item.title.clone(), |(title, _)| title.into());
+            MenuEntry {
+                parent,
+                checked: item.checked,
+                shortcut: named.map(|(_, keys)| keys.to_string()),
+                ..MenuEntry::named(title, item.enabled && !item.title.is_empty())
+            }
+        })
+        .collect()
+}
+
+fn link_first(items: Vec<PageMenuItem>) -> Vec<PageMenuItem> {
+    let top = |command: i32| {
+        (items.iter()).position(|item| item.command == command && item.parent.is_none())
+    };
+    if top(NEW_TAB).is_none() {
+        return items;
+    }
+    let ours = [
+        BC_PAGE_MENU_PREVIEW_LINK,
+        SPLIT,
+        NEW_TAB,
+        COPY_LINK,
+        INSPECT,
+    ];
+    let opens = [BC_PAGE_MENU_PREVIEW_LINK, SPLIT, NEW_TAB];
+    let mut groups = vec![
+        opens.into_iter().filter_map(top).collect(),
+        top(COPY_LINK).into_iter().collect(),
+    ];
+    let mut group = Vec::new();
+    for (at, item) in (items.iter().enumerate()).filter(|(_, item)| item.parent.is_none()) {
+        if item.title.is_empty() {
+            groups.push(std::mem::take(&mut group));
+        } else if !ours.contains(&item.command) {
+            group.push(at);
+        }
+    }
+    groups.push(group);
+    groups.push(top(INSPECT).into_iter().collect());
+    let mut order: Vec<Option<usize>> = Vec::new();
+    for group in groups
+        .into_iter()
+        .filter(|group: &Vec<usize>| !group.is_empty())
+    {
+        if !order.is_empty() {
+            order.push(None);
+        }
+        order.extend(group.into_iter().map(Some));
+    }
+    for (at, item) in items.iter().enumerate() {
+        if item
+            .parent
+            .is_some_and(|parent| order.contains(&Some(parent)))
+        {
+            order.push(Some(at));
+        }
+    }
+    let line = PageMenuItem {
+        command: 0,
+        title: SharedString::default(),
+        parent: None,
+        enabled: false,
+        checked: false,
+    };
+    (order.iter())
+        .map(|at| match *at {
+            None => line.clone(),
+            Some(at) => PageMenuItem {
+                parent: (items[at].parent)
+                    .and_then(|parent| order.iter().position(|&each| each == Some(parent))),
+                ..items[at].clone()
+            },
         })
         .collect()
 }
@@ -129,7 +219,7 @@ pub fn made_up(kind: &str, mac: bool) -> Vec<PageMenuItem> {
                 &os("Open Link in New Window", "Open link in new window"),
             ),
             row(
-                50105,
+                SPLIT,
                 &os("Open Link in Split View", "Open link in split view"),
             ),
             row(
@@ -144,7 +234,7 @@ pub fn made_up(kind: &str, mac: bool) -> Vec<PageMenuItem> {
             row(50104, &os("Copy Link Address", "Copy link address")),
         ],
     };
-    items.extend([line(), row(26500, "Inspect")]);
+    items.extend([line(), row(INSPECT, "Inspect")]);
     items
 }
 
@@ -160,6 +250,7 @@ impl Shell {
             true => items,
             false => without(items, BC_PAGE_MENU_PREVIEW_LINK),
         };
+        let items = link_first(items);
         if items.is_empty() {
             self.browser.close_page_menu(tab, None, cx);
             return;
@@ -364,6 +455,79 @@ mod tests {
                 "Inspect",
             ]
         );
+    }
+
+    #[test]
+    fn a_links_menu_opens_copies_and_inspects_in_that_order() {
+        let entries = entries(&link_first(made_up("link", true)));
+        let rows: Vec<(&str, Option<&str>)> = (entries.iter())
+            .map(|entry| (entry.title.as_ref(), entry.shortcut.as_deref()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("Peek Link", Some("shift-click")),
+                ("Open in Split View", Some("alt-click")),
+                ("Open in New Tab", Some("cmd-click")),
+                ("", None),
+                ("Copy Link Address", Some("shift-cmd-c")),
+                ("", None),
+                ("Open Link in New Window", None),
+                ("Open Link in Incognito Window", None),
+                ("", None),
+                ("Save Link As…", None),
+                ("", None),
+                ("Inspect Element", Some("alt-cmd-i")),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_link_on_an_image_keeps_the_images_rows_and_their_submenus() {
+        let items = vec![
+            row(NEW_TAB, "Open Link in New Tab"),
+            row(50101, "Open Link in New Window"),
+            line(),
+            row(COPY_LINK, "Copy Link Address"),
+            line(),
+            row(50120, "Open Image in New Tab"),
+            row(50170, "Speech"),
+            PageMenuItem {
+                parent: Some(6),
+                ..row(50171, "Start Speaking")
+            },
+            line(),
+            row(INSPECT, "Inspect"),
+        ];
+        let kept = link_first(items);
+        assert_eq!(
+            titles(&kept),
+            [
+                "Open Link in New Tab",
+                "",
+                "Copy Link Address",
+                "",
+                "Open Link in New Window",
+                "",
+                "Open Image in New Tab",
+                "Speech",
+                "",
+                "Inspect",
+                "Start Speaking",
+            ]
+        );
+        assert_eq!(kept[10].parent, Some(7));
+        assert_eq!(link_first(field_menu()), field_menu());
+    }
+
+    #[gpui::test]
+    fn the_links_menu_runs_the_row_chosen(cx: &mut TestAppContext) {
+        let (shell, host) = window_showing_tab(cx);
+        shell.update(cx, |shell, cx| {
+            shell.show_page_menu(10, made_up("link", true), point(px(400.), px(300.)), cx)
+        });
+        cx.update(|cx| host.choose("Open in Split View", cx));
+        assert_eq!(host.take(), [format!("page menu 10 runs {SPLIT}")]);
     }
 
     #[test]

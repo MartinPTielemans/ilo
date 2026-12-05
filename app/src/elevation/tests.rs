@@ -67,24 +67,12 @@ fn a_higher_level_reaches_further() {
 
 #[test]
 fn a_shadow_fades_out_inside_the_margin_of_the_window_that_draws_it() {
-    use crate::{
-        tokens::zoom_hud,
-        zoom_hud::{MARGIN, WINDOW_HEIGHT, WINDOW_WIDTH},
-    };
-
     let popover = Level::Popover.reach();
     let margins = [
         ("tooltip and link target", [WINDOW_MARGIN; 4]),
         ("mini bar", [crate::mini_bar::MARGIN; 4]),
     ];
-    assert!(WINDOW_WIDTH >= 2. * MARGIN + 80., "room for \"500%\"");
-    let hud = [
-        MARGIN,
-        MARGIN,
-        WINDOW_HEIGHT - MARGIN - zoom_hud::HEIGHT,
-        MARGIN,
-    ];
-    for (name, [top, right, bottom, left]) in margins.into_iter().chain([("zoom HUD", hud)]) {
+    for (name, [top, right, bottom, left]) in margins {
         assert!(top >= popover.above, "{name}: {top} above, {popover:?}");
         assert!(right >= popover.sides, "{name}: {right} right, {popover:?}");
         assert!(

@@ -66,6 +66,7 @@ fn look_values_come_from_the_token_file() {
 }
 
 const NOT_ONE_OF_FOUR: &[&str] = &[
+    "toast.radius",
     "button.radius",
     "shell.conversation.composer-square-radius",
     "icon-picker.arrow-tip-radius",
@@ -526,10 +527,8 @@ fn type_is_on_the_scale() {
             super::site_controls::CONNECTION_SIZE,
         ),
         ("site_controls::NAME_SIZE", super::site_controls::NAME_SIZE),
-        ("toast::TEXT_SIZE", super::toast::TEXT_SIZE),
         ("tooltip::TEXT_SIZE", super::tooltip::TEXT_SIZE),
         ("tooltip::CHIP_TEXT_SIZE", super::tooltip::CHIP_TEXT_SIZE),
-        ("zoom_hud::TEXT_SIZE", super::zoom_hud::TEXT_SIZE),
     ] {
         assert!(
             scale.contains(&size),

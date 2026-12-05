@@ -168,7 +168,7 @@ fn copy_url_s_toast_shares_the_page(cx: &mut TestAppContext) {
         shell.set_page(1, page, cx);
         shell.run(Command::CopyUrl, "ui", cx);
     });
-    assert_eq!(host.toasts.take(), ["Copied Current URL [share]"]);
+    assert_eq!(host.toasts.take(), ["Link copied [share]"]);
     let share = host
         .toast_share
         .take()
@@ -185,5 +185,5 @@ fn copy_url_s_toast_shares_the_page(cx: &mut TestAppContext) {
     assert_eq!(host.toasts.take(), ["Copied URL as Markdown"]);
     assert!(host.toast_share.take().is_none());
     shell.update(cx, |shell, cx| shell.copy_url_from_button(cx));
-    assert_eq!(host.toasts.take(), ["Copied Current URL [share]"]);
+    assert_eq!(host.toasts.take(), ["Link copied [share]"]);
 }

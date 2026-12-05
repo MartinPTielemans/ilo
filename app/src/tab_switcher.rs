@@ -1,35 +1,34 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, FocusHandle, Focusable, FontWeight, Global,
-    HoverListenerMode, Hsla, KeyBinding, MouseButton, MouseDownEvent, ScrollHandle, SharedString,
-    TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
-    WindowOptions, actions, div, img, linear_color_stop, linear_gradient, point, prelude::*, px,
-    size, svg,
+    AnyElement, App, Bounds, BoxShadow, Context, FocusHandle, Focusable, FontWeight, Global,
+    HoverListenerMode, Hsla, KeyBinding, MouseButton, MouseDownEvent, Pixels, Rgba, ScrollHandle,
+    SharedString, Size, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds,
+    WindowHandle, WindowKind, WindowOptions, actions, div, img, linear_color_stop, linear_gradient,
+    point, prelude::*, px, rgba, size, svg,
 };
 
 use crate::dismissal::{By, Close, Why};
-use crate::elevation::Level;
+use crate::elevation::{Level, WINDOW_MARGIN};
+use crate::glass;
 use crate::hover_card::Icon;
-use crate::palette::{self, Float, Palette};
+use crate::palette::{self, Float, Palette, Tone};
 use crate::shell::KEY_CONTEXT;
-pub use crate::tokens::command_bar::{ABOVE_MIDDLE, RADIUS, WIDTH};
-use crate::tokens::command_bar::{
-    DIM, FIELD_FADE, HOVERED, ICON_BOX, ICON_BOX_X, ICON_SIZE, LIST_X, PLATE_INSET, PLATE_RADIUS,
-    ROW_END, ROW_GLYPH, ROW_HEIGHT, TITLE, TITLE_X,
+use crate::tokens::command_bar::{FIELD_FADE, ROW_GLYPH};
+use crate::tokens::tab_switcher::{
+    CARD_HEIGHT, CARD_PADDING, CARD_RADIUS, CARD_WIDTH, FAVICON, GAP, HIGHLIGHT, HOST, HOST_INK,
+    PADDING, RIM, SCRIM, STRIP_RADIUS, TITLE, TITLE_LINE, TITLE_LINES, dark, light,
 };
-use crate::tokens::tab_switcher::ROWS;
-use crate::tokens::text;
+
+pub const RADIUS: f32 = 0.;
 
 actions!(tab_switcher, [Next, Back, Stay]);
 
 pub const DELAY: std::time::Duration =
     std::time::Duration::from_millis((crate::tokens::tab_switcher::motion::DELAY * 1000.) as u64);
 
-const TITLE_GAP: f32 = 3.;
-
 pub trait Host {
-    fn show(&self, window: u64, height: f32);
+    fn show(&self, window: u64, viewport: Size<Pixels>);
     fn hide(&self);
 }
 
@@ -55,6 +54,7 @@ pub enum Heard {
 #[derive(Clone)]
 pub struct Show {
     pub window: u64,
+    pub viewport: Size<Pixels>,
     pub items: Vec<Item>,
     pub selected: usize,
     pub heard: Rc<dyn Fn(Heard, &mut App)>,
@@ -81,14 +81,17 @@ impl Ask {
     }
 }
 
-pub fn height(count: usize) -> f32 {
-    count.clamp(1, ROWS as usize) as f32 * ROW_HEIGHT + 2. * LIST_X
+pub fn strip_width(count: usize, viewport_width: f32) -> f32 {
+    let cards = count.max(1) as f32;
+    let whole = cards * CARD_WIDTH + (cards - 1.) * GAP + 2. * PADDING;
+    whole
+        .min(viewport_width - 2. * WINDOW_MARGIN)
+        .max(2. * PADDING)
 }
 
-pub fn scrolled_to(at: usize, scrolled: f32, shown: usize) -> f32 {
-    let top = at as f32 * ROW_HEIGHT;
-    let view = shown as f32 * ROW_HEIGHT;
-    scrolled.min(top).max(top + ROW_HEIGHT - view)
+pub fn scrolled_to(at: usize, scrolled: f32, view: f32) -> f32 {
+    let left = at as f32 * (CARD_WIDTH + GAP);
+    scrolled.min(left).max(left + CARD_WIDTH - view)
 }
 
 pub struct TabSwitcher {
@@ -117,10 +120,11 @@ pub fn open(host: Rc<dyn Host>, cx: &mut App) -> Option<WindowHandle<TabSwitcher
         KeyBinding::new("ctrl-escape", Stay, Some("TabSwitcher")),
         KeyBinding::new("escape", Stay, Some("TabSwitcher")),
     ]);
-    let window = Level::Popover
-        .panel_margin()
-        .around(size(px(WIDTH), px(height(1))));
-    let bounds = Bounds::new(point(px(0.), px(0.)), window);
+    let one = size(
+        px(CARD_WIDTH + 2. * PADDING),
+        px(CARD_HEIGHT + 2. * PADDING),
+    );
+    let bounds = Bounds::new(point(px(0.), px(0.)), one);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
@@ -186,6 +190,49 @@ impl Heard {
     }
 }
 
+struct Look {
+    card: Rgba,
+    hovered: Rgba,
+    selected: Rgba,
+    lift_highlight: Rgba,
+    lift_ring: Rgba,
+}
+
+impl Look {
+    fn of(tone: Tone) -> Self {
+        match tone {
+            Tone::Dark => Look {
+                card: rgba(dark::CARD),
+                hovered: rgba(dark::HOVERED),
+                selected: rgba(dark::SELECTED),
+                lift_highlight: rgba(dark::LIFT_HIGHLIGHT),
+                lift_ring: rgba(dark::LIFT_RING),
+            },
+            Tone::Light => Look {
+                card: rgba(light::CARD),
+                hovered: rgba(light::HOVERED),
+                selected: rgba(light::SELECTED),
+                lift_highlight: rgba(light::LIFT_HIGHLIGHT),
+                lift_ring: rgba(light::LIFT_RING),
+            },
+        }
+    }
+
+    fn lift(&self) -> Vec<BoxShadow> {
+        let rim = |color: Rgba, y: f32, spread: f32, inset: bool| BoxShadow {
+            color: color.into(),
+            offset: point(px(0.), px(y)),
+            blur_radius: px(0.),
+            spread_radius: px(spread),
+            inset,
+        };
+        vec![
+            rim(self.lift_highlight, HIGHLIGHT, 0., true),
+            rim(self.lift_ring, 0., RIM, false),
+        ]
+    }
+}
+
 impl TabSwitcher {
     pub fn new(host: Rc<dyn Host>, cx: &mut Context<Self>) -> Self {
         TabSwitcher {
@@ -208,7 +255,7 @@ impl TabSwitcher {
         match ask {
             Ask::Show(show) if show.items.is_empty() => self.close(cx),
             Ask::Show(show) => {
-                let (over, count) = (show.window, show.items.len());
+                let (over, viewport, count) = (show.window, show.viewport, show.items.len());
                 if crate::logging() {
                     let tabs: Vec<String> =
                         show.items.iter().map(|item| item.tab.to_string()).collect();
@@ -225,7 +272,7 @@ impl TabSwitcher {
                 self.scroll.set_offset(point(px(0.), px(0.)));
                 self.scroll_to(selected);
                 window.focus(&self.focus, cx);
-                self.host.show(over, height(count));
+                self.host.show(over, viewport);
                 cx.notify();
             }
             Ask::Select(at) => {
@@ -245,14 +292,18 @@ impl TabSwitcher {
         }
     }
 
-    fn scroll_to(&mut self, at: usize) {
+    fn view(&self) -> f32 {
         let Some(shown) = &self.shown else {
-            return;
+            return 0.;
         };
-        let rows = shown.items.len().min(ROWS as usize);
-        let scrolled = -f32::from(self.scroll.offset().y);
-        let to = scrolled_to(at, scrolled, rows);
-        self.scroll.set_offset(point(px(0.), px(-to)));
+        let width = strip_width(shown.items.len(), shown.viewport.width.into());
+        width - 2. * PADDING
+    }
+
+    fn scroll_to(&mut self, at: usize) {
+        let scrolled = -f32::from(self.scroll.offset().x);
+        let to = scrolled_to(at, scrolled, self.view());
+        self.scroll.set_offset(point(px(-to), px(0.)));
     }
 
     fn close(&mut self, cx: &mut Context<Self>) {
@@ -269,51 +320,96 @@ impl TabSwitcher {
         }
     }
 
-    fn row(&self, at: usize, item: &Item, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    fn card(
+        &self,
+        at: usize,
+        item: &Item,
+        palette: &Palette,
+        look: &Look,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let Some(shown) = &self.shown else {
             return div().into_any_element();
         };
         let selected = at == shown.selected;
         let hovered = !selected && self.hovered == Some(at);
-        let (title, dim, glyph) = (
-            palette.on_overlay(TITLE),
-            palette.on_overlay(DIM),
-            palette.on_overlay(ROW_GLYPH),
-        );
-        let icon = div()
-            .size(px(ICON_BOX))
-            .mr(px(TITLE_X - ICON_BOX_X - ICON_BOX))
+        let fill = match (selected, hovered) {
+            (true, _) => look.selected,
+            (false, true) => look.hovered,
+            (false, false) => look.card,
+        };
+        let favicon = div()
+            .size(px(FAVICON))
             .flex_none()
             .flex()
             .items_center()
             .justify_center()
+            .rounded(px(woven_ui::tokens::radius::ICON))
+            .overflow_hidden()
             .when(item.sleeping, |icon| {
                 icon.opacity(crate::tokens::shell::SLEEPING_FAVICON)
             })
             .child(match item.glyph {
                 Some(glyph) => svg()
                     .path(glyph)
-                    .size(px(ICON_SIZE))
+                    .size(px(FAVICON))
                     .text_color(glyph_ink(palette))
                     .into_any_element(),
                 None => icon(palette, &item.icon),
             });
-        let tab = at;
-        let plate = div()
-            .id(("tab-switcher-row", at))
-            .size_full()
+        let top = div()
             .flex()
-            .items_center()
-            .pl(px(ICON_BOX_X - PLATE_INSET))
-            .pr(px(ROW_END))
-            .rounded(px(PLATE_RADIUS))
-            .text_color(title)
-            .when(selected, |line| {
-                line.bg(palette.on_float(Float::TabSwitcher, palette.flat_plate()))
-            })
-            .when(hovered, |line| {
-                line.bg(palette.on_float(Float::TabSwitcher, palette.plate(HOVERED)))
-            })
+            .items_start()
+            .justify_between()
+            .child(favicon)
+            .when_some(item.speaker, |top, speaker| {
+                top.child(
+                    svg()
+                        .path(speaker)
+                        .flex_none()
+                        .size(px(FAVICON))
+                        .text_color(glyph_ink(palette)),
+                )
+            });
+        let words = div()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .text_size(px(TITLE))
+                    .line_height(px(TITLE_LINE))
+                    .font_weight(match selected {
+                        true => FontWeight::SEMIBOLD,
+                        false => FontWeight::MEDIUM,
+                    })
+                    .text_color(palette.ink)
+                    .line_clamp(TITLE_LINES as usize)
+                    .text_ellipsis()
+                    .child(item.title.clone()),
+            )
+            .when(!item.host.is_empty(), |words| {
+                words.child(
+                    div()
+                        .text_size(px(HOST))
+                        .text_color(palette.on_overlay(HOST_INK))
+                        .truncate()
+                        .child(item.host.clone()),
+                )
+            });
+        let tab = at;
+        div()
+            .id(("tab-switcher-card", at))
+            .w(px(CARD_WIDTH))
+            .h(px(CARD_HEIGHT))
+            .flex_none()
+            .p(px(CARD_PADDING))
+            .flex()
+            .flex_col()
+            .justify_between()
+            .rounded(px(CARD_RADIUS))
+            .bg(fill)
+            .when(selected, |card| card.shadow(look.lift()))
             .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
             .on_hover(cx.listener(move |switcher, hovered: &bool, _, cx| {
                 let was = switcher.hovered;
@@ -341,33 +437,8 @@ impl TabSwitcher {
                     }
                 }),
             )
-            .child(icon)
-            .child(
-                div()
-                    .min_w_0()
-                    .flex()
-                    .gap(px(TITLE_GAP))
-                    .child(div().min_w_0().truncate().child(item.title.clone()))
-                    .when(!item.host.is_empty(), |line| {
-                        let host = format!("— {}", item.host);
-                        let shrinks_first = div().min_w_0().flex_shrink(1000.).truncate();
-                        line.child(shrinks_first.text_color(dim).child(host))
-                    }),
-            )
-            .when_some(item.speaker, |line, speaker| {
-                line.child(div().flex_1()).child(
-                    svg()
-                        .path(speaker)
-                        .flex_none()
-                        .size(px(ICON_SIZE))
-                        .text_color(glyph),
-                )
-            });
-        div()
-            .h(px(ROW_HEIGHT))
-            .flex_none()
-            .p(px(PLATE_INSET))
-            .child(plate)
+            .child(top)
+            .child(words)
             .into_any_element()
     }
 }
@@ -378,15 +449,15 @@ fn glyph_ink(palette: &Palette) -> Hsla {
 
 fn icon(palette: &Palette, icon: &Icon) -> AnyElement {
     match icon {
-        Icon::Favicon(Some(favicon)) => img(favicon.clone()).size(px(ICON_SIZE)).into_any_element(),
+        Icon::Favicon(Some(favicon)) => img(favicon.clone()).size(px(FAVICON)).into_any_element(),
         Icon::Favicon(None) => svg()
             .path("icons/globe.svg")
-            .size(px(ICON_SIZE))
+            .size(px(FAVICON))
             .text_color(glyph_ink(palette))
             .into_any_element(),
         Icon::Emoji(emoji) => div()
-            .text_size(px(ICON_SIZE))
-            .line_height(px(ICON_SIZE))
+            .text_size(px(FAVICON))
+            .line_height(px(FAVICON))
             .child(emoji.clone())
             .into_any_element(),
     }
@@ -416,82 +487,87 @@ impl Render for TabSwitcher {
             }
         }
         let palette = palette::current(cx);
+        let look = Look::of(palette.tone);
         let count = shown.items.len();
-        let rows: Vec<AnyElement> = (shown.items.clone().iter().enumerate())
-            .map(|(at, item)| self.row(at, item, &palette, cx))
+        let width = strip_width(count, shown.viewport.width.into());
+        let cards: Vec<AnyElement> = (shown.items.clone().iter().enumerate())
+            .map(|(at, item)| self.card(at, item, &palette, &look, cx))
             .collect();
-        let shown_rows = count.min(ROWS as usize);
-        let scrolled = -f32::from(self.scroll.offset().y);
-        let below = count as f32 * ROW_HEIGHT - shown_rows as f32 * ROW_HEIGHT - scrolled;
-        let fade = |top: bool| {
+        let view = self.view();
+        let scrolled = -f32::from(self.scroll.offset().x);
+        let after = count as f32 * (CARD_WIDTH + GAP) - GAP - view - scrolled;
+        let fade = |left: bool| {
             let panel = Hsla::from(Float::TabSwitcher.fill(palette.tone));
             let (from, to) = (panel, panel.opacity(0.));
-            let (start, end) = if top { (from, to) } else { (to, from) };
+            let (start, end) = if left { (from, to) } else { (to, from) };
             div()
                 .absolute()
-                .left_0()
-                .right_0()
-                .h(px(FIELD_FADE))
-                .when(top, |fade| fade.top_0())
-                .when(!top, |fade| fade.bottom_0())
+                .top_0()
+                .bottom_0()
+                .w(px(FIELD_FADE))
+                .when(left, |fade| fade.left_0())
+                .when(!left, |fade| fade.right_0())
                 .bg(linear_gradient(
-                    180.,
+                    90.,
                     linear_color_stop(start, 0.),
                     linear_color_stop(end, 1.),
                 ))
         };
-        let list = div()
+        let cards = div()
             .relative()
-            .mx(px(LIST_X))
-            .my(px(LIST_X))
-            .h(px(shown_rows as f32 * ROW_HEIGHT))
+            .w(px(view))
+            .h(px(CARD_HEIGHT))
             .child(
                 div()
-                    .id("tab-switcher-rows")
+                    .id("tab-switcher-cards")
                     .size_full()
                     .flex()
-                    .flex_col()
-                    .overflow_y_scroll()
+                    .gap(px(GAP))
+                    .overflow_x_scroll()
                     .track_scroll(&self.scroll)
-                    .children(rows),
+                    .children(cards),
             )
-            .when(scrolled > 0.5, |list| list.child(fade(true)))
-            .when(below > 0.5, |list| list.child(fade(false)));
-        let rim = div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .rounded(px(RADIUS))
-            .border(px(1.))
-            .border_color(Level::Popover.rim_in(&palette));
+            .when(scrolled > 0.5, |cards| cards.child(fade(true)))
+            .when(after > 0.5, |cards| cards.child(fade(false)));
+        let strip = div()
+            .id("tab-switcher")
+            .relative()
+            .w(px(width))
+            .p(px(PADDING))
+            .rounded(px(STRIP_RADIUS))
+            .border(px(RIM))
+            .border_color(Level::Modal.rim_in(&palette))
+            .bg(Float::TabSwitcher.fill(palette.tone))
+            .shadow(Level::Modal.shadow())
+            .when(Float::TabSwitcher.over_material(), |strip| {
+                strip.child(glass::under(STRIP_RADIUS, 1., palette.tone == Tone::Light))
+            })
+            .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+            .child(cards);
         root.child(
-            Level::Popover.in_window(
-                div()
-                    .id("tab-switcher")
-                    .key_context("TabSwitcher")
-                    .track_focus(&self.focus)
-                    .on_action(cx.listener(|switcher, _: &Next, _, cx| {
-                        switcher.heard(Heard::Step(true), cx)
-                    }))
-                    .on_action(cx.listener(|switcher, _: &Back, _, cx| {
-                        switcher.heard(Heard::Step(false), cx)
-                    }))
-                    .on_action(cx.listener(|switcher, _: &Stay, _, cx| {
-                        let escape = Close::new(Why::Escape, By::Keyboard);
-                        switcher.heard(Heard::closed(escape), cx)
-                    }))
-                    .relative()
-                    .w(px(WIDTH))
-                    .h(px(height(count)))
-                    .overflow_hidden()
-                    .rounded(px(RADIUS))
-                    .bg(Float::TabSwitcher.fill(palette.tone))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_size(px(text::BODY))
-                    .child(list)
-                    .child(rim),
-            ),
+            div()
+                .key_context("TabSwitcher")
+                .track_focus(&self.focus)
+                .on_action(
+                    cx.listener(|switcher, _: &Next, _, cx| switcher.heard(Heard::Step(true), cx)),
+                )
+                .on_action(
+                    cx.listener(|switcher, _: &Back, _, cx| switcher.heard(Heard::Step(false), cx)),
+                )
+                .on_action(cx.listener(|switcher, _: &Stay, _, cx| {
+                    let escape = Close::new(Why::Escape, By::Keyboard);
+                    switcher.heard(Heard::closed(escape), cx)
+                }))
+                .on_any_mouse_down(cx.listener(|switcher, _, _, cx| {
+                    let outside = Close::new(Why::PressOutside, By::Pointer);
+                    switcher.heard(Heard::closed(outside), cx)
+                }))
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(rgba(SCRIM))
+                .child(strip),
         )
     }
 }

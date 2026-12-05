@@ -19,6 +19,14 @@ pub fn scaled_from_top(child: impl IntoElement, factor: f32) -> Scaled {
     }
 }
 
+pub fn scaled_from_bottom(child: impl IntoElement, factor: f32) -> Scaled {
+    Scaled {
+        child: child.into_any_element(),
+        factor,
+        origin: Origin::Bottom,
+    }
+}
+
 pub struct Scaled {
     child: AnyElement,
     factor: f32,
@@ -28,6 +36,7 @@ pub struct Scaled {
 enum Origin {
     At(Point<Pixels>),
     Top,
+    Bottom,
 }
 
 impl IntoElement for Scaled {
@@ -89,6 +98,7 @@ impl Element for Scaled {
         let origin = match self.origin {
             Origin::At(origin) => origin,
             Origin::Top => point(bounds.center().x, bounds.top()),
+            Origin::Bottom => point(bounds.center().x, bounds.bottom()),
         };
         crate::glass::scaled(factor, origin, || {
             window.with_scale(factor, origin, |window| self.child.paint(window, cx))

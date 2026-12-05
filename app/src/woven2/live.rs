@@ -209,7 +209,11 @@ pub(super) fn act(shell: &Entity<Shell>, engine: &Engine, action: SheetAction, c
             engine.media(tab, step, cx);
         }
         SheetAction::Settings => crate::settings::show(cx),
-        SheetAction::DropZone(side) => engine.show_drop_targets(side.is_some(), cx),
+        SheetAction::DropZone(side) => {
+            engine.show_drop_targets(side.is_some(), cx);
+            let ui_view = engine.ui_view;
+            cx.defer(move |cx| crate::drop_targets::zone(side, ui_view, cx));
+        }
         SheetAction::Split(tab, side) => {
             let with = shell.read(cx).selected();
             if with != 0 && with != tab {

@@ -1,91 +1,59 @@
-use std::cell::RefCell;
+use std::cell::Cell;
 
-use gpui::TestAppContext;
+use gpui::{Bounds, Pixels, TestAppContext};
 
 use super::*;
 
-#[derive(Default)]
-struct Recorder(RefCell<Vec<String>>);
+struct Quiet;
 
-impl Host for Recorder {
-    fn show(&self, _: &WeakEntity<Shell>) {
-        self.0.borrow_mut().push("show".into());
-    }
-
-    fn hide(&self) {
-        self.0.borrow_mut().push("hide".into());
-    }
+impl toast::Host for Quiet {
+    fn show(&self) {}
+    fn hide(&self) {}
+    fn take_clicks(&self, _: bool) {}
+    fn plate(&self, _: Bounds<Pixels>) {}
 }
 
-fn open_hud(cx: &mut TestAppContext) -> Rc<Recorder> {
-    let host = Rc::new(Recorder::default());
-    cx.update(|cx| open(host.clone(), cx))
-        .expect("no HUD window");
-    host
+fn open(cx: &mut TestAppContext) {
+    cx.update(|cx| toast::open(Rc::new(Quiet), |_| Default::default(), cx))
+        .expect("no toast window");
 }
 
-fn zoom(cx: &mut TestAppContext, tab: u64, percent: i32) {
-    cx.update(|cx| show(tab, percent, WeakEntity::new_invalid(), cx));
+fn zoom(cx: &mut TestAppContext, tab: u64, percent: i32, reset: Rc<dyn Fn(&mut App)>) {
+    cx.update(|cx| show(tab, percent, reset, cx));
     cx.run_until_parked();
 }
 
-fn after(cx: &mut TestAppContext, host: &Recorder, seconds: f32) -> Vec<String> {
-    cx.executor()
-        .advance_clock(Duration::from_secs_f32(seconds));
-    cx.run_until_parked();
-    host.0.take()
+fn showing(cx: &mut TestAppContext, percent: i32) -> bool {
+    cx.update(|cx| toast::showing(&text(percent), cx))
 }
 
 #[gpui::test]
-fn each_zoom_starts_its_time_again(cx: &mut TestAppContext) {
-    let host = open_hud(cx);
-    zoom(cx, 1, 90);
-    assert_eq!(host.0.take(), ["show"]);
-    assert!(after(cx, &host, 4.).is_empty());
-    zoom(cx, 1, 80);
-    assert_eq!(host.0.take(), ["show"]);
-    assert!(after(cx, &host, 4.9).is_empty());
-    assert!(after(cx, &host, 0.1).is_empty());
-    assert_eq!(after(cx, &host, LEAVE), ["hide"]);
+fn zoom_says_its_percent_and_reset_resets(cx: &mut TestAppContext) {
+    open(cx);
+    let reset = Rc::new(Cell::new(0));
+    let resets = reset.clone();
+    zoom(cx, 1, 110, Rc::new(move |_| resets.set(resets.get() + 1)));
+    assert!(showing(cx, 110));
+    assert!(cx.update(|cx| toast::press(RESET, cx)));
+    cx.run_until_parked();
+    assert_eq!(reset.get(), 1);
+}
+
+#[gpui::test]
+fn at_a_hundred_percent_there_is_nothing_to_reset(cx: &mut TestAppContext) {
+    open(cx);
+    zoom(cx, 1, 100, Rc::new(|_| {}));
+    assert!(showing(cx, 100));
+    assert!(!cx.update(|cx| toast::press(RESET, cx)));
 }
 
 #[gpui::test]
 fn another_tab_takes_it_at_once(cx: &mut TestAppContext) {
-    let host = open_hud(cx);
-    zoom(cx, 1, 110);
-    host.0.take();
+    open(cx);
+    zoom(cx, 1, 90, Rc::new(|_| {}));
     cx.update(|cx| tab_shown(1, cx));
-    assert!(after(cx, &host, 1.).is_empty());
+    assert!(showing(cx, 90));
     cx.update(|cx| tab_shown(2, cx));
-    assert_eq!(after(cx, &host, LEAVE), ["hide"]);
-}
-
-#[gpui::test]
-fn a_change_dips_to_hide_the_old_percent(_: &mut TestAppContext) {
-    assert_eq!(
-        Pose::arriving(0.),
-        Pose {
-            scale: FROM,
-            opacity: 0.
-        }
-    );
-    assert_eq!(
-        Pose::arriving(1.),
-        Pose {
-            scale: 1.,
-            opacity: 1.
-        }
-    );
-    let settled = Pose::arriving(1.);
-    let dipped = settled.changing(DIP);
-    assert!(
-        (dipped.scale - DIPPED).abs() < 1e-3 && dipped.text_opacity() < 1e-3,
-        "{dipped:?}"
-    );
-    assert_eq!(settled.changing(DIP + BACK), settled);
-    let gone = settled.leaving(LEAVE);
-    assert!(
-        (gone.scale - FROM).abs() < 1e-3 && gone.opacity < 1e-3,
-        "{gone:?}"
-    );
+    cx.run_until_parked();
+    assert!(!showing(cx, 90));
 }

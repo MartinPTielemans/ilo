@@ -422,7 +422,7 @@ expect "^browser: tab $d closed\$" "Archive Tabs Below didn't close the bottom t
 expect "^browser: selected $t\$" "Archive Tabs Below didn't show the tab right-clicked"
 [ "$(sed -n "/^browser: drive $step: /,\$p" "$log" | grep -c '^browser: selected ')" = 1 ] ||
   fail "Archive Tabs Below showed a tab on the way out"
-expect '^browser: toast shown Tabs Closed \[undo\]$' "Archive Tabs Below didn't offer Undo"
+expect '^browser: toast shown Tabs closed \[undo\]$' "Archive Tabs Below didn't offer Undo"
 send key z cmd
 expect '^browser: command undo via \(ui\|page\)$' "⌘Z didn't undo Archive Tabs Below"
 expect "^browser: today $t [0-9][0-9]* [0-9][0-9]* [0-9][0-9]*\$" \

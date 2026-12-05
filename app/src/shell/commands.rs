@@ -792,7 +792,7 @@ pub fn copy_url_of_preview(url: &str, tabs: &[u64], cx: &mut App) {
         .update(cx, |shell, cx| {
             let url = shell.copied_link(url);
             if !url.is_empty() {
-                shell.copy_from(tabs, &url, "Copied Current URL", cx);
+                shell.copy_from(tabs, &url, "Link copied", cx);
             }
         })
         .ok();
@@ -1636,7 +1636,7 @@ impl Shell {
             return None;
         }
         let (text, toast) = match markdown {
-            false => (url.clone(), "Copied Current URL"),
+            false => (url.clone(), "Link copied"),
             true => {
                 let title = markdown_text(&self.title(tab));
                 (format!("[{title}]({url})"), "Copied URL as Markdown")

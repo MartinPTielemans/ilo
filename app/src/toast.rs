@@ -10,20 +10,20 @@ use gpui::{
 
 use crate::glass;
 use crate::hold::{Hold, Reason};
-use crate::palette::{Float, Ground, Palette, STATE_HOVERED, STATE_PRESSED, Tone};
-use crate::shell::{CARD_INSET, cubic_bezier, scaled::scaled_from_top, spring};
+use crate::palette::{Float, Ground, Palette, Tone};
+use crate::shell::{cubic_bezier, scaled::scaled_from_bottom, spring};
 
-use crate::tokens::toast::HEIGHT;
-const RIGHT: f32 = CARD_INSET + 8.;
-const TOP: f32 = CARD_INSET + 8.;
 use crate::elevation::{Level, WINDOW_MARGIN};
+use crate::tokens::toast::BOTTOM;
 use crate::tokens::toast::CHIP_FILL;
 use crate::tokens::toast::CHIP_GAP;
 use crate::tokens::toast::CHIP_GLYPH;
 use crate::tokens::toast::CHIP_HEIGHT;
 use crate::tokens::toast::CHIP_X;
-use crate::tokens::toast::KEY_COLOR;
+use crate::tokens::toast::HEIGHT;
+use crate::tokens::toast::ICON;
 use crate::tokens::toast::KEY_GAP;
+use crate::tokens::toast::QUIET;
 #[cfg(test)]
 const RADIUS: f32 = HEIGHT / 2.;
 use crate::tokens::toast::TEXT_LEFT;
@@ -42,9 +42,6 @@ const NOTE: &str = match crate::shell::OFF_THE_MAC {
     true => "Press Esc to exit full screen",
     false => "To exit full screen, press ⎋.",
 };
-use crate::tokens::toast::NOTE_HEIGHT;
-use crate::tokens::toast::NOTE_TOP;
-const NOTE_RIGHT: f32 = CARD_INSET;
 const NOTE_TIME: Duration = Duration::from_millis(4800);
 
 const UNDO_BUTTON: &str = "undo";
@@ -119,6 +116,7 @@ fn bump(seconds: f32) -> Option<f32> {
 
 struct Shown {
     text: SharedString,
+    icon: Option<&'static str>,
     key: Option<(SharedString, SharedString)>,
     buttons: Vec<Button>,
     hovered: bool,
@@ -249,11 +247,21 @@ pub fn open(
 }
 
 pub fn show(text: &str, key: Option<(&str, &str)>, time: Duration, cx: &mut App) {
-    present(text, None, key, Vec::new(), Some(time), false, None, cx);
+    present(
+        text,
+        None,
+        None,
+        key,
+        Vec::new(),
+        Some(time),
+        false,
+        None,
+        cx,
+    );
 }
 
 pub fn show_with_buttons(text: &str, buttons: Vec<Button>, time: Duration, cx: &mut App) {
-    present(text, None, None, buttons, Some(time), false, None, cx);
+    present(text, None, None, None, buttons, Some(time), false, None, cx);
 }
 
 pub fn show_logged_as(
@@ -265,6 +273,7 @@ pub fn show_logged_as(
 ) {
     present(
         text,
+        None,
         Some(logged),
         None,
         buttons,
@@ -276,15 +285,25 @@ pub fn show_logged_as(
 }
 
 pub fn show_held(text: &str, buttons: Vec<Button>, tab: u64, cx: &mut App) {
-    present(text, None, None, buttons, None, false, Some(tab), cx);
+    present(text, None, None, None, buttons, None, false, Some(tab), cx);
 }
 
 pub fn show_until_answered(text: &str, buttons: Vec<Button>, cx: &mut App) {
-    present(text, None, None, buttons, None, false, None, cx);
+    present(text, None, None, None, buttons, None, false, None, cx);
 }
 
 pub fn show_resting(text: &str, buttons: Vec<Button>, cx: &mut App) {
-    present(text, None, None, buttons.clone(), None, false, None, cx);
+    present(
+        text,
+        None,
+        None,
+        None,
+        buttons.clone(),
+        None,
+        false,
+        None,
+        cx,
+    );
     let Some(window) = cx.try_global::<ToastWindow>().map(|toast| toast.0) else {
         return;
     };
@@ -323,6 +342,24 @@ pub fn hide_held(tab: u64, cx: &mut App) {
                 .as_ref()
                 .is_some_and(|shown| shown.held == Some(tab))
             {
+                toast.leave(cx);
+            }
+        })
+        .ok();
+}
+
+pub fn show_copied(text: &str, buttons: Vec<Button>, time: Duration, cx: &mut App) {
+    let icon = Some("icons/copy.svg");
+    present(text, icon, None, None, buttons, Some(time), false, None, cx);
+}
+
+pub fn hide(text: &str, cx: &mut App) {
+    let Some(window) = cx.try_global::<ToastWindow>().map(|toast| toast.0) else {
+        return;
+    };
+    window
+        .update(cx, |toast, _, cx| {
+            if toast.shown.as_ref().is_some_and(|shown| shown.text == text) {
                 toast.leave(cx);
             }
         })
@@ -398,6 +435,7 @@ pub fn show_full_screen(cx: &mut App) {
         NOTE,
         None,
         None,
+        None,
         Vec::new(),
         Some(NOTE_TIME),
         true,
@@ -421,6 +459,7 @@ pub fn hide_full_screen(cx: &mut App) {
 
 fn present(
     text: &str,
+    icon: Option<&'static str>,
     logged: Option<&str>,
     key: Option<(&str, &str)>,
     buttons: Vec<Button>,
@@ -458,6 +497,7 @@ fn present(
             toast.hold.start(time, now);
             toast.shown = Some(Shown {
                 text: text.to_string().into(),
+                icon,
                 key: key.map(|(key, rest)| (key.to_string().into(), rest.to_string().into())),
                 buttons,
                 hovered,
@@ -576,16 +616,13 @@ impl Toast {
 
 impl Render for Toast {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let root = (div().size_full().flex().justify_end().items_start()).track_focus(&self.focus);
+        let root = (div().size_full().flex().justify_center().items_end()).track_focus(&self.focus);
         let Some(shown) = &mut self.shown else {
             return root;
         };
-        let (height, top, right) = match shown.full_screen {
-            true => (NOTE_HEIGHT, NOTE_TOP, NOTE_RIGHT),
-            false => (HEIGHT, TOP, RIGHT),
-        };
-        let root = root.pt(px(top)).pr(px(right)).font_family(crate::face::UI);
-        let widest = (window.viewport_size().width - px(right + WINDOW_MARGIN)).max(px(0.));
+        let height = HEIGHT;
+        let root = root.pb(px(BOTTOM)).font_family(crate::face::UI);
+        let widest = (window.viewport_size().width - px(2. * WINDOW_MARGIN)).max(px(0.));
         if shown.shown.is_none() && window.is_visible() {
             shown.shown = Some(Instant::now());
         }
@@ -599,23 +636,17 @@ impl Render for Toast {
         let pose = shown.pose();
         let palette = (self.look)(cx);
         let a11y = window.is_a11y_active();
+        let (ink, quiet) = (palette.ink, palette.on_overlay(QUIET));
         let buttons: Vec<_> = (shown.buttons.iter().enumerate())
             .map(|(index, button)| {
                 let chip = div()
                     .id(("toast-button", index))
-                    .h(px(CHIP_HEIGHT))
-                    .px(px(CHIP_X))
+                    .h_full()
                     .flex()
                     .items_center()
-                    .rounded(px(CHIP_HEIGHT / 2.))
-                    .bg(palette.ground_plate(Ground::Chip, CHIP_FILL))
-                    .hover(move |style| {
-                        style.bg(palette.ground_state(Ground::Chip, CHIP_FILL, STATE_HOVERED))
-                    })
-                    .active(move |style| {
-                        style.bg(palette.ground_state(Ground::Chip, CHIP_FILL, STATE_PRESSED))
-                    })
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(quiet)
+                    .font_weight(FontWeight::NORMAL)
+                    .hover(move |style| style.text_color(ink))
                     .when(a11y, |chip| {
                         let name = match &button.label {
                             Label::Text(text) | Label::Keyed(text, _) => text.to_string(),
@@ -632,17 +663,12 @@ impl Render for Toast {
                     }));
                 match &button.label {
                     Label::Text(text) => chip.child(text.clone()),
-                    Label::Glyph(path) => chip.child(
-                        svg()
-                            .path(*path)
-                            .size(px(CHIP_GLYPH))
-                            .text_color(palette.ink),
-                    ),
-                    Label::Keyed(text, key) => chip.gap(px(KEY_GAP)).child(text.clone()).child(
-                        div()
-                            .text_color(palette.on_overlay(KEY_COLOR))
-                            .child(key.clone()),
-                    ),
+                    Label::Glyph(path) => {
+                        chip.child(svg().path(*path).size(px(CHIP_GLYPH)).text_color(quiet))
+                    }
+                    Label::Keyed(text, key) => {
+                        chip.gap(px(KEY_GAP)).child(text.clone()).child(key.clone())
+                    }
                 }
             })
             .collect();
@@ -684,6 +710,13 @@ impl Render for Toast {
             .text_size(px(TEXT_SIZE))
             .font_weight(FontWeight::MEDIUM)
             .text_color(palette.ink)
+            .children(shown.icon.map(|icon| {
+                svg()
+                    .path(icon)
+                    .flex_none()
+                    .size(px(ICON))
+                    .text_color(palette.ink)
+            }))
             .child(div().min_w_0().truncate().child(shown.text.clone()))
             .children(shown.key.clone().map(|(key, rest)| {
                 div()
@@ -733,7 +766,7 @@ impl Render for Toast {
                 .left_0()
                 .size_full(),
             );
-        root.child(scaled_from_top(toast, pose.scale))
+        root.child(scaled_from_bottom(toast, pose.scale))
     }
 }
 

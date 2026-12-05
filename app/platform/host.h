@@ -184,12 +184,6 @@ void host_hide_offer(void* ui_view);
 
 void host_set_pane_corner(void* ui_view, double left, double right, double top);
 
-void host_add_hud(void* hud_view, double right, double top, double margin);
-
-void host_show_hud(void* ui_view);
-
-void host_hide_hud(void);
-
 void host_add_drop_targets(void* view);
 
 void host_show_drop_targets(void* ui_view);

@@ -766,18 +766,6 @@ pub(crate) fn finish_opening(
         },
         cx,
     );
-    when_asked::<zoom_hud::ZoomHud>(
-        |cx| {
-            if let Some(hud) = zoom_hud::open(Rc::new(HudHost), cx)
-                && let Ok(view) = hud.update(cx, |_, window, _| ns_view(window))
-            {
-                let (right, top) = (zoom_hud::WINDOW_RIGHT, zoom_hud::WINDOW_TOP);
-                let margin = f64::from(zoom_hud::MARGIN);
-                unsafe { platform::host_add_hud(view, f64::from(right), f64::from(top), margin) };
-            }
-        },
-        cx,
-    );
     drop_targets::open(cx);
 }
 

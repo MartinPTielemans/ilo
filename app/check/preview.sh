@@ -83,9 +83,9 @@ settings_at() {
 }
 
 if windows || [ "$(uname)" = Linux ]; then
-  in_tab='Open link in new tab' in_peek='Open link in Peek' in_window='Open link in new window'
+  in_tab='Open in new tab' in_peek='Peek link' in_split='Open in split view'
 else
-  in_tab='Open Link in New Tab' in_peek='Open Link in Peek' in_window='Open Link in New Window'
+  in_tab='Open in New Tab' in_peek='Peek Link' in_split='Open in Split View'
 fi
 asked_preview() {
   expect "^browser: link preview asked from $a\$" "$1 didn't ask for the link in a preview"
@@ -103,8 +103,8 @@ send key escape
 in_order "after Esc on the ⇧-click's preview" '^browser: link preview closing (escape)$' \
   "^browser: tab $p closed\$"
 post rightclick $link_point
-expect "^browser: menu shown $in_tab, $in_peek, $in_window, " \
-  "a right-click on the link didn't show $in_peek after $in_tab: \
+expect "^browser: menu shown $in_peek, $in_split, $in_tab, " \
+  "a right-click on the link didn't show $in_peek before $in_split and $in_tab: \
 $(grep '^browser: menu shown' "$log" | tail -1)"
 ../tools/window-screenshot.sh "$pid" "$out/preview-menu.png" || fail "no window to capture"
 send choose "$in_peek"
@@ -479,8 +479,8 @@ send key left cmd
 expect "^browser: command back via " "⌘← in the pinned tab didn't reach the UI"
 expect "^browser: loaded $a ${site}preview.html\$" "⌘← didn't take the pinned tab back to its page"
 post rightclick $link_point
-expect "^browser: menu shown $in_tab, $in_window, " \
-  "with previews off, the link's menu didn't go from $in_tab to $in_window: \
+expect "^browser: menu shown $in_split, $in_tab, " \
+  "with previews off, the link's menu didn't go from $in_split to $in_tab: \
 $(grep '^browser: menu shown' "$log" | tail -1)"
 expect '^browser: menu window at ' "the menu's window didn't take the keyboard"
 send key escape

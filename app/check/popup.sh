@@ -42,12 +42,12 @@ expect "^browser: loaded [0-9]* http://localhost:$port/one.html\$" "the popup's 
 check_layout "with the popup's tab"
 ../tools/window-screenshot.sh "$pid" "$out/popup.png" || fail "no window to capture"
 if windows || [ "$(uname)" = Linux ]; then
-  in_tab='Open link in new tab'
-  link_items="$in_tab, Open link in Peek, Open link in new window, Open link in split view, "
+  in_tab='Open in new tab'
+  link_items="Peek link, Open in split view, $in_tab, Copy link address, Open link in new window, "
   link_items="${link_items}Open link in incognito window, Save link as…"
 else
-  in_tab='Open Link in New Tab'
-  link_items="$in_tab, Open Link in Peek, Open Link in New Window, Open Link in Split View, "
+  in_tab='Open in New Tab'
+  link_items="Peek Link, Open in Split View, $in_tab, Copy Link Address, Open Link in New Window, "
   link_items="${link_items}Open Link in Incognito Window, Save Link As…"
 fi
 send key 1 cmd

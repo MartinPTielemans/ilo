@@ -7,10 +7,13 @@ use gpui::{
     WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point, prelude::*, px, size,
 };
 
+use woven_ui::drag::Side;
+
 use crate::platform;
 
 pub struct DropTargets {
     shell: WeakEntity<Shell>,
+    zone: Option<Side>,
 }
 
 struct DropTargetsWindow(WindowHandle<DropTargets>);
@@ -40,6 +43,7 @@ pub fn open(cx: &mut App) {
     let window = cx.open_window(options, |_, cx| {
         cx.new(|_| DropTargets {
             shell: WeakEntity::new_invalid(),
+            zone: None,
         })
     });
     match window {
@@ -51,6 +55,24 @@ pub fn open(cx: &mut App) {
         }
         Err(error) => log!("couldn't open the drop targets' window: {error}"),
     }
+}
+
+pub fn zone(side: Option<Side>, ui_view: *mut c_void, cx: &mut App) {
+    let Some(window) = cx
+        .try_global::<DropTargetsWindow>()
+        .map(|targets| targets.0)
+    else {
+        return;
+    };
+    window
+        .update(cx, |targets, _, cx| {
+            targets.zone = side;
+            if side.is_some() {
+                targets.shell = crate::shell_with_view(ui_view);
+            }
+            cx.notify();
+        })
+        .ok();
 }
 
 pub fn show(shown: bool, ui_view: *mut c_void, cx: &mut App) {
@@ -75,9 +97,10 @@ pub fn show(shown: bool, ui_view: *mut c_void, cx: &mut App) {
 
 impl Render for DropTargets {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        match self.shell.upgrade() {
-            Some(shell) => shell.read(cx).over_page(window, cx),
-            None => div().into_any_element(),
+        match (self.shell.upgrade(), self.zone) {
+            (Some(shell), Some(side)) => shell.read(cx).drop_zone(side, window),
+            (Some(shell), None) => shell.read(cx).over_page(window, cx),
+            (None, _) => div().into_any_element(),
         }
     }
 }

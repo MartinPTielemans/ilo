@@ -216,10 +216,7 @@ unsafe extern "C" {
     pub fn host_add_offer(ui_view: *mut c_void, offer_view: *mut c_void, right: f64, top: f64);
     pub fn host_show_offer(ui_view: *mut c_void);
     pub fn host_hide_offer(ui_view: *mut c_void);
-    pub fn host_add_hud(hud_view: *mut c_void, right: f64, top: f64, margin: f64);
     pub fn host_set_pane_corner(ui_view: *mut c_void, left: f64, right: f64, top: f64);
-    pub fn host_show_hud(ui_view: *mut c_void);
-    pub fn host_hide_hud();
     pub fn host_add_drop_targets(view: *mut c_void);
     pub fn host_show_drop_targets(ui_view: *mut c_void);
     pub fn host_hide_drop_targets();
