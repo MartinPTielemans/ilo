@@ -163,6 +163,7 @@ impl CapsuleHost for PillHost {
                 self.query.borrow_mut().clear();
                 unsafe {
                     bc::bc_tab_find_close(tab);
+                    bc::bc_window_activate(self.window);
                     bc::bc_window_focus_page(self.window);
                     platform::host_show_find_bar(self.ui_view, false);
                 }

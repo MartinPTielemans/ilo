@@ -10,7 +10,10 @@ else
   exec 3> "$out/drive"
   await_load
   send click 700 300
-  rail() { grep '^browser: ui2 rail at ' "$log" | tail -1 | sed 's/.* //'; }
+  rail() {
+    at=$(grep '^browser: ui2 rail at ' "$log" | tail -1 | sed 's/.* //')
+    echo "${at:-0}"
+  }
   hidden=$(rail)
   : > "$out/sidebar.txt"
   send move 2 300

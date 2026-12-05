@@ -45,6 +45,50 @@ if [ "$active" != 1 ]; then
   exit 0
 fi
 
+hidden_state() {
+  awk -v a="$a" '
+    function start() { asked = drawing = 0; why = ""; counts() }
+    function counts() { quiet = visible = frames = ticks = 0; tick_frames = -1 }
+    BEGIN { start() }
+    /^browser: selected [0-9]+( in |$)/ { if ($3 == a) shown = 1; else if (shown) { shown = 0; start() } }
+    $0 == "browser: title " a " hidden" { if (shown) { shown = 0; start() } else counts() }
+    index($0, "browser: title " a " visible ") == 1 { visible = 1; asked = 0 }
+    index($0, "browser: tab " a " picturing ") == 1 { asked = drawing = 1; tick_frames = -1 }
+    index($0, "browser: tab " a " pictured ") == 1 { drawing = 0; tick_frames = -1 }
+    index($0, "browser: title " a " hidden f") == 1 {
+      split(substr($0, length("browser: title " a " hidden f") + 1), n, " t")
+      if (n[1] > frames && !asked && why == "")
+        why = "frame " n[1] " came with no picture asked for, " (quiet ? "after the page had gone quiet" : "since it hid")
+      if (n[2] > ticks && !drawing) {
+        if (tick_frames == n[1]) { asked = 0; quiet = 1 } else tick_frames = n[1]
+      }
+      frames = n[1]; ticks = n[2]
+    }
+    END {
+      state = why != "" ? "ran: " why : visible ? "visible" : quiet ? "quiet" : "running"
+      print state, "(" frames " frames, " ticks " ticks)"
+    }' "$log"
+}
+hidden_quiet() {
+  local state
+  for _ in $(seq 300); do
+    state=$(hidden_state)
+    case $state in
+    ran:*) fail "$1: $state" ;;
+    quiet* | visible*) return 0 ;;
+    esac
+    kill -0 "$pid" 2>/dev/null || gone
+    sleep 0.1
+  done
+  fail "$1: it didn't go quiet, $state"
+}
+ran_hidden() {
+  local state
+  state=$(hidden_state)
+  case $state in
+  ran:*) fail "$1: $state" ;;
+  esac
+}
 send menu New Space…
 expect '^browser: command new-space via ui$' "New Space… didn't run New Space"
 expect "^browser: spaces $first [0-9]*\$" "New Space didn't make a second Space"
@@ -52,7 +96,7 @@ second=$(grep '^browser: spaces' "$log" | tail -1 | cut -d' ' -f4)
 expect "^browser: space $second in " "New Space didn't show the new Space"
 expect "^browser: title $a hidden\$" "the first Space's page didn't go hidden as the new Space showed"
 expect '^browser: today *$' "the new Space didn't start with no tabs: Today is \"$(today)\""
-sleep 2 # the hidden page would draw frames in this window if it rendered off screen
+hidden_quiet "the first Space's page ran frames while hidden, other than its picture's"
 send key t cmd
 expect '^browser: ui2 field shown EmptySpace$' "⌘T in the new, empty Space didn't open its One Field"
 field_keyboard "⌘T in the new Space didn't give One Field the keyboard"
@@ -66,8 +110,8 @@ b=$(today)
 send key 1 ctrl
 expect '^browser: command select-space via \(page\|ui\)$' "⌃1 didn't run Go to Space 1"
 expect "^browser: space $first in " "⌃1 didn't show the first Space"
-expect "^browser: title $a visible 0\$" \
-  "the first Space's page drew frames while hidden, or didn't come back: $(grep "^browser: title $a " "$log" | tail -1)"
+expect "^browser: title $a visible " "the first Space's page didn't come back visible"
+ran_hidden "the first Space's page ran frames while hidden, other than its picture's"
 expect "^browser: today $a\$" "the first Space's Today isn't its own: \"$(today)\""
 for _ in 1 2 3; do
   send key 2 ctrl
@@ -86,4 +130,4 @@ quit
 times=$(sed -n 's/^browser: space [0-9]* in \([0-9.]*\) ms$/\1/p' "$log" | sort -n | paste -sd' ' -)
 echo "ok: New Space makes and shows an empty Space whose ⌘T opens One Field; each Space keeps its" \
   "own tabs; ⌃1, ⌃2, ⌥⌘→ and ⌥⌘← switch Spaces (${times:-no timing} ms); a hidden Space's page" \
-  "drew no frames."
+  "ran no frames but its picture's."

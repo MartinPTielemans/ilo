@@ -34,9 +34,10 @@ for _ in 1 2 3; do
 done
 switch "9 cmd" "$a"
 send key tab ctrl
+tapped=$step
 send flags
-expect "^browser: selected $c in " "a quick ⌃Tab didn't show $c, the tab shown before $a"
-expect '^browser: command recent-tab via \(page\|ui\)$' "⌃Tab didn't run Recent Tab"
+expect "^browser: selected $c in " "a quick ⌃Tab didn't show $c, the tab shown before $a" "$tapped"
+expect '^browser: command recent-tab via \(page\|ui\)$' "⌃Tab didn't run Recent Tab" "$tapped"
 
 send key w cmd
 expect '^browser: command close-tab via \(page\|ui\)$' "⌘W didn't run Close Tab"
