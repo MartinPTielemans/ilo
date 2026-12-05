@@ -5741,7 +5741,7 @@ fn a_sign_in_the_browser_asks_for_hands_the_tab_to_the_user(cx: &mut TestAppCont
     cx.run_until_parked();
     asks_for_sign_in(&agents, &browser, 30, "http://auth.example:8080", cx);
     let question = shown(&agents, cx).expect("the sign-in didn't ask");
-    let why = "auth.example asks you to sign in. Hand the tab back when you’re done.";
+    let why = "auth.example asks you to sign in. Claude Code goes on once you’re signed in.";
     assert_eq!((question.tab, question.why.as_ref()), (30, why));
     assert_eq!(
         question.step,
@@ -5926,7 +5926,7 @@ fn a_sign_in_handoff_answers_after_15_minutes(cx: &mut TestAppContext) {
     let question = shown(&agents, cx).expect("the sign-in didn't ask");
     assert_eq!(
         question.why,
-        "A proxy asks you to sign in. Hand the tab back when you’re done."
+        "A proxy asks you to sign in. Claude Code goes on once you’re signed in."
     );
     cx.executor().advance_clock(HANDOFF_WAIT);
     let answer = snapshot.recv().unwrap();

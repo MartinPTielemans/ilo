@@ -249,3 +249,78 @@ fn an_outside_apps_hand_off_ends_as_the_user_signs_in(cx: &mut TestAppContext) {
         crate::agents::tools::MOVED_ON
     );
 }
+
+#[gpui::test]
+fn an_outside_apps_kept_tab_comes_back_when_it_asks_and_the_user_allows(cx: &mut TestAppContext) {
+    let (agents, browser, _) = connected(cx);
+    put_off(&agents, "claude-code", 20, cx);
+    let refused = call(
+        &agents,
+        "claude-code",
+        "read_page",
+        json!({ "tab": 20 }),
+        cx,
+    )
+    .recv()
+    .unwrap();
+    assert!(refused.error, "a kept tab answered the app");
+
+    let reason = json!({ "tab": 20, "reason": "To finish the order" });
+    let asked = call(&agents, "claude-code", "ask_for_tab", reason, cx);
+    assert!(
+        asked.try_recv().is_err(),
+        "the ask didn't wait for the user"
+    );
+    let question = shown(&agents, cx).expect("the ask didn't show its card");
+    assert_eq!(question.tab, 20);
+
+    agents.update(cx, |agents, cx| agents.hand_back(20, cx));
+    let answer = asked.try_recv().expect("the ask still waits after Allow");
+    assert_eq!(
+        answer,
+        ToolResult::text("The user handed tab 20 back. Take a snapshot to see where it is now.")
+    );
+    assert!(browser.held.borrow().is_empty(), "the core still holds it");
+    assert!(held_tabs(&agents, cx).is_empty(), "the bar still lists it");
+    assert_eq!(log(&agents, "claude-code", cx)[0].0, "handed back");
+    let read = call(
+        &agents,
+        "claude-code",
+        "read_page",
+        json!({ "tab": 20 }),
+        cx,
+    );
+    cx.run_until_parked();
+    assert!(
+        read.try_recv()
+            .ok()
+            .is_none_or(|read| read.text != refused.text),
+        "the tab given back still refuses the app"
+    );
+}
+
+#[gpui::test]
+fn a_kept_tab_is_not_given_back_by_its_page_alone(cx: &mut TestAppContext) {
+    let (agents, browser, _) = connected(cx);
+    put_off(&agents, "claude-code", 20, cx);
+    let reason = json!({ "tab": 20, "reason": "To finish the order" });
+    let asked = call(&agents, "claude-code", "ask_for_tab", reason, cx);
+    core_read(
+        &agents,
+        20,
+        HeldPage {
+            document: 5,
+            ..HeldPage::default()
+        },
+        cx,
+    );
+    assert!(
+        asked.try_recv().is_err(),
+        "the page moving on answered an ask"
+    );
+    assert!(
+        browser.held.borrow().contains(&20),
+        "the page gave the tab away"
+    );
+    assert_eq!(held_tabs(&agents, cx), [20]);
+}

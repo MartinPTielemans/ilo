@@ -3103,7 +3103,7 @@ impl Agents {
         let Some((DialogKind::SignIn, from)) = self.dialogs.get(&tab) else {
             return Err(reply);
         };
-        let why = sign_in_why(from);
+        let why = sign_in_why(from, &self.agent_name(agent));
         let (life, actions) = self.held_step(tab, held::Event::HandOff);
         if life != held::Life::HandedOff || !self.browser.hand_off(agent, tab) {
             return Err(reply);
@@ -6204,13 +6204,12 @@ const PASSWORDS: &str = "Password fields are off limits to agents: signing in is
 const UNSHOWN: &str = "It doesn't show it as chosen, so the page may have changed it back.";
 const PASSKEY: &str = "The page asks for your passkey. Sign in, then hand the tab back.";
 
-fn sign_in_why(from: &str) -> String {
-    match site(from) {
-        host if web_site(&host) => {
-            format!("{host} asks you to sign in. Hand the tab back when you’re done.")
-        }
-        _ => "A proxy asks you to sign in. Hand the tab back when you’re done.".into(),
-    }
+fn sign_in_why(from: &str, agent: &str) -> String {
+    let asks = match site(from) {
+        host if web_site(&host) => host,
+        _ => "A proxy".into(),
+    };
+    format!("{asks} asks you to sign in. {agent} goes on once you’re signed in.")
 }
 
 const SIGNED_IN: &str = "A browser sign-in dialog opened on the tab, so the browser handed the \
