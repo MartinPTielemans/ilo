@@ -92,6 +92,26 @@ pub fn shadows(theme: &Theme) -> Vec<BoxShadow> {
     ]
 }
 
+pub fn pill_shadows(theme: &Theme) -> Vec<BoxShadow> {
+    vec![
+        BoxShadow {
+            color: rgba(theme.glass_rim).into(),
+            offset: point(px(0.), px(1.)),
+            blur_radius: px(0.),
+            spread_radius: px(0.),
+            inset: true,
+        },
+        line(theme.glass_line),
+        BoxShadow {
+            color: rgba(theme.glass_shadow).into(),
+            offset: point(px(0.), px(2.)),
+            blur_radius: px(8.),
+            spread_radius: px(0.),
+            inset: false,
+        },
+    ]
+}
+
 pub fn dark(theme: &Theme) -> bool {
     std::ptr::eq(theme, Theme::of(true))
 }
@@ -102,6 +122,17 @@ pub fn pane(theme: &'static Theme, style: SurfaceStyle, radius: f32) -> Div {
         .rounded(px(radius))
         .bg(fill(theme, style))
         .shadow(shadows(theme))
+        .when(translucent(style), |pane| {
+            pane.child(plate(radius, dark(theme)))
+        })
+}
+
+pub fn pill_pane(theme: &'static Theme, style: SurfaceStyle, radius: f32) -> Div {
+    div()
+        .relative()
+        .rounded(px(radius))
+        .bg(fill(theme, style))
+        .shadow(pill_shadows(theme))
         .when(translucent(style), |pane| {
             pane.child(plate(radius, dark(theme)))
         })

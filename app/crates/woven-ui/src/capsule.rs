@@ -500,7 +500,7 @@ impl CapsuleView {
     }
 
     fn whisper(&self, theme: &'static Theme) -> impl IntoElement + use<> {
-        glass::pane(theme, self.surface, radius::PILL)
+        glass::pill_pane(theme, self.surface, radius::PILL)
             .h(px(WHISPER))
             .w(px(whisper_width(&self.page.host)))
             .px(px(WHISPER_PAD))
@@ -812,7 +812,7 @@ impl Render for CapsuleView {
         let pill = match shape {
             Shape::Notch => self.notch(theme).into_any_element(),
             Shape::Whisper { .. } => self.whisper(theme).into_any_element(),
-            Shape::Pill { .. } => glass::pane(theme, self.surface, radius::PILL)
+            Shape::Pill { .. } => glass::pill_pane(theme, self.surface, radius::PILL)
                 .h(px(size::PILL))
                 .w_full()
                 .max_w(px(MAX_WIDTH))
