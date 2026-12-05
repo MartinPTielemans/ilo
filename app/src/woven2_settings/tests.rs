@@ -119,7 +119,15 @@ fn signing_in_without_an_email_still_counts_as_signed_out() {
 fn about_carries_the_real_build_version() {
     let state = build_settings_snapshot(&live());
     assert_eq!(&*state.about.version, build_info::version());
-    assert!(state.version_line().ends_with(&build_info::version()));
+    assert_eq!(
+        state.version_line(),
+        format!("Version {}", build_info::version())
+    );
+    let engined = build_settings_snapshot(&Live {
+        engine: "136.0.1".into(),
+        ..live()
+    });
+    assert!(engined.version_line().ends_with(" · Chromium 136.0.1"));
     assert_ne!(&*state.about.version, "2.0");
     assert!(!state.version_line().ends_with(" 2.0"));
 }
@@ -248,6 +256,10 @@ fn every_pref_routes_somewhere_real() {
             Pref::SyncServer,
             Pref::LinksFromApps,
             Pref::Sync,
+            Pref::Blocked,
+            Pref::AddBlocked,
+            Pref::Grants,
+            Pref::AddLinkRule,
         ];
         if state.shown(pref) && effect == Effect::Kept(pref) {
             assert!(kept.contains(&pref), "{pref:?} does nothing");
@@ -404,12 +416,11 @@ fn every_request_routes() {
         requested(Request::Provider("Claude".into())),
         Effect::Connect(Some("Claude".into()))
     );
+    assert_eq!(requested(Request::Stage), Effect::Stage);
     assert_eq!(
-        requested(Request::Rebind(0)),
-        Effect::Kept(Pref::ResetShortcuts)
+        requested(Request::Pref(Pref::ResetShortcuts)),
+        Effect::ResetShortcuts
     );
-    assert_eq!(requested(Request::RenameSpace(1)), Effect::Stage);
-    assert_eq!(requested(Request::DeleteSpace(1)), Effect::Stage);
     assert_eq!(
         changed(&state, Change::Revoke(grant)),
         Effect::Agents(AgentEdit::Revoke {
@@ -430,14 +441,13 @@ fn every_request_routes() {
     assert_eq!(
         changed(
             &state,
-            Change::Assign {
-                space: 1,
+            Change::Block {
                 profile: "Work".into(),
+                site: "bank.example".into(),
             }
         ),
-        Effect::SpaceProfile(1, "Work".into())
+        Effect::Agents(AgentEdit::Fence("bank.example".into()))
     );
-    assert_eq!(changed(&state, Change::Shortcuts), Effect::ResetShortcuts);
 }
 
 #[test]

@@ -246,6 +246,7 @@ pub struct LiveSpace {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Live {
     pub version: Arc<str>,
+    pub engine: Arc<str>,
     pub nightly: bool,
     pub automatic_updates: bool,
     pub is_default: bool,
@@ -281,6 +282,7 @@ impl Default for Live {
         let prefs = Preferences::default();
         Live {
             version: build_info::version().into(),
+            engine: "".into(),
             nightly: false,
             automatic_updates: prefs.auto_update,
             is_default: false,
@@ -425,6 +427,7 @@ pub fn build_settings_snapshot(live: &Live) -> SettingsState {
         .collect();
     let about = AboutInfo {
         version: live.version.clone(),
+        engine: live.engine.clone(),
     };
     let mut state = SettingsState::new(spaces, profiles, live.front_space, about);
     let agents = &live.agents;
@@ -543,6 +546,7 @@ pub enum AgentEdit {
     Notify(Nudge),
     Model(Cli, Arc<str>),
     Revoke { agent: Arc<str>, site: Arc<str> },
+    Fence(Arc<str>),
     Unfence(Arc<str>),
 }
 
@@ -554,7 +558,6 @@ pub enum Effect {
     Appearance(i32),
     SearchEngine(Arc<str>, SearchEngine),
     Saving(Arc<str>, Saving, bool),
-    SpaceProfile(u64, Arc<str>),
     Telemetry(Telemetry, bool),
     App(AppSwitch, bool),
     Ui2(Ui2Prefs),
@@ -721,20 +724,18 @@ pub fn route(action: SettingsAction) -> Effect {
         SettingsAction::Change(change, state) => match change {
             Change::Pref(pref) => pref_effect(*pref, state),
             Change::Profile(profile, pref) => profile_switch(state, profile, *pref),
-            Change::Assign { space, profile } => Effect::SpaceProfile(*space, profile.clone()),
             Change::Revoke(grant) => Effect::Agents(AgentEdit::Revoke {
                 agent: grant.agent.clone(),
                 site: grant.site.clone(),
             }),
+            Change::Block { site, .. } => Effect::Agents(AgentEdit::Fence(site.clone())),
             Change::Unblock { site, .. } => Effect::Agents(AgentEdit::Unfence(site.clone())),
-            Change::Shortcuts => Effect::ResetShortcuts,
             Change::LinkRules => Effect::LinkRules(state.link_rules.clone()),
         },
         SettingsAction::Request(request) => match request {
             Request::Pref(pref) => request_effect(*pref),
             Request::Provider(name) => Effect::Connect(Some(name.clone())),
-            Request::RenameSpace(_) | Request::DeleteSpace(_) => Effect::Stage,
-            Request::Rebind(_) => Effect::Kept(Pref::ResetShortcuts),
+            Request::Stage => Effect::Stage,
             Request::Close => Effect::Close,
         },
     }
@@ -918,6 +919,9 @@ pub fn gather(services: &Services, cx: &App) -> Live {
     let followed = updates::followed(cx).unwrap_or(updates::built(cx));
     Live {
         version: build_info::version().into(),
+        engine: (build_info::ENGINE_VERSION.clone())
+            .unwrap_or_default()
+            .into(),
         nightly: followed == Track::Nightly,
         automatic_updates: updates::automatic(cx).unwrap_or(true),
         is_default: app.is_default_browser(),
@@ -986,6 +990,9 @@ fn edit_agents(edit: AgentEdit, cx: &mut App) {
         AgentEdit::Notify(nudge) => agents.set_notify(nudge, cx),
         AgentEdit::Model(cli, id) => agents.set_task_model(cli, &id, cx),
         AgentEdit::Revoke { agent, site } => agents.revoke(&agent, Some(&site), cx),
+        AgentEdit::Fence(site) => {
+            agents.fence(&site, cx);
+        }
         AgentEdit::Unfence(site) => agents.unfence(&site, cx),
     });
 }
@@ -1030,11 +1037,6 @@ fn run(effect: Effect, services: &Services, cx: &mut App) {
         Effect::Saving(profile, saving, on) => {
             if let Some(id) = profile_id(&profile) {
                 unsafe { bc::bc_profile_set_offers_to_save(id, saving_code(saving), on) };
-            }
-        }
-        Effect::SpaceProfile(space, profile) => {
-            if let Some(id) = profile_id(&profile) {
-                unsafe { bc::bc_space_set_profile(space, id) };
             }
         }
         Effect::Telemetry(Telemetry::CrashReports, on) => unsafe {

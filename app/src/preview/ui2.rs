@@ -628,6 +628,9 @@ pub(crate) fn showcase(scene: Scene, window: &mut Window, cx: &mut App) -> Showc
             }];
             let about = AboutInfo {
                 version: browser::build_info::version().into(),
+                engine: (browser::build_info::ENGINE_VERSION.clone())
+                    .unwrap_or_default()
+                    .into(),
             };
             let state =
                 SettingsState::new(snapshot.spaces.clone(), profiles, snapshot.space_id, about);
