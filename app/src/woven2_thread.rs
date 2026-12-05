@@ -9,8 +9,8 @@ use gpui::{
 use woven_ui::field::{Composer, ComposerState, Effort, ModelChoice};
 use woven_ui::model::SurfaceStyle;
 use woven_ui::thread::{
-    Message, Speaker, Thread, ThreadAction, ThreadHost, ThreadWorkspace, Tile, TileFocusState,
-    Verdict,
+    Message, OpenTab, Speaker, Thread, ThreadAction, ThreadHost, ThreadWorkspace, Tile,
+    TileFocusState, Verdict,
 };
 use woven_ui::{AgentState, AgentSummary, Ask, Handover, Move};
 
@@ -33,6 +33,7 @@ pub enum Order {
     KeepAccess,
     Stop,
     HandBack(u64),
+    AlwaysOn(String),
     Hold(u64),
     Show,
     Front(u64),
@@ -42,7 +43,7 @@ pub enum Order {
 
 pub fn elapsed(seconds: u64) -> String {
     match seconds {
-        0..60 => "under a minute".into(),
+        0..60 => format!("{seconds}s"),
         60..3600 => format!("{} min", seconds / 60),
         _ => format!("{} h {} min", seconds / 3600, seconds / 60 % 60),
     }
@@ -104,8 +105,9 @@ fn messages_of(conversation: &Conversation) -> Vec<Message> {
     let lines = conversation.lines.iter().filter_map(|line| match line {
         Line::You(text, _) => Some(said(Speaker::You, text)),
         Line::Said(text) => Some(said(Speaker::Agent, text)),
-        Line::Trace(trace) => Some(said(Speaker::Agent, &trace.line())),
-        Line::Step(step) => Some(said(Speaker::Agent, &step.title)),
+        Line::Trace(trace) if trace.running => Some(said(Speaker::Live, &trace.line())),
+        Line::Trace(trace) => Some(said(Speaker::Trace, &trace.line())),
+        Line::Step(step) => Some(said(Speaker::Trace, &step.title)),
         Line::Thinking {
             failed: Some(why), ..
         } => Some(said(Speaker::Agent, why)),
@@ -145,12 +147,29 @@ pub fn tiles_of(
     tiles
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Clock {
+    pub stamp: String,
+    pub running: Option<u64>,
+    pub took: Option<u64>,
+}
+
+pub fn stamp(started: SystemTime, now: SystemTime) -> String {
+    let at: chrono::DateTime<chrono::Local> = started.into();
+    let today: chrono::DateTime<chrono::Local> = now.into();
+    let time = at.format("%-I:%M %p");
+    match at.date_naive() == today.date_naive() {
+        true => format!("Today {time}"),
+        false => format!("{} {time}", at.format("%b %-d")),
+    }
+}
+
 pub fn build_thread_snapshot(
     card: &Card,
     conversation: &Conversation,
     stop: Option<&Stop>,
     tiles: Vec<Tile>,
-    running_for: Option<u64>,
+    clock: Clock,
 ) -> Thread {
     let state = state_of(card);
     let ask = match card.wait {
@@ -170,15 +189,26 @@ pub fn build_thread_snapshot(
             },
         });
     let line = card.line.as_ref().unwrap_or(&card.status);
-    let doing = match running_for.filter(|_| state == AgentState::Working) {
+    let running_for = clock.running.filter(|_| state == AgentState::Working);
+    let doing = match running_for {
         Some(seconds) if !line.is_empty() => format!("{line} · {}", elapsed(seconds)),
         Some(seconds) => elapsed(seconds),
         None => line.to_string(),
     };
     Thread {
+        title: card.title.as_ref().into(),
+        stamp: clock.stamp.into(),
+        running: running_for,
+        took: clock.took.filter(|_| state == AgentState::Idle),
+        site: (stop.map(|stop| stop.site.as_str()))
+            .filter(|_| ask.is_some())
+            .unwrap_or_default()
+            .into(),
         agent: AgentSummary {
             id: card.agent.as_ref().into(),
             name: card.name.as_ref().into(),
+            title: card.title.as_ref().into(),
+            running: running_for,
             state,
             doing: doing.into(),
             tab: card.last_tab.or(conversation.on),
@@ -188,6 +218,7 @@ pub fn build_thread_snapshot(
         },
         messages: messages_of(conversation),
         tiles,
+        ..Default::default()
     }
 }
 
@@ -241,16 +272,41 @@ pub fn live_thread(agent: &str, shell: &Shell, cx: &App) -> Option<Live> {
         let known = !shell.page(tab).url.is_empty();
         known.then(|| shell.title(tab).to_string())
     });
-    let running_for = (SystemTime::now().duration_since(task.started))
-        .ok()
-        .map(|since| since.as_secs());
-    let thread = build_thread_snapshot(&card, &conversation, stops.last(), tiles, running_for);
+    let now = SystemTime::now();
+    let clock = Clock {
+        stamp: stamp(task.started, now),
+        running: (now.duration_since(task.started).ok()).map(|since| since.as_secs()),
+        took: (task.ended)
+            .and_then(|ended| ended.duration_since(task.started).ok())
+            .map(|took| took.as_secs()),
+    };
+    let mut thread = build_thread_snapshot(&card, &conversation, stops.last(), tiles, clock);
+    thread.space = shell.space_name().as_ref().into();
+    thread.open_tabs = open_tabs(shell);
     let (composer, efforts) = composer_of(&conversation, models, model);
     Some(Live {
         thread,
         composer,
         efforts,
     })
+}
+
+fn open_tabs(shell: &Shell) -> Vec<OpenTab> {
+    let selected = shell.selected();
+    let pinned = shell.pinned();
+    (pinned.iter().chain(shell.today()))
+        .filter(|tab| !shell.page(**tab).url.is_empty())
+        .map(|&tab| OpenTab {
+            tab,
+            title: shell.title(tab).to_string().into(),
+            cue: match (tab == selected, pinned.contains(&tab)) {
+                (true, _) => "Active tab",
+                (false, true) => "Pinned",
+                (false, false) => "Tab",
+            }
+            .into(),
+        })
+        .collect()
 }
 
 pub fn thread_orders(action: ThreadAction, live: &Live) -> Vec<Order> {
@@ -286,7 +342,7 @@ pub fn thread_orders(action: ThreadAction, live: &Live) -> Vec<Order> {
             let handing = agent.handover.as_ref().map(|handover| handover.tab);
             match handing == Some(tab) {
                 true => vec![Order::Hold(tab), Order::Show, Order::Front(tab)],
-                false => vec![Order::Hold(tab)],
+                false => vec![Order::Hold(tab), Order::Front(tab)],
             }
         }
         ThreadAction::Tile(tab, Move::HandBack) => vec![Order::HandBack(tab)],
@@ -294,6 +350,9 @@ pub fn thread_orders(action: ThreadAction, live: &Live) -> Vec<Order> {
         ThreadAction::Verdict(verdict) => match (&agent.ask, verdict) {
             (None, _) => Vec::new(),
             (Some(_), Verdict::Deny) => vec![Order::KeepAccess],
+            (Some(_), Verdict::AlwaysOnSite) if !live.thread.site.is_empty() => {
+                vec![Order::AlwaysOn(live.thread.site.to_string())]
+            }
             (Some(ask), Verdict::Approve | Verdict::AlwaysOnSite) => {
                 vec![Order::Task(TaskAction::SetTier(ask.lift))]
             }
@@ -322,6 +381,7 @@ fn apply(agent: &str, order: &Order, cx: &mut App) {
         Order::Stop if task => agents.stop_task(agent, cx),
         Order::Stop => agents.stop_agent(agent, cx),
         Order::HandBack(tab) => agents.hand_back(*tab, cx),
+        Order::AlwaysOn(site) => agents.allow_site(agent, site, cx),
         Order::Show => agents.task_shown(agent, cx),
         Order::Hold(_) | Order::Front(_) | Order::Fold(_) | Order::Close => {}
     });
@@ -454,10 +514,7 @@ impl WovenThreadHost {
                     self.held.retain(|held| held != tab);
                     self.moved.push((*tab, Move::HandBack));
                 }
-                Order::Front(tab) => {
-                    self.moved.push((*tab, Move::StepIn));
-                    self.closed = true;
-                }
+                Order::Front(tab) => self.moved.push((*tab, Move::StepIn)),
                 Order::Stop => self.held.clear(),
                 Order::Fold(folded) => self.folded = *folded,
                 Order::Close => self.closed = true,
@@ -608,7 +665,12 @@ mod tests {
     fn live(card: &Card, stop: Option<&Stop>) -> Live {
         let conversation = conversation();
         let tiles = tiles_of(&conversation, card, titled);
-        let thread = build_thread_snapshot(card, &conversation, stop, tiles, Some(185));
+        let clock = Clock {
+            stamp: "Today 9:34 PM".into(),
+            running: Some(185),
+            took: Some(28),
+        };
+        let thread = build_thread_snapshot(card, &conversation, stop, tiles, clock);
         let (composer, efforts) = composer_of(&conversation, vec![opus(), sonnet()], 0);
         Live {
             thread,
@@ -631,12 +693,25 @@ mod tests {
         assert_eq!(thread.agent.doing.as_ref(), "Comparing fares · 3 min");
         assert_eq!(thread.agent.tab, Some(4));
         assert_eq!(
+            (thread.title.as_ref(), thread.agent.title.as_ref()),
+            ("Trains to Oslo", "Trains to Oslo"),
+            "the thread and its sidebar row read the task title"
+        );
+        assert_eq!(
+            (thread.stamp.as_ref(), thread.running, thread.took),
+            ("Today 9:34 PM", Some(185), None)
+        );
+        assert_eq!(
             (thread.agent.ask.as_ref(), thread.agent.handover.as_ref()),
             (None, None)
         );
         let texts = texts(&thread);
         assert_eq!(texts[0], (Speaker::You, "Find the cheapest train to Oslo"));
-        assert_eq!(texts[1].0, Speaker::Agent);
+        assert_eq!(
+            texts[1].0,
+            Speaker::Trace,
+            "a finished trace is a quiet step row"
+        );
         assert!(texts[1].1.starts_with("Worked for"), "{}", texts[1].1);
         assert_eq!(
             texts[2..],
@@ -686,6 +761,7 @@ mod tests {
         );
         assert!(ask.line.len() > "Posting a comment on github.com. ".len());
         assert_eq!(live.thread.agent.doing.as_ref(), "Comparing fares");
+        assert_eq!(live.thread.site.as_ref(), "github.com");
         let lifted = vec![Order::Task(TaskAction::SetTier(Tier::Full))];
         assert_eq!(
             thread_orders(ThreadAction::Verdict(Verdict::Approve), &live),
@@ -693,6 +769,13 @@ mod tests {
         );
         assert_eq!(
             thread_orders(ThreadAction::Verdict(Verdict::AlwaysOnSite), &live),
+            [Order::AlwaysOn("github.com".into())],
+            "always on a site grants that site, not a higher tier"
+        );
+        let mut siteless = live.clone();
+        siteless.thread.site = "".into();
+        assert_eq!(
+            thread_orders(ThreadAction::Verdict(Verdict::AlwaysOnSite), &siteless),
             lifted
         );
         assert_eq!(
@@ -745,7 +828,8 @@ mod tests {
         );
         assert_eq!(
             thread_orders(ThreadAction::Tile(4, Move::StepIn), &live),
-            [Order::Hold(4)]
+            [Order::Hold(4), Order::Front(4)],
+            "taking over any tile brings its page in front"
         );
         assert_eq!(
             thread_orders(ThreadAction::Tile(5, Move::HandBack), &live),
@@ -754,7 +838,13 @@ mod tests {
         let mut sign_in = handing.clone();
         sign_in.question.as_mut().unwrap().why = SharedString::default();
         sign_in.question.as_mut().unwrap().step = Step::SignIn;
-        let thread = build_thread_snapshot(&sign_in, &conversation(), None, Vec::new(), None);
+        let thread = build_thread_snapshot(
+            &sign_in,
+            &conversation(),
+            None,
+            Vec::new(),
+            Clock::default(),
+        );
         assert_eq!(
             thread.agent.handover.unwrap().line.as_ref(),
             "Sign in, then hand the tab back."
@@ -769,6 +859,7 @@ mod tests {
         let thread = live(&done, None).thread;
         assert_eq!(thread.agent.state, AgentState::Idle);
         assert_eq!(thread.agent.doing.as_ref(), "Done");
+        assert_eq!((thread.running, thread.took), (None, Some(28)));
         assert_eq!((thread.agent.ask, thread.agent.handover), (None, None));
         assert_eq!(
             live(&card(Dot::Ended, Wait::Other), None)
@@ -781,7 +872,7 @@ mod tests {
 
     #[test]
     fn running_time_reads_in_words() {
-        assert_eq!(elapsed(12), "under a minute");
+        assert_eq!(elapsed(12), "12s");
         assert_eq!(elapsed(185), "3 min");
         assert_eq!(elapsed(3 * 3600 + 5 * 60), "3 h 5 min");
     }
@@ -930,8 +1021,16 @@ mod tests {
         assert!(host.read_with(cx, |host, _| host.closed()));
     }
 
+    #[test]
+    fn the_stamp_reads_today_or_the_date() {
+        let now = SystemTime::now();
+        assert!(stamp(now, now).starts_with("Today "));
+        let week = now - std::time::Duration::from_secs(7 * 24 * 3600);
+        assert!(!stamp(week, now).starts_with("Today"));
+    }
+
     #[gpui::test]
-    fn stepping_in_on_the_handed_tab_leaves_the_thread_for_the_page(cx: &mut TestAppContext) {
+    fn taking_over_the_handed_tab_keeps_the_thread_open_beside_the_page(cx: &mut TestAppContext) {
         let mut handing = card(Dot::Waiting, Wait::Step(Step::SignIn));
         handing.question = Some(Question {
             id: 1,
@@ -947,20 +1046,23 @@ mod tests {
         let moved = |cx: &mut VisualTestContext| host.update(cx, |host, _| host.take_moved());
 
         workspace.update(cx, |workspace, cx| workspace.tile(6, Move::StepIn, cx));
-        assert_eq!(
-            moved(cx),
-            [],
-            "a tab nobody handed over stays in the thread"
-        );
+        assert_eq!(moved(cx), [(6, Move::StepIn)], "its page comes in front");
         assert!(!host.read_with(cx, |host, _| host.closed()));
 
         workspace.update(cx, |workspace, cx| workspace.handoff_move(Move::StepIn, cx));
         assert_eq!(moved(cx), [(4, Move::StepIn)]);
         assert!(
-            host.read_with(cx, |host, _| host.closed()),
-            "the thread gets out of the way of the handed page"
+            !host.read_with(cx, |host, _| host.closed()),
+            "the thread stays open in focus beside the handed page"
         );
-        assert_eq!(at(&host, cx).2, [6, 4]);
+        assert_eq!(
+            at(&host, cx),
+            (
+                TileFocusState::InteractingPaused { tab_id: 4 },
+                true,
+                vec![6, 4]
+            )
+        );
 
         workspace.update(cx, |workspace, cx| workspace.tile(4, Move::HandBack, cx));
         assert_eq!(moved(cx), [(4, Move::HandBack)]);

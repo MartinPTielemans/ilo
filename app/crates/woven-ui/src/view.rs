@@ -8,7 +8,7 @@ use gpui::{
     px, rgba,
 };
 
-use crate::agents_row::{Answer, Drawer};
+use crate::agents_row::{Answer, attention};
 use crate::chrome::{Chrome, Dwell, Mode};
 use crate::corridor::{HoverCorridor, Verdict};
 use crate::drag::{Side, SplitDrag, Zone};
@@ -16,7 +16,7 @@ use crate::glass;
 use crate::handoff::{Handoff, Move};
 use crate::icon::{Icon, icon};
 use crate::layout::{self, Ambient, Pt, Rect, Surface};
-use crate::model::{self, Snapshot};
+use crate::model::Snapshot;
 use crate::sheet::{self, Tray};
 use crate::tokens::{Theme, motion, size, space, text};
 
@@ -71,7 +71,6 @@ pub struct WovenShell {
     chrome: Chrome,
     dwell: Option<Task<()>>,
     placed: f32,
-    drawer: Drawer,
     workspace: Option<Arc<str>>,
     handoff: Option<Handoff>,
     tray: Option<OpenTray>,
@@ -91,7 +90,6 @@ impl WovenShell {
             chrome,
             snapshot,
             dwell: None,
-            drawer: Drawer::default(),
             workspace: None,
             handoff,
             tray: None,
@@ -104,10 +102,6 @@ impl WovenShell {
 
     pub fn snapshot(&self) -> &Snapshot {
         &self.snapshot
-    }
-
-    pub fn drawer(&self) -> &Drawer {
-        &self.drawer
     }
 
     pub fn workspace(&self) -> Option<&str> {
@@ -127,8 +121,8 @@ impl WovenShell {
     }
 
     pub fn agent_pressed(&mut self, agent: &Arc<str>, cx: &mut Context<Self>) {
-        self.drawer.toggle(agent);
         let tab = (self.snapshot.agent(agent)).and_then(|agent| agent.tab);
+        self.workspace = Some(agent.clone());
         self.host.focus_agent(agent, tab, cx);
         cx.notify();
     }
@@ -145,7 +139,6 @@ impl WovenShell {
         if self.workspace.as_deref() == Some(agent) {
             self.set_workspace(None, cx);
         }
-        self.drawer.close();
         cx.notify();
     }
 
@@ -214,14 +207,10 @@ impl WovenShell {
             return;
         }
         self.snapshot = snapshot;
-        self.drawer.follow(&self.snapshot.agents);
         self.handoff = Handoff::follow(self.handoff.take(), &self.snapshot.agents);
-        let resting = (self.workspace.as_deref()).is_some_and(|agent| {
-            self.snapshot
-                .agent(agent)
-                .is_none_or(|agent| agent.state == model::AgentState::Idle)
-        });
-        if resting {
+        let gone =
+            (self.workspace.as_deref()).is_some_and(|agent| self.snapshot.agent(agent).is_none());
+        if gone {
             self.set_workspace(None, cx);
         }
         self.follow(Dwell::Keep, cx);
@@ -457,7 +446,7 @@ impl WovenShell {
 
 fn ambient(snapshot: &Snapshot) -> Ambient {
     Ambient {
-        leak: (snapshot.agents.iter()).any(|agent| agent.state.amber()),
+        leak: (snapshot.agents.iter()).any(attention),
         pill: snapshot.active_download().is_some(),
     }
 }
@@ -742,15 +731,15 @@ mod tests {
             "Pin Sidebar",
             "New Tab",
             "AGENTS",
-            "Step In",
+            "Needs you",
             "Downloads",
             "History",
         ] {
             assert!(drawn(label, &shell, cx), "no {label}");
         }
         assert!(
-            !drawn("Needs you", &shell, cx),
-            "the handoff card already says so"
+            !drawn("Step In", &shell, cx),
+            "the handoff waits in the thread"
         );
         let sheet = sheet_of(&shell, cx).rect;
         let new_tab = point(
@@ -850,67 +839,60 @@ mod tests {
             .any(|built| built == label)
     }
 
-    fn pressed(
-        label: &str,
-        shell: &gpui::Entity<WovenShell>,
-        cx: &mut VisualTestContext,
-        press: impl FnOnce(&mut WovenShell, &mut Context<WovenShell>),
-    ) {
-        assert!(drawn(label, shell, cx), "no {label} button is drawn");
-        shell.update(cx, press);
-        cx.run_until_parked();
-    }
-
     #[gpui::test]
-    fn the_agent_foot_row_opens_its_log_and_thread_and_vanishes_when_idle(cx: &mut TestAppContext) {
+    fn an_agent_row_opens_its_thread_and_a_finished_one_keeps_it(cx: &mut TestAppContext) {
         let (shell, host, cx) = open(cx, with(vec![working(4)]));
         open_sheet(&shell, cx);
-        assert!(!drawn("Stop", &shell, cx), "the drawer opened by itself");
+        assert!(drawn("Claude", &shell, cx), "the row names the thread");
+        assert!(
+            !drawn("Open Thread", &shell, cx),
+            "no drawer sits in the sidebar"
+        );
         shell.update(cx, |shell, cx| shell.agent_pressed(&"task-1".into(), cx));
         assert_eq!(*host.focused.borrow(), [("task-1".to_string(), Some(4))]);
-        assert!(drawn("Stop", &shell, cx), "the activity drawer didn't open");
-        pressed("Open Thread", &shell, cx, |shell, cx| {
-            shell.open_workspace("task-1", cx)
-        });
-        assert_eq!(*host.workspaces.borrow(), [Some("task-1".to_string())]);
+        assert_eq!(
+            shell.read_with(cx, |shell, _| shell.workspace().map(str::to_string)),
+            Some("task-1".into())
+        );
         let idle = with(vec![Agent::new("task-1", "Claude", AgentState::Idle)]);
         shell.update(cx, |shell, cx| shell.set_snapshot(idle, cx));
-        assert!(!drawn("Stop", &shell, cx), "an idle agent kept its row");
-        assert!(shell.read_with(cx, |shell, _| shell.drawer().open().is_none()));
+        assert!(drawn("Done", &shell, cx), "a finished thread stays listed");
+        assert_eq!(
+            shell.read_with(cx, |shell, _| shell.workspace().map(str::to_string)),
+            Some("task-1".into()),
+            "finishing keeps the thread open"
+        );
+        shell.update(cx, |shell, cx| shell.set_snapshot(with(Vec::new()), cx));
         assert_eq!(
             host.workspaces.borrow().last(),
             Some(&None),
-            "a resting agent kept its workspace"
+            "a vanished thread closes"
         );
     }
 
     #[gpui::test]
-    fn a_permission_card_answers_for_the_task_or_denies_and_leaves_with_the_ask(
-        cx: &mut TestAppContext,
-    ) {
+    fn a_guard_ask_reads_needs_you_and_answers_only_while_it_asks(cx: &mut TestAppContext) {
         let (shell, host, cx) = open(cx, with(vec![asking()]));
         open_sheet(&shell, cx);
-        pressed("This task", &shell, cx, |shell, cx| {
+        assert!(drawn("Needs you", &shell, cx));
+        assert!(
+            !drawn("This task", &shell, cx),
+            "approvals live in the thread"
+        );
+        shell.update(cx, |shell, cx| {
             shell.answer("task-1", Answer::Task(Tier::Full), cx)
-        });
-        pressed("Deny", &shell, cx, |shell, cx| {
-            shell.answer("task-1", Answer::Deny, cx)
         });
         assert_eq!(
             *host.answers.borrow(),
-            [
-                ("task-1".to_string(), Answer::Task(Tier::Full)),
-                ("task-1".to_string(), Answer::Deny)
-            ]
+            [("task-1".to_string(), Answer::Task(Tier::Full))]
         );
         shell.update(cx, |shell, cx| {
             shell.set_snapshot(with(vec![working(4)]), cx)
         });
-        assert!(!drawn("Deny", &shell, cx), "the card outlived its ask");
         shell.update(cx, |shell, cx| shell.answer("task-1", Answer::Deny, cx));
         assert_eq!(
             host.answers.borrow().len(),
-            2,
+            1,
             "an answer went out with no ask"
         );
     }
@@ -924,18 +906,14 @@ mod tests {
             shell.read_with(cx, |shell, _| shell.handoff().map(|handoff| handoff.phase))
         };
         assert_eq!(phase(cx), Some(Phase::Asked));
-        pressed("Step In", &shell, cx, |shell, cx| {
-            shell.handoff_move(Move::StepIn, cx)
-        });
+        shell.update(cx, |shell, cx| shell.handoff_move(Move::StepIn, cx));
         assert_eq!(phase(cx), Some(Phase::Yours));
         assert_eq!(
             *host.workspaces.borrow(),
             [Some("task-1".to_string()), None],
             "stepping in leaves the thread so nothing covers the page"
         );
-        pressed("Hand Back", &shell, cx, |shell, cx| {
-            shell.handoff_move(Move::HandBack, cx)
-        });
+        shell.update(cx, |shell, cx| shell.handoff_move(Move::HandBack, cx));
         shell.update(cx, |shell, cx| {
             shell.set_snapshot(with(vec![working(4)]), cx)
         });
@@ -955,7 +933,7 @@ mod tests {
     fn with_archive() -> Snapshot {
         Snapshot {
             archive: (1..=3)
-                .map(|tab| model::Archived {
+                .map(|tab| crate::model::Archived {
                     tab: 100 + tab,
                     space: 1,
                     at: 0,
@@ -964,7 +942,7 @@ mod tests {
                     closed: 0,
                 })
                 .collect(),
-            downloads: vec![model::Download {
+            downloads: vec![crate::model::Download {
                 id: 7,
                 name: "statement.pdf".into(),
                 progress: Some(0.5),

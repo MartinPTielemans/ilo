@@ -4084,6 +4084,60 @@ fn a_site_set_to_never_is_refused_at_every_tier_until_revoked(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+fn always_on_a_site_lets_that_site_through_without_raising_access(cx: &mut TestAppContext) {
+    let (agents, browser, _) = connected(cx);
+    let answer = call(&agents, "claude-code", "snapshot", json!({ "tab": 20 }), cx);
+    page_done(&agents, &browser, answer, shop_tree(), cx);
+    give(&agents, Tier::Look, cx);
+    let coupon = |cx: &mut TestAppContext| {
+        call(
+            &agents,
+            "claude-code",
+            "click",
+            json!({ "tab": 20, "ref": "e1" }),
+            cx,
+        )
+    };
+    let what = "click “Coupon” on example.com";
+    refused(
+        &agents,
+        &browser,
+        coupon(cx),
+        what,
+        Why::Act,
+        "click “Coupon”",
+        cx,
+    );
+    let key = session_key(&agents, "claude-code", cx);
+    agents.update(cx, |agents, cx| agents.allow_site(&key, "example.com", cx));
+    assert!(stops(&agents, cx).is_empty(), "the ask was answered");
+    assert_eq!(
+        agents.read_with(cx, |agents, _| agents.grants("claude-code")),
+        [("example.com".into(), true)]
+    );
+    let clicked = coupon(cx);
+    assert!(!page_done(&agents, &browser, clicked, shop_tree(), cx).error);
+    let tier = agents.read_with(cx, |agents, _| agents.task(&key).unwrap().tier);
+    assert_eq!(
+        tier,
+        Tier::Look,
+        "the grant is for the site, not a higher tier"
+    );
+    agents.update(cx, |agents, cx| {
+        agents.revoke("claude-code", Some("example.com"), cx)
+    });
+    refused(
+        &agents,
+        &browser,
+        coupon(cx),
+        what,
+        Why::Act,
+        "click “Coupon”",
+        cx,
+    );
+}
+
+#[gpui::test]
 fn a_refusals_buttons_wait_and_the_menus_pick_is_at_once(cx: &mut TestAppContext) {
     use super::task::TaskAction;
     let (agents, browser, _) = connected(cx);

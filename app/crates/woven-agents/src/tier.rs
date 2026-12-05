@@ -24,6 +24,22 @@ impl Tier {
         }
     }
 
+    pub fn mode(self) -> &'static str {
+        match self {
+            Tier::Look => "Read only",
+            Tier::Work => "Guard",
+            Tier::Full => "Full access",
+        }
+    }
+
+    pub fn cue(self) -> &'static str {
+        match self {
+            Tier::Look => "Inspect only",
+            Tier::Work => "Default",
+            Tier::Full => "Autonomous",
+        }
+    }
+
     pub fn id(self) -> &'static str {
         match self {
             Tier::Look => "look",
@@ -338,6 +354,20 @@ pub fn capped(text: &str, most: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_tier_has_a_mode_name_and_a_cue() {
+        let named: Vec<(&str, &str)> = Tier::ALL.map(|tier| (tier.mode(), tier.cue())).to_vec();
+        assert_eq!(
+            named,
+            [
+                ("Read only", "Inspect only"),
+                ("Guard", "Default"),
+                ("Full access", "Autonomous"),
+            ]
+        );
+        assert_eq!(Tier::default().mode(), "Guard");
+    }
 
     #[test]
     fn a_start_counts_its_pages_folder_and_files_in_that_order() {

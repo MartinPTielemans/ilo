@@ -411,14 +411,27 @@ impl Showroom {
             .unwrap_or_default();
         Thread {
             agent,
+            title: "Book a flight to Lisbon".into(),
+            stamp: "Today 9:34 PM".into(),
+            running: Some(14),
+            space: "Nordic Bank".into(),
             messages: vec![
                 Message {
                     from: Speaker::You,
-                    text: "Book the cheapest flight to Lisbon on Friday.".into(),
+                    text: "Book the cheapest flight to Lisbon on Friday on @flights.example."
+                        .into(),
+                },
+                Message {
+                    from: Speaker::Trace,
+                    text: "Read 3 pages on flights.example".into(),
                 },
                 Message {
                     from: Speaker::Agent,
                     text: "Found three fares. The checkout asks you to sign in.".into(),
+                },
+                Message {
+                    from: Speaker::Live,
+                    text: "Opening the checkout on shop.example…".into(),
                 },
             ],
             tiles: vec![
@@ -433,6 +446,7 @@ impl Showroom {
                     host: "shop.example".into(),
                 },
             ],
+            ..Default::default()
         }
     }
 }

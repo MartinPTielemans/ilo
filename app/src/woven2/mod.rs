@@ -333,9 +333,19 @@ fn card_agent(card: &Card, agents: &Agents) -> Agent {
                 false => question.why.as_ref().into(),
             },
         });
+    let running = (agents.task(&card.agent))
+        .filter(|_| state != AgentState::Idle)
+        .and_then(|task| {
+            std::time::SystemTime::now()
+                .duration_since(task.started)
+                .ok()
+        })
+        .map(|since| since.as_secs());
     Agent {
         id: card.agent.as_ref().into(),
         name: card.name.as_ref().into(),
+        title: card.title.as_ref().into(),
+        running,
         state,
         doing: (card.line.as_ref()).unwrap_or(&card.status).as_ref().into(),
         tab: card.last_tab,
