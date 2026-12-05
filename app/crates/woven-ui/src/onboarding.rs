@@ -1,35 +1,42 @@
-use std::f32::consts::TAU;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Background, ClickEvent, Context, Div, Entity, FocusHandle, Focusable,
-    FontWeight, PathBuilder, Render, SharedString, Stateful, Subscription, Window,
-    WindowAppearance, canvas, div, linear_color_stop, linear_gradient, point, prelude::*, px, rgba,
+    AnyElement, App, Background, BoxShadow, ClickEvent, Context, Div, Entity, FocusHandle,
+    Focusable, FontWeight, Render, SharedString, Stateful, Subscription, Svg, Window,
+    WindowAppearance, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::*, px,
+    relative, rgba, size, svg,
 };
 use woven_text_input::{Colors, TextInput};
 
-use crate::cell::{LIST_WIDTH, TILE_WIDTH, line};
-use crate::glass;
-use crate::icon::{Icon, icon};
-use crate::tokens::{SurfaceStyle, Theme, radius, size, space, text};
+use crate::tokens::{SurfaceStyle, Theme};
 
 pub const WIDTH: f32 = 1240.;
 pub const HEIGHT: f32 = 780.;
-pub const RAIL_WIDTH: f32 = 420.;
-pub const RAIL_PAD: f32 = 40.;
-pub const STAGE_INSET: f32 = 16.;
-pub const STAGE_RADIUS: f32 = 28.;
-pub const TITLE: f32 = 28.;
-pub const HERO: f32 = 40.;
-pub const LEDE: f32 = 14.;
-pub const CONTROL: f32 = 30.;
-pub const SWITCH_WIDTH: f32 = 30.;
-pub const SWITCH_HEIGHT: f32 = 18.;
+pub const FULL_WIDTH: f32 = 1440.;
+pub const FULL_HEIGHT: f32 = 900.;
+pub const RAIL_WIDTH: f32 = 548.;
+pub const WELCOME_RAIL: f32 = 640.;
+pub const TITLE: f32 = 32.;
+pub const HERO: f32 = 52.;
+pub const FINALE_HERO: f32 = 56.;
+pub const HEADLINE: f32 = 34.;
+pub const GESTURE_TITLE: f32 = 17.;
+pub const LEDE: f32 = 15.;
+pub const BUTTON: f32 = 40.;
+pub const FIELD: f32 = 44.;
+pub const CTA: f32 = 46.;
+pub const SWITCH_WIDTH: f32 = 36.;
+pub const SWITCH_HEIGHT: f32 = 21.;
+pub const CHECK: f32 = 20.;
+pub const GRID: f32 = 64.;
+pub const WATERMARK: f32 = 0.045;
+pub const DISPLAY: &str = "Outfit";
 pub const IMPORT_TIME: Duration = Duration::from_millis(1400);
 pub const CLI_LINE: Duration = Duration::from_millis(260);
 pub const REVEAL_SPAN: f32 = 0.3;
 pub const DEFAULT_SPACE: &str = "Studio";
+pub const HOME: &str = "wovenbrowser.com";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Palette {
@@ -41,8 +48,17 @@ pub struct Palette {
     pub ink3: u32,
     pub ink4: u32,
     pub hair: u32,
-    pub fill: u32,
-    pub fill2: u32,
+    pub hair2: u32,
+    pub input: u32,
+    pub card_on: u32,
+    pub seg: u32,
+    pub seg_on: u32,
+    pub track: u32,
+    pub done: u32,
+    pub lift: u32,
+    pub shade: u32,
+    pub glow: u32,
+    pub dusk: u32,
     pub amber: u32,
     pub amber_wash: u32,
     pub button: u32,
@@ -54,16 +70,25 @@ pub const WARM_CORD: Palette = Palette {
     raised: 0xFBF9F4FF,
     stage: 0xEAE6DCFF,
     ink: 0x161618FF,
-    ink2: 0x161618C2,
-    ink3: 0x16161885,
-    ink4: 0x16161838,
+    ink2: 0x161618B3,
+    ink3: 0x16161875,
+    ink4: 0x1616183D,
     hair: 0x1616181A,
-    fill: 0x1616180D,
-    fill2: 0x16161817,
+    hair2: 0x1616182E,
+    input: 0xFFFFFFFF,
+    card_on: 0xFFFFFFFF,
+    seg: 0xEAE6DCFF,
+    seg_on: 0xFFFFFFFF,
+    track: 0x16161821,
+    done: 0x16161873,
+    lift: 0x1616181A,
+    shade: 0x1616182E,
+    glow: 0xFFFFFF8C,
+    dusk: 0x1616180A,
     amber: 0xD58A3CFF,
     amber_wash: 0xD58A3C24,
     button: 0x161618FF,
-    button_ink: 0xF3F0E8FF,
+    button_ink: 0xFBF9F4FF,
 };
 
 pub const WARM_CHARCOAL: Palette = Palette {
@@ -71,12 +96,21 @@ pub const WARM_CHARCOAL: Palette = Palette {
     raised: 0x1C1D21FF,
     stage: 0x0E0F12FF,
     ink: 0xF3F0E8FF,
-    ink2: 0xF3F0E8C2,
-    ink3: 0xF3F0E885,
+    ink2: 0xF3F0E8B8,
+    ink3: 0xF3F0E875,
     ink4: 0xF3F0E838,
     hair: 0xF3F0E81A,
-    fill: 0xF3F0E80F,
-    fill2: 0xF3F0E81C,
+    hair2: 0xF3F0E82E,
+    input: 0x1C1D21FF,
+    card_on: 0x222328FF,
+    seg: 0xF3F0E812,
+    seg_on: 0x2A2B31FF,
+    track: 0xF3F0E824,
+    done: 0xF3F0E873,
+    lift: 0x00000059,
+    shade: 0x00000073,
+    glow: 0xF3F0E80F,
+    dusk: 0x00000059,
     amber: 0xE3A05AFF,
     amber_wash: 0xE3A05A2E,
     button: 0xF3F0E8FF,
@@ -90,6 +124,10 @@ impl Palette {
             false => &WARM_CORD,
         }
     }
+
+    fn dark(&self) -> bool {
+        self == &WARM_CHARCOAL
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -97,6 +135,13 @@ pub enum HostOs {
     MacOs,
     Windows,
     Linux,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Gesture {
+    pub title: &'static str,
+    pub keys: String,
+    pub body: String,
 }
 
 impl HostOs {
@@ -155,6 +200,14 @@ impl HostOs {
         }
     }
 
+    pub fn shell(self) -> &'static str {
+        match self {
+            HostOs::MacOs => "zsh",
+            HostOs::Windows => "PowerShell",
+            HostOs::Linux => "bash",
+        }
+    }
+
     pub fn modifier(self) -> &'static str {
         match self {
             HostOs::MacOs => "⌘",
@@ -169,14 +222,50 @@ impl HostOs {
         }
     }
 
-    pub fn gestures(self) -> [(String, &'static str); 4] {
+    pub fn click(self, with: Click) -> String {
+        match (self, with) {
+            (HostOs::MacOs, Click::Shift) => "⇧Click".into(),
+            (HostOs::MacOs, Click::Option) => "⌥Click".into(),
+            (_, Click::Shift) => "Shift+Click".into(),
+            (_, Click::Option) => "Alt+Click".into(),
+        }
+    }
+
+    pub fn gestures(self) -> [Gesture; 4] {
+        let (t, l, s) = (self.chord("T"), self.chord("L"), self.chord("S"));
         [
-            (self.chord("T"), "Ask or go anywhere"),
-            (self.chord("F"), "Find on this page"),
-            (self.chord("S"), "Show or hide the sidebar"),
-            (self.chord("L"), "Edit the address"),
+            Gesture {
+                title: "One Field",
+                keys: format!("{t} · {l}"),
+                body: format!(
+                    "Press {t} to open a new tab or Agent Thread; {l} expands from the top pill."
+                ),
+            },
+            Gesture {
+                title: "Space Sheet",
+                keys: s.clone(),
+                body: format!(
+                    "Brush the left edge or press {s} to glide open your Spaces, pins, downloads, and threads."
+                ),
+            },
+            Gesture {
+                title: "Link Peek",
+                keys: self.click(Click::Shift),
+                body: "Preview any link in a clean floating sheet without leaving the page; press Esc to drop back.".into(),
+            },
+            Gesture {
+                title: "Split View",
+                keys: self.click(Click::Option),
+                body: "Open any link side by side, or drag a tab onto either edge of the window to split.".into(),
+            },
         ]
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Click {
+    Shift,
+    Option,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -201,14 +290,14 @@ impl Browser {
         }
     }
 
-    pub fn brings(self) -> &'static str {
+    pub fn badge(self) -> u32 {
         match self {
-            Browser::Arc => "Spaces, pinned tabs and favorites",
-            Browser::Chrome | Browser::Edge | Browser::Brave => {
-                "Profiles as Spaces, bookmarks and open tabs"
-            }
-            Browser::Safari => "Profiles, favorites and open tabs",
-            Browser::Firefox => "Containers as Spaces, bookmarks and open tabs",
+            Browser::Arc => 0x2563EBFF,
+            Browser::Chrome => 0x10B981FF,
+            Browser::Safari => 0x0284C7FF,
+            Browser::Edge => 0x0EA5E9FF,
+            Browser::Firefox => 0xEA580CFF,
+            Browser::Brave => 0xF97316FF,
         }
     }
 }
@@ -246,6 +335,32 @@ impl Vault {
             (Vault::OnePassword, HostOs::Linux) => "your 1Password unlock",
             (Vault::Bitwarden, _) => "your Bitwarden unlock",
             _ => "your vault's unlock",
+        }
+    }
+
+    pub fn blurb(self, os: HostOs) -> String {
+        match (self, os) {
+            (Vault::OnePassword, HostOs::Linux) => "Unlock & autofill extension".into(),
+            (Vault::OnePassword, _) => format!("{} unlock & autofill extension", self.unlock(os)),
+            (Vault::Bitwarden, _) => "Open-source vault & passkeys".into(),
+            (Vault::ICloud, _) => "Sync with macOS & iPhone Keychain".into(),
+            (Vault::KeePassXc, _) => "Local vault through KeePassXC-Browser".into(),
+        }
+    }
+
+    pub fn verb(self) -> &'static str {
+        match self {
+            Vault::ICloud => "Enable",
+            _ => "Install",
+        }
+    }
+
+    fn badge(self) -> (u32, &'static str) {
+        match self {
+            Vault::OnePassword => (0x2563EBFF, "icons/key-round.svg"),
+            Vault::Bitwarden => (0x175DDCFF, "icons/shield.svg"),
+            Vault::ICloud => (0x161618FF, "icons/cloud.svg"),
+            Vault::KeePassXc => (0x6CAC4DFF, "icons/lock.svg"),
         }
     }
 }
@@ -334,6 +449,7 @@ pub struct Model {
     pub provider: Provider,
     pub id: &'static str,
     pub label: &'static str,
+    pub cue: &'static str,
 }
 
 const ANTHROPIC_MODELS: [Model; 3] = [
@@ -341,23 +457,27 @@ const ANTHROPIC_MODELS: [Model; 3] = [
         provider: Provider::Anthropic,
         id: "claude-opus-5-5",
         label: "Claude Opus 5.5",
+        cue: "",
     },
     Model {
         provider: Provider::Anthropic,
         id: "claude-sonnet-5-5",
         label: "Claude Sonnet 5.5",
+        cue: "Fast",
     },
     Model {
         provider: Provider::Anthropic,
         id: "claude-haiku-5-5",
         label: "Claude Haiku 5.5",
+        cue: "Fastest",
     },
 ];
 
 const OPENAI_MODELS: [Model; 1] = [Model {
     provider: Provider::OpenAi,
     id: "codex",
-    label: "Codex",
+    label: "GPT-5.3-Codex",
+    cue: "OpenAI",
 }];
 
 impl Provider {
@@ -376,12 +496,45 @@ impl Provider {
             Provider::OpenAi => &OPENAI_MODELS,
         }
     }
+
+    fn badge(self) -> (u32, &'static str) {
+        match self {
+            Provider::Anthropic => (0xD97757FF, "makers/claude-spark.svg"),
+            Provider::OpenAi => (0x10A37FFF, "makers/openai-blossom.svg"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Effort {
+    Low,
+    #[default]
+    Medium,
+    High,
+}
+
+impl Effort {
+    pub fn label(self) -> &'static str {
+        match self {
+            Effort::Low => "Low",
+            Effort::Medium => "Medium",
+            Effort::High => "High",
+        }
+    }
+
+    pub fn next(self) -> Effort {
+        match self {
+            Effort::Low => Effort::Medium,
+            Effort::Medium => Effort::High,
+            Effort::High => Effort::Low,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum McpMode {
-    ReadOnly,
     #[default]
+    ReadOnly,
     Guard,
     Full,
 }
@@ -394,6 +547,14 @@ impl McpMode {
             McpMode::ReadOnly => "Read only",
             McpMode::Guard => "Guard",
             McpMode::Full => "Full",
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            McpMode::ReadOnly => "read-only",
+            McpMode::Guard => "guard",
+            McpMode::Full => "full",
         }
     }
 
@@ -482,40 +643,44 @@ impl Step {
         Step::ALL[self.index().saturating_sub(1)]
     }
 
+    pub fn count(self) -> String {
+        format!("{:02} / {:02}", self.index() + 1, Step::ALL.len())
+    }
+
     pub fn title(self) -> &'static str {
         match self {
-            Step::Welcome => "Welcome to woven",
-            Step::Browser => "Bring your browser",
-            Step::Material => "Material & Space",
-            Step::Agents => "AI accounts",
-            Step::Passwords => "Passwords",
-            Step::Cli => "CLI & local MCP",
-            Step::Woven => "You're woven in",
+            Step::Welcome => "The web,\nwithout the noise.",
+            Step::Browser => "Bring your browser.",
+            Step::Material => "Set your material.",
+            Step::Agents => "Connect your AI accounts.",
+            Step::Passwords => "Keep your vault sealed.",
+            Step::Cli => "Connect your dev tools.",
+            Step::Woven => "You’re woven in.",
         }
     }
 
     pub fn lede(self) -> &'static str {
         match self {
             Step::Welcome => {
-                "Fast, private and yours to keep. Sync is end-to-end encrypted, and everything works without an account."
+                "Full-bleed pages, effortless Spaces, and your own AI agents — open source and built to stay yours."
             }
             Step::Browser => {
-                "Your Spaces, favorites and open tabs come along. Nothing leaves this machine."
+                "Import Spaces, pinned tabs, and history directly on this machine. Nothing leaves it."
             }
             Step::Material => {
-                "Choose how woven sits on your screen, then name the Space you start in."
+                "Choose translucent Liquid Glass or crisp Solid, and name your first Space."
             }
             Step::Agents => {
-                "Sign in with your own accounts. Each runs sandboxed and only acts where you let it."
+                "Use your own Claude or ChatGPT login — no built-in assistant or extra subscription."
             }
             Step::Passwords => {
-                "woven fills from your password manager. Agents can ask for a fill but never see what is filled."
+                "Install your password manager now so sign-ins work from tab one. Agents get sessions, never passwords."
             }
             Step::Cli => {
-                "Drive woven from a terminal, or let your own claude or codex CLI work in an Agent Space."
+                "Let T3 Code, Cursor, Claude Code, or your terminal drive woven in isolated tabs under your rules."
             }
             Step::Woven => {
-                "A few gestures to start with. Everything here can change later in Settings."
+                "Four quiet gestures are all you need. Everything else stays out of sight until you reach for it."
             }
         }
     }
@@ -525,17 +690,23 @@ impl Step {
     }
 }
 
-pub const SEED_SPACES: [&str; 2] = ["Research", "Home"];
-pub const SEED_FAVORITES: [&str; 4] = ["Figma", "Linear", "Calendar", "Mail"];
-pub const SEED_TABS: [&str; 6] = [
-    "Q4 launch plan",
-    "Type specimen · Söhne",
-    "Rust async patterns",
-    "Flights to Lisbon",
-    "Weekly design review",
-    "Climbing gym schedule",
+pub const SEED_FAVORITES: [&str; 4] = ["GitHub", "Linear", "Figma", "Mail"];
+pub const SEED_TABS: [&str; 3] = [HOME, "Release Notes", "Engineering Notes"];
+const MARK_COLORS: [u32; 6] = [
+    0x18181BFF, 0x5E6AD2FF, 0x0F766EFF, 0xEA580CFF, 0x2563EBFF, 0x7C3AEDFF,
 ];
-pub const SEED_COUNT: usize = SEED_SPACES.len() + SEED_FAVORITES.len() + SEED_TABS.len();
+
+pub fn mark_of(name: &str) -> (String, u32) {
+    let letter = (name.chars().find(|c| c.is_alphanumeric()))
+        .unwrap_or('w')
+        .to_uppercase()
+        .to_string();
+    let color = match SEED_FAVORITES.iter().position(|seed| *seed == name) {
+        Some(at) => MARK_COLORS[at],
+        None => MARK_COLORS[name.bytes().map(usize::from).sum::<usize>() % MARK_COLORS.len()],
+    };
+    (letter, color)
+}
 
 pub fn spring(t: f32) -> f32 {
     match t {
@@ -549,6 +720,33 @@ pub fn spring(t: f32) -> f32 {
 pub struct OnboardingConfig {
     pub os: HostOs,
     pub version: SharedString,
+    pub mono: SharedString,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Detected {
+    pub browser: Browser,
+    pub profiles: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BroughtSpace {
+    pub name: String,
+    pub pins: usize,
+    pub tabs: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Brought {
+    pub spaces: Vec<BroughtSpace>,
+    pub favorites: Vec<String>,
+    pub tabs: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Favorite {
+    pub name: String,
+    pub kept: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -560,6 +758,7 @@ pub enum OnboardingAction {
     ChooseBrowser(Browser),
     Import(Browser),
     SkipImport,
+    KeepFavorite(usize, bool),
     Appearance(Appearance),
     Surface(SurfaceStyle),
     Sidebar(SidebarMode),
@@ -569,8 +768,10 @@ pub enum OnboardingAction {
     Disconnect(Provider),
     AddProvider,
     DefaultModel(Model),
+    Effort(Effort),
     PrivateAgents(bool),
     Vault(Vault),
+    InstallVault(Vault),
     AgentAutofill(bool),
     InstallCli {
         path: &'static str,
@@ -578,6 +779,7 @@ pub enum OnboardingAction {
         mode: McpMode,
     },
     Mcp(bool),
+    CopyMcpConfig,
     McpMode(McpMode),
     Telemetry(bool),
     MakeDefault,
@@ -593,7 +795,10 @@ pub struct OnboardingState {
     pub step: Step,
     pub sync: Option<SyncChoice>,
     pub browser: Browser,
+    pub detected: Vec<Detected>,
     pub import: ImportPhase,
+    pub brought: Option<Brought>,
+    pub favorites: Vec<Favorite>,
     pub appearance: Appearance,
     pub surface: SurfaceStyle,
     pub sidebar: SidebarMode,
@@ -601,12 +806,15 @@ pub struct OnboardingState {
     pub space: String,
     pub connected: Vec<Provider>,
     pub model: Option<Model>,
+    pub effort: Effort,
     pub private_agents: bool,
     pub vault: Vault,
+    pub opened_vaults: Vec<Vault>,
     pub agent_autofill: bool,
     pub cli: CliInstallState,
     pub mcp: bool,
     pub mcp_mode: McpMode,
+    pub copied: bool,
     pub telemetry: bool,
     pub made_default: bool,
     clock: Duration,
@@ -621,7 +829,16 @@ impl OnboardingState {
             step: Step::Welcome,
             sync: None,
             browser: os.browsers()[0],
+            detected: Vec::new(),
             import: ImportPhase::Idle,
+            brought: None,
+            favorites: SEED_FAVORITES
+                .iter()
+                .map(|name| Favorite {
+                    name: (*name).into(),
+                    kept: true,
+                })
+                .collect(),
             appearance: Appearance::Auto,
             surface: SurfaceStyle::Glass,
             sidebar: SidebarMode::AutoHide,
@@ -629,12 +846,15 @@ impl OnboardingState {
             space: DEFAULT_SPACE.into(),
             connected: Vec::new(),
             model: None,
+            effort: Effort::Medium,
             private_agents: false,
             vault: os.vaults()[0],
+            opened_vaults: Vec::new(),
             agent_autofill: true,
             cli: CliInstallState::Ready,
             mcp: true,
-            mcp_mode: McpMode::Guard,
+            mcp_mode: McpMode::ReadOnly,
+            copied: false,
             telemetry: false,
             made_default: false,
             clock: Duration::ZERO,
@@ -664,6 +884,53 @@ impl OnboardingState {
         }
     }
 
+    pub fn profiles(&self, browser: Browser) -> Option<&[String]> {
+        (self.detected.iter())
+            .find(|each| each.browser == browser)
+            .map(|each| each.profiles.as_slice())
+    }
+
+    pub fn browser_cue(&self, browser: Browser) -> String {
+        let plural = |n: usize, one: &str, many: &str| match n {
+            1 => format!("1 {one}"),
+            n => format!("{n} {many}"),
+        };
+        match (&self.brought, self.import) {
+            (Some(brought), ImportPhase::Done) if browser == self.browser => format!(
+                "{} · {}",
+                plural(brought.spaces.len(), "Space", "Spaces"),
+                plural(
+                    brought.spaces.iter().map(|space| space.pins).sum(),
+                    "pin",
+                    "pins"
+                )
+            ),
+            _ => match self.profiles(browser) {
+                Some(profiles) => plural(profiles.len(), "profile", "profiles"),
+                None => "Not on this machine".into(),
+            },
+        }
+    }
+
+    pub fn kept_favorites(&self) -> Vec<&str> {
+        (self.favorites.iter())
+            .filter(|favorite| favorite.kept)
+            .map(|favorite| favorite.name.as_str())
+            .collect()
+    }
+
+    pub fn bring(&mut self, brought: Brought) {
+        if !brought.favorites.is_empty() {
+            self.favorites = (brought.favorites.iter().take(SEED_FAVORITES.len()))
+                .map(|name| Favorite {
+                    name: name.clone(),
+                    kept: true,
+                })
+                .collect();
+        }
+        self.brought = Some(brought);
+    }
+
     pub fn act(&mut self, action: &OnboardingAction) {
         match action {
             OnboardingAction::Step(step) => self.step = *step,
@@ -674,6 +941,7 @@ impl OnboardingState {
                 if self.browser != *browser && !self.importing() {
                     self.browser = *browser;
                     self.import = ImportPhase::Idle;
+                    self.brought = None;
                 }
             }
             OnboardingAction::Import(browser) => {
@@ -683,6 +951,11 @@ impl OnboardingState {
                 }
             }
             OnboardingAction::SkipImport => self.step = Step::Material,
+            OnboardingAction::KeepFavorite(at, kept) => {
+                if let Some(favorite) = self.favorites.get_mut(*at) {
+                    favorite.kept = *kept;
+                }
+            }
             OnboardingAction::Appearance(appearance) => self.appearance = *appearance,
             OnboardingAction::Surface(surface) => self.surface = *surface,
             OnboardingAction::Sidebar(sidebar) => self.sidebar = *sidebar,
@@ -711,8 +984,15 @@ impl OnboardingState {
                     self.model = Some(*model);
                 }
             }
+            OnboardingAction::Effort(effort) => self.effort = *effort,
             OnboardingAction::PrivateAgents(on) => self.private_agents = *on,
             OnboardingAction::Vault(vault) => self.vault = *vault,
+            OnboardingAction::InstallVault(vault) => {
+                self.vault = *vault;
+                if !self.opened_vaults.contains(vault) {
+                    self.opened_vaults.push(*vault);
+                }
+            }
             OnboardingAction::AgentAutofill(on) => self.agent_autofill = *on,
             OnboardingAction::InstallCli { .. } => {
                 if self.cli == CliInstallState::Ready {
@@ -721,6 +1001,7 @@ impl OnboardingState {
                 }
             }
             OnboardingAction::Mcp(on) => self.mcp = *on,
+            OnboardingAction::CopyMcpConfig => {}
             OnboardingAction::McpMode(mode) => self.mcp_mode = *mode,
             OnboardingAction::Telemetry(on) => self.telemetry = *on,
             OnboardingAction::MakeDefault => self.made_default = true,
@@ -792,7 +1073,7 @@ impl OnboardingState {
             }
             false => lines.push("Local MCP stays off until you turn it on".into()),
         }
-        lines.push("Installed. Try: woven open studio.example".into());
+        lines.push("Installed. Try: woven open wovenbrowser.com".into());
         lines
     }
 
@@ -804,6 +1085,32 @@ impl OnboardingState {
         }
     }
 
+    pub fn status_lines(&self) -> [(&'static str, String); 3] {
+        let os = self.os();
+        [
+            (
+                "cli",
+                match self.cli {
+                    CliInstallState::Installed => {
+                        format!("{} ({})", os.cli_path(), self.config.version)
+                    }
+                    _ => "not installed yet".into(),
+                },
+            ),
+            (
+                "mcp",
+                match self.mcp {
+                    true => format!("{} · listening", os.mcp_socket()),
+                    false => "off".into(),
+                },
+            ),
+            (
+                "default",
+                format!("{} (activity log enabled)", self.mcp_mode.id()),
+            ),
+        ]
+    }
+
     pub fn models(&self) -> Vec<Model> {
         self.connected
             .iter()
@@ -811,58 +1118,39 @@ impl OnboardingState {
             .collect()
     }
 
-    pub fn summary(&self) -> Vec<(&'static str, String)> {
-        let look = match self.appearance {
-            Appearance::Auto => format!(
-                "Auto ({}) · {}",
-                if self.dark() { "Dark" } else { "Light" },
-                surface_label(self.surface)
-            ),
-            other => format!("{} · {}", other.label(), surface_label(self.surface)),
-        };
-        vec![
+    pub fn summary(&self) -> [(String, String); 4] {
+        [
             (
-                "Sync",
-                match self.sync {
-                    Some(SyncChoice::Email) => "Encrypted email sync",
-                    Some(SyncChoice::SelfHosted) => "Self-hosted sync",
-                    Some(SyncChoice::NoAccount) | None => "No account",
+                self.space_name().into(),
+                format!(
+                    "· {}",
+                    match self.surface {
+                        SurfaceStyle::Glass => "Liquid Glass",
+                        SurfaceStyle::Solid => "Solid",
+                    }
+                ),
+            ),
+            match self.model {
+                Some(model) => (model.label.into(), "default".into()),
+                None => ("No model".into(), "yet".into()),
+            },
+            (
+                self.vault.short().into(),
+                match self.agent_autofill {
+                    true => "autofill",
+                    false => "hands back",
                 }
                 .into(),
             ),
             (
-                "Brought over",
-                match self.import {
-                    ImportPhase::Done => format!("From {}", self.browser.name()),
-                    _ => "Fresh start".into(),
-                },
-            ),
-            ("Look", look),
-            (
-                "Sidebar",
-                format!("{} · {} pill", self.sidebar.label(), self.address.label()),
-            ),
-            (
-                "Default model",
-                self.model
-                    .map_or_else(|| "None yet".into(), |model| model.label.into()),
-            ),
-            (
-                "Passwords",
-                format!(
-                    "{} · {}",
-                    self.vault.short(),
-                    match self.agent_autofill {
-                        true => "agents may ask",
-                        false => "agents hand back",
-                    }
-                ),
-            ),
-            (
-                "CLI",
                 match self.cli {
-                    CliInstallState::Installed => self.os().cli_path().into(),
-                    _ => "Not installed".into(),
+                    CliInstallState::Installed => "CLI & MCP",
+                    _ => "MCP",
+                }
+                .into(),
+                match self.mcp {
+                    true => self.mcp_mode.id().into(),
+                    false => "off".into(),
                 },
             ),
         ]
@@ -897,6 +1185,7 @@ pub struct OnboardingView {
     focus_handle: FocusHandle,
     frame: Option<Instant>,
     worn: Option<bool>,
+    model_menu: bool,
     _appearance: Subscription,
 }
 
@@ -911,7 +1200,7 @@ impl OnboardingView {
         let space_input = cx.new(|cx| {
             TextInput::new(DEFAULT_SPACE, cx).with_text(SharedString::from(state.space.clone()))
         });
-        let email_input = cx.new(|cx| TextInput::new("you@example.com", cx));
+        let email_input = cx.new(|cx| TextInput::new("Email for end-to-end encrypted sync…", cx));
         cx.observe(&space_input, |view, input, cx| {
             view.state.space = input.read(cx).text().to_string();
             cx.notify();
@@ -929,6 +1218,7 @@ impl OnboardingView {
             focus_handle: cx.focus_handle(),
             frame: None,
             worn: None,
+            model_menu: false,
             _appearance: appearance,
         }
     }
@@ -992,6 +1282,10 @@ impl OnboardingView {
         }
     }
 
+    fn mono(&self) -> SharedString {
+        self.state.config.mono.clone()
+    }
+
     fn segmented<T: Copy + PartialEq + 'static>(
         &self,
         p: &'static Palette,
@@ -1002,27 +1296,24 @@ impl OnboardingView {
         cx: &mut Context<Self>,
     ) -> Div {
         div()
+            .flex_none()
             .flex()
-            .p(px(2.))
+            .p(px(3.))
             .gap(px(2.))
-            .rounded(px(10.))
-            .bg(rgba(p.fill))
+            .rounded_full()
+            .bg(rgba(p.seg))
             .children(options.iter().enumerate().map(|(at, &(value, label))| {
                 let picked = value == current;
                 div()
                     .id((id, at))
-                    .flex_1()
-                    .h(px(CONTROL - 4.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(8.))
-                    .text_size(px(text::CUE))
+                    .px(px(12.))
+                    .py(px(4.))
+                    .rounded_full()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(rgba(if picked { p.ink } else { p.ink3 }))
                     .when(picked, |seg| {
-                        seg.bg(rgba(p.raised))
-                            .font_weight(FontWeight::MEDIUM)
-                            .shadow(vec![line(p.hair)])
+                        seg.bg(rgba(p.seg_on)).shadow(vec![cast(p.lift, 1., 3.)])
                     })
                     .when(!picked, |seg| seg.hover(|seg| seg.text_color(rgba(p.ink2))))
                     .child(said(label))
@@ -1030,89 +1321,37 @@ impl OnboardingView {
             }))
     }
 
-    fn toggle_row(
+    fn switch_row(
         &self,
+        p: &'static Palette,
         id: &'static str,
         title: &'static str,
-        cue: &'static str,
+        sub: &'static str,
         on: bool,
         action: OnboardingAction,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let p = self.state.palette();
-        card(p)
+        row(p, false)
             .id(id)
-            .flex()
-            .items_center()
-            .gap(px(14.))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(div().font_weight(FontWeight::MEDIUM).child(said(title)))
-                    .child(cue_text(p, cue)),
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(said(title)),
+                    )
+                    .child(sub_text(p, sub)),
             )
             .child(switch(p, on))
             .on_click(self.click(action, cx))
     }
 
-    fn choice(
-        p: &'static Palette,
-        id: (&'static str, usize),
-        title: impl Into<SharedString>,
-        cue: Option<SharedString>,
-        picked: bool,
-        end: Option<AnyElement>,
-    ) -> Stateful<Div> {
-        let title = title.into();
-        let letter = title
-            .chars()
-            .find(|c| c.is_alphanumeric())
-            .unwrap_or('w')
-            .to_uppercase()
-            .to_string();
-        div()
-            .id(id)
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .p(px(10.))
-            .rounded(px(radius::CARD - 2.))
-            .bg(rgba(if picked { p.raised } else { p.fill }))
-            .when(picked, |row| row.shadow(vec![line(p.ink4)]))
-            .when(!picked, |row| row.hover(|row| row.bg(rgba(p.fill2))))
-            .child(
-                div()
-                    .flex_none()
-                    .size(px(28.))
-                    .rounded(px(8.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(rgba(p.fill2))
-                    .text_size(px(text::LABEL))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(letter),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(1.))
-                    .child(div().font_weight(FontWeight::MEDIUM).child(said(title)))
-                    .children(cue.map(|cue| cue_text(p, cue))),
-            )
-            .children(end)
-    }
-
     fn rail(&mut self, p: &'static Palette, cx: &mut Context<Self>) -> Div {
         let step = self.state.step;
-        let controls = match step {
+        let body = match step {
             Step::Browser => self.browser_controls(p, cx),
             Step::Material => self.material_controls(p, cx),
             Step::Agents => self.agent_controls(p, cx),
@@ -1124,742 +1363,1830 @@ impl OnboardingView {
             .flex_none()
             .w(px(RAIL_WIDTH))
             .h_full()
-            .p(px(RAIL_PAD))
+            .pt(px(40.))
+            .pb(px(40.))
+            .pl(px(56.))
+            .pr(px(52.))
             .flex()
             .flex_col()
-            .gap(px(18.))
-            .child(wordmark(p, &self.state.config.version))
-            .child(progress(p, step))
+            .bg(rgba(p.canvas))
+            .border_r_1()
+            .border_color(rgba(p.hair))
+            .child(rail_top(p, step, self.mono(), false).mb(px(36.)))
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .text_size(px(TITLE))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(said(step.title())),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(LEDE))
-                            .text_color(rgba(p.ink2))
-                            .child(said(step.lede())),
-                    ),
+                    .child(display(TITLE, 36.).child(said(step.title())))
+                    .child(lede(p, LEDE).mt(px(10.)).child(said(step.lede()))),
             )
-            .child(controls.flex().flex_col().gap(px(10.)))
-            .child(div().flex_1())
+            .child(body)
+            .child(div().flex_1().min_h(px(24.)))
             .child(self.footer(p, cx))
     }
 
     fn footer(&self, p: &'static Palette, cx: &mut Context<Self>) -> Div {
-        let back = self.state.step.back();
+        let step = self.state.step;
+        let next = step.next();
+        let back = button(p, "woven-onboarding-back", Kind::Ghost)
+            .child(arrow("icons/arrow-left.svg", 13., p.ink2))
+            .child(said("Back"))
+            .on_click(self.click(OnboardingAction::Step(step.back()), cx));
+        let go_on = button(p, "woven-onboarding-continue", Kind::Primary)
+            .child(said("Continue"))
+            .child(arrow("icons/arrow-right.svg", 14., p.button_ink))
+            .on_click(cx.listener(|view, _: &ClickEvent, _, cx| view.continue_from(cx)));
+        let mut skip = |action| {
+            button(p, "woven-onboarding-skip", Kind::Plain)
+                .child(said("Skip"))
+                .on_click(self.click(action, cx))
+        };
+        let end = match step {
+            Step::Browser => {
+                let browser = self.state.browser;
+                let skip = skip(OnboardingAction::SkipImport);
+                match self.state.import {
+                    ImportPhase::Idle => div().child(skip).child(
+                        button(p, "woven-onboarding-import", Kind::Primary)
+                            .child(said(format!("Import from {}", browser.name())))
+                            .child(arrow("icons/arrow-right.svg", 14., p.button_ink))
+                            .on_click(self.click(OnboardingAction::Import(browser), cx)),
+                    ),
+                    ImportPhase::Importing { progress } => div().child(skip).child(
+                        button(p, "woven-onboarding-import", Kind::Plain).child(said(format!(
+                            "Importing… {}%",
+                            (progress * 100.).round() as u32
+                        ))),
+                    ),
+                    ImportPhase::Done => div().child(go_on),
+                }
+            }
+            Step::Passwords | Step::Cli => {
+                div().child(skip(OnboardingAction::Step(next))).child(go_on)
+            }
+            _ => div().child(go_on),
+        };
         div()
             .flex()
             .items_center()
             .justify_between()
-            .child(
-                pill(p, "woven-onboarding-back", "Back", Weight::Ghost)
-                    .on_click(self.click(OnboardingAction::Step(back), cx)),
-            )
-            .child(
-                pill(p, "woven-onboarding-continue", "Continue", Weight::Strong)
-                    .on_click(cx.listener(|view, _: &ClickEvent, _, cx| view.continue_from(cx))),
-            )
+            .child(back)
+            .child(end.flex().gap(px(8.)))
     }
 
     fn browser_controls(&self, p: &'static Palette, cx: &mut Context<Self>) -> Div {
         let state = &self.state;
-        let browser = state.browser;
-        let import_label = match state.import {
-            ImportPhase::Idle => format!("Import from {}", browser.name()),
-            ImportPhase::Importing { progress } => {
-                format!("Importing… {}%", (progress * 100.).round() as u32)
-            }
-            ImportPhase::Done => format!("Imported from {}", browser.name()),
-        };
-        let import = pill(
-            p,
-            "woven-onboarding-import",
-            import_label,
-            match state.import {
-                ImportPhase::Idle => Weight::Strong,
-                _ => Weight::Quiet,
-            },
-        )
-        .when(state.import == ImportPhase::Idle, |button| {
-            button.on_click(self.click(OnboardingAction::Import(browser), cx))
+        let cards = (state.os().browsers().iter().enumerate()).map(|(at, &browser)| {
+            let on = browser == state.browser;
+            let found = state.profiles(browser).is_some();
+            card_btn(p, on)
+                .id(("woven-onboarding-browser", at))
+                .flex_1()
+                .min_w_0()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(badge(
+                            browser.badge(),
+                            30.,
+                            8.,
+                            Mark::Letter(&browser.name()[..1], 13.),
+                        ))
+                        .when(on, |top| top.child(check(p))),
+                )
+                .child(
+                    div()
+                        .mt(px(4.))
+                        .text_size(px(14.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(said(browser.name())),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.5))
+                        .text_color(rgba(if found { p.ink3 } else { p.ink4 }))
+                        .child(said(state.browser_cue(browser))),
+                )
+                .on_click(self.click(OnboardingAction::ChooseBrowser(browser), cx))
+        });
+        let cards: Vec<_> = cards.collect();
+        let favorites = state.favorites.iter().enumerate().map(|(at, favorite)| {
+            let (letter, color) = mark_of(&favorite.name);
+            row(p, favorite.kept)
+                .id(("woven-onboarding-favorite", at))
+                .child(badge(color, 20., 4., Mark::Text(letter, 10.)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .when(favorite.kept, |name| name.font_weight(FontWeight::MEDIUM))
+                        .when(!favorite.kept, |name| name.text_color(rgba(p.ink2)))
+                        .child(said(favorite.name.clone())),
+                )
+                .child(match favorite.kept {
+                    true => check(p).into_any_element(),
+                    false => cue(p, "Skip").into_any_element(),
+                })
+                .on_click(self.click(OnboardingAction::KeepFavorite(at, !favorite.kept), cx))
         });
         div()
-            .children(
-                state
-                    .os()
-                    .browsers()
-                    .iter()
-                    .enumerate()
-                    .map(|(at, &each)| {
-                        Self::choice(
-                            p,
-                            ("woven-onboarding-browser", at),
-                            each.name(),
-                            Some(each.brings().into()),
-                            each == browser,
-                            None,
-                        )
-                        .on_click(self.click(OnboardingAction::ChooseBrowser(each), cx))
-                    })
-                    .collect::<Vec<_>>(),
-            )
+            .child(div().mt(px(26.)).flex().gap(px(10.)).children(cards))
             .child(
                 div()
-                    .pt(px(6.))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(import)
-                    .child(
-                        pill(p, "woven-onboarding-skip", "Not now", Weight::Ghost)
-                            .on_click(self.click(OnboardingAction::SkipImport, cx)),
-                    ),
+                    .mt(px(22.))
+                    .child(kicker(p, "PINNED FAVORITES TO CARRY OVER").mb(px(8.)))
+                    .child(group(p).children(favorites)),
             )
     }
 
     fn material_controls(&self, p: &'static Palette, cx: &mut Context<Self>) -> Div {
         let state = &self.state;
+        let line = |title: &'static str, control: Div| {
+            row(p, false)
+                .child(
+                    div()
+                        .flex_1()
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(said(title)),
+                )
+                .child(control)
+        };
         div()
-            .child(labelled(
-                p,
-                "Appearance",
-                self.segmented(
-                    p,
-                    "woven-onboarding-appearance",
-                    &Appearance::ALL.map(|it| (it, it.label())),
-                    state.appearance,
-                    OnboardingAction::Appearance,
-                    cx,
-                ),
-            ))
-            .child(labelled(
-                p,
-                "Surface",
-                self.segmented(
-                    p,
-                    "woven-onboarding-surface",
-                    &SURFACES.map(|it| (it, surface_label(it))),
-                    state.surface,
-                    OnboardingAction::Surface,
-                    cx,
-                ),
-            ))
-            .child(labelled(
-                p,
-                "Sidebar",
-                self.segmented(
-                    p,
-                    "woven-onboarding-sidebar",
-                    &SidebarMode::ALL.map(|it| (it, it.label())),
-                    state.sidebar,
-                    OnboardingAction::Sidebar,
-                    cx,
-                ),
-            ))
-            .child(labelled(
-                p,
-                "Address pill",
-                self.segmented(
-                    p,
-                    "woven-onboarding-address",
-                    &AddressPill::ALL.map(|it| (it, it.label())),
-                    state.address,
-                    OnboardingAction::AddressPill,
-                    cx,
-                ),
-            ))
-            .child(labelled(
-                p,
-                "First Space",
-                input_box(p).child(self.space_input.clone()),
-            ))
+            .child(
+                group(p)
+                    .mt(px(24.))
+                    .child(line(
+                        "Appearance",
+                        self.segmented(
+                            p,
+                            "woven-onboarding-appearance",
+                            &Appearance::ALL.map(|it| (it, it.label())),
+                            state.appearance,
+                            OnboardingAction::Appearance,
+                            cx,
+                        ),
+                    ))
+                    .child(line(
+                        "Surface",
+                        self.segmented(
+                            p,
+                            "woven-onboarding-surface",
+                            &SURFACES.map(|it| (it, surface_label(it))),
+                            state.surface,
+                            OnboardingAction::Surface,
+                            cx,
+                        ),
+                    ))
+                    .child(line(
+                        "Sidebar",
+                        self.segmented(
+                            p,
+                            "woven-onboarding-sidebar",
+                            &SidebarMode::ALL.map(|it| (it, it.label())),
+                            state.sidebar,
+                            OnboardingAction::Sidebar,
+                            cx,
+                        ),
+                    ))
+                    .child(line(
+                        "Address pill",
+                        self.segmented(
+                            p,
+                            "woven-onboarding-address",
+                            &AddressPill::ALL.map(|it| (it, it.label())),
+                            state.address,
+                            OnboardingAction::AddressPill,
+                            cx,
+                        ),
+                    )),
+            )
+            .child(
+                div()
+                    .mt(px(22.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(kicker(p, "FIRST SPACE"))
+                    .child(
+                        field(p)
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(self.space_input.clone()),
+                    )
+                    .child(div().text_size(px(12.)).text_color(rgba(p.ink3)).child(said(
+                        "You can add as many Spaces as you like later from the sidebar or Stage Overview.",
+                    ))),
+            )
     }
 
     fn agent_controls(&self, p: &'static Palette, cx: &mut Context<Self>) -> Div {
         let state = &self.state;
-        let rows: Vec<_> = Provider::ALL
-            .iter()
-            .enumerate()
-            .map(|(at, &provider)| {
-                let connected = state.connected.contains(&provider);
-                let (end, action) = match connected {
-                    true => ("Connected", OnboardingAction::Disconnect(provider)),
-                    false => ("Sign in", OnboardingAction::Connect(provider)),
-                };
-                Self::choice(
-                    p,
-                    ("woven-onboarding-provider", at),
-                    provider.label(),
-                    Some("Sandboxed sign-in".into()),
-                    connected,
-                    Some(tag(p, end, connected).into_any_element()),
-                )
-                .on_click(self.click(action, cx))
-            })
-            .collect();
-        let models = state.models();
-        let picker = match models.is_empty() {
-            true => cue_text(p, "Connect a provider to choose a default model").into_any_element(),
-            false => div()
-                .flex()
-                .flex_wrap()
-                .gap(px(6.))
-                .children(models.iter().enumerate().map(|(at, &model)| {
-                    let picked = state.model == Some(model);
+        let rows = Provider::ALL.iter().enumerate().map(|(at, &provider)| {
+            let connected = state.connected.contains(&provider);
+            let action = match connected {
+                true => OnboardingAction::Disconnect(provider),
+                false => OnboardingAction::Connect(provider),
+            };
+            let (color, mark) = provider.badge();
+            row(p, connected)
+                .id(("woven-onboarding-provider", at))
+                .min_h(px(52.))
+                .child(badge(color, 30., 8., Mark::Icon(mark, 16.)))
+                .child(
                     div()
-                        .id(("woven-onboarding-model", at))
-                        .h(px(CONTROL - 4.))
-                        .px(px(10.))
-                        .flex()
-                        .items_center()
-                        .rounded(px(13.))
-                        .text_size(px(text::CUE))
-                        .bg(rgba(if picked { p.button } else { p.fill }))
-                        .text_color(rgba(if picked { p.button_ink } else { p.ink2 }))
-                        .child(said(model.label))
-                        .on_click(self.click(OnboardingAction::DefaultModel(model), cx))
-                }))
-                .into_any_element(),
-        };
-        div()
-            .children(rows)
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(said(provider.label())),
+                        )
+                        .child(sub_text(
+                            p,
+                            match connected {
+                                true => "Signed in via sandboxed session",
+                                false => "Sign in with your own account",
+                            },
+                        )),
+                )
+                .child(match connected {
+                    true => check(p).into_any_element(),
+                    false => button(p, ("woven-onboarding-sign-in", at), Kind::Small)
+                        .child(said("Sign in"))
+                        .into_any_element(),
+                })
+                .on_click(self.click(action, cx))
+        });
+        let rows: Vec<_> = rows.collect();
+        let add = row(p, false)
+            .id("woven-onboarding-add-provider")
+            .min_h(px(42.))
+            .text_color(rgba(p.ink2))
             .child(
                 div()
-                    .id("woven-onboarding-add-provider")
-                    .px(px(10.))
-                    .h(px(CONTROL))
+                    .flex_none()
+                    .size(px(30.))
+                    .rounded(px(8.))
+                    .bg(rgba(p.seg))
                     .flex()
                     .items_center()
-                    .gap(px(8.))
-                    .rounded(px(10.))
-                    .text_color(rgba(p.ink2))
-                    .hover(|row| row.bg(rgba(p.fill)))
-                    .child(icon(Icon::Plus, 14., p.ink3))
-                    .child(said("Add another provider…"))
-                    .on_click(self.click(OnboardingAction::AddProvider, cx)),
+                    .justify_center()
+                    .text_size(px(16.))
+                    .child("+"),
             )
-            .child(labelled(p, "Default model", picker))
-            .child(self.toggle_row(
+            .child(
+                div()
+                    .flex_1()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(said("Add another provider…")),
+            )
+            .child(cue(p, "›"))
+            .on_click(self.click(OnboardingAction::AddProvider, cx));
+        let models = state.models();
+        let picker = match state.model {
+            Some(model) => {
+                let (color, mark) = model.provider.badge();
+                field(p)
+                    .px(px(12.))
+                    .justify_between()
+                    .child(
+                        div()
+                            .id("woven-onboarding-model")
+                            .flex_1()
+                            .flex()
+                            .items_center()
+                            .gap(px(9.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(badge(color, 20., 5., Mark::Icon(mark, 12.)))
+                            .child(said(model.label))
+                            .on_click(cx.listener(|view, _: &ClickEvent, _, cx| {
+                                view.model_menu = !view.model_menu;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .id("woven-onboarding-effort")
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .text_size(px(12.))
+                            .text_color(rgba(p.ink3))
+                            .child(said(state.effort.label()))
+                            .child(arrow("icons/chevron-down.svg", 11., p.ink3))
+                            .on_click(
+                                self.click(OnboardingAction::Effort(state.effort.next()), cx),
+                            ),
+                    )
+            }
+            None => field(p)
+                .px(px(12.))
+                .text_color(rgba(p.ink3))
+                .child(said("Connect a provider to choose a default model")),
+        };
+        let menu = (self.model_menu && !models.is_empty()).then(|| {
+            group(p).children(models.into_iter().enumerate().map(|(at, model)| {
+                let picked = state.model == Some(model);
+                let (color, mark) = model.provider.badge();
+                row(p, picked)
+                    .id(("woven-onboarding-model-pick", at))
+                    .min_h(px(34.))
+                    .child(badge(color, 16., 4., Mark::Icon(mark, 10.)))
+                    .child(div().flex_1().child(said(model.label)))
+                    .child(match picked {
+                        true => check(p).into_any_element(),
+                        false => cue(p, model.cue).into_any_element(),
+                    })
+                    .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| {
+                        view.model_menu = false;
+                        view.act(OnboardingAction::DefaultModel(model), cx);
+                    }))
+            }))
+        });
+        div()
+            .child(group(p).mt(px(22.)).children(rows).child(add))
+            .child(
+                div()
+                    .mt(px(16.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(kicker(p, "DEFAULT MODEL ACROSS ALL PROVIDERS"))
+                    .child(picker)
+                    .children(menu),
+            )
+            .child(group(p).mt(px(14.)).child(self.switch_row(
+                p,
                 "woven-onboarding-private-agents",
-                "Agents in private windows",
-                "Off by default. Private windows stay yours alone.",
+                "Allow threads in Private windows",
+                "Off by default. Normal agents never see Private tabs.",
                 state.private_agents,
                 OnboardingAction::PrivateAgents(!state.private_agents),
                 cx,
-            ))
+            )))
     }
 
     fn password_controls(&self, p: &'static Palette, cx: &mut Context<Self>) -> Div {
         let state = &self.state;
         let os = state.os();
-        div()
-            .children(
-                os.vaults()
-                    .iter()
-                    .enumerate()
-                    .map(|(at, &vault)| {
-                        Self::choice(
-                            p,
-                            ("woven-onboarding-vault", at),
-                            vault.name(os),
-                            None,
-                            vault == state.vault,
-                            None,
+        let cards = os.vaults().iter().enumerate().map(|(at, &vault)| {
+            let on = vault == state.vault;
+            let opened = state.opened_vaults.contains(&vault);
+            let (color, mark) = vault.badge();
+            let end = match opened {
+                true => div()
+                    .flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(check(p))
+                    .child(said("Opened"))
+                    .into_any_element(),
+                false => button(p, ("woven-onboarding-vault-install", at), Kind::Small)
+                    .child(said(vault.verb()))
+                    .on_click(self.click(OnboardingAction::InstallVault(vault), cx))
+                    .into_any_element(),
+            };
+            card_btn(p, on)
+                .id(("woven-onboarding-vault", at))
+                .flex_row()
+                .items_center()
+                .gap(px(13.))
+                .px(px(15.))
+                .py(px(13.))
+                .child(badge(color, 36., 10., Mark::Icon(mark, 16.)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(said(vault.short())),
                         )
-                        .on_click(self.click(OnboardingAction::Vault(vault), cx))
-                    })
-                    .collect::<Vec<_>>(),
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(rgba(p.ink3))
+                                .child(said(vault.blurb(os))),
+                        ),
+                )
+                .child(end)
+                .on_click(self.click(OnboardingAction::Vault(vault), cx))
+        });
+        div()
+            .child(
+                div()
+                    .mt(px(24.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .children(cards),
             )
-            .child(self.toggle_row(
+            .child(group(p).mt(px(18.)).child(self.switch_row(
+                p,
                 "woven-onboarding-autofill",
                 "Let agents request password autofill",
-                "You approve each fill. Agents never read the password.",
+                "Prompts your extension to fill a login — raw passwords stay inside your vault.",
                 state.agent_autofill,
                 OnboardingAction::AgentAutofill(!state.agent_autofill),
                 cx,
-            ))
+            )))
     }
 
     fn cli_controls(&self, p: &'static Palette, cx: &mut Context<Self>) -> Div {
         let state = &self.state;
-        let (label, weight) = match state.cli {
-            CliInstallState::Ready => ("Install", Weight::Strong),
-            CliInstallState::Installing { .. } => ("Installing…", Weight::Quiet),
-            CliInstallState::Installed => ("Installed", Weight::Quiet),
+        let mono = self.mono();
+        let code = |words: &'static str| {
+            div()
+                .font_family(mono.clone())
+                .text_size(px(11.5))
+                .child(said(words))
         };
-        let install = pill(p, "woven-onboarding-install", label, weight)
-            .when(state.cli == CliInstallState::Ready, |button| {
-                button.on_click(self.click(state.install_action(), cx))
-            });
-        div()
+        let head = |icon: &'static str, title: &'static str| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(9.))
+                .child(
+                    div()
+                        .flex_none()
+                        .size(px(30.))
+                        .rounded(px(8.))
+                        .bg(rgba(p.seg))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(arrow(icon, 14., p.ink)),
+                )
+                .child(
+                    div()
+                        .text_size(px(14.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(said(title)),
+                )
+        };
+        let install = match state.cli {
+            CliInstallState::Ready => button(p, "woven-onboarding-install", Kind::Small)
+                .child(said("Install"))
+                .on_click(self.click(state.install_action(), cx))
+                .into_any_element(),
+            CliInstallState::Installing { .. } => cue(p, "Installing…").into_any_element(),
+            CliInstallState::Installed => div()
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .text_size(px(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(check(p))
+                .child(said("Installed"))
+                .into_any_element(),
+        };
+        let cli = card_btn(p, state.cli == CliInstallState::Installed)
             .child(
-                card(p)
+                div()
                     .flex()
                     .items_center()
-                    .gap(px(12.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(said("woven command")),
-                            )
-                            .child(cue_text(p, state.os().cli_path()).truncate()),
-                    )
+                    .justify_between()
+                    .child(head("icons/terminal.svg", "woven CLI"))
                     .child(install),
             )
-            .child(self.toggle_row(
-                "woven-onboarding-mcp",
-                "Local MCP server",
-                "Your own claude or codex CLI drives woven over a local socket.",
-                state.mcp,
-                OnboardingAction::Mcp(!state.mcp),
-                cx,
-            ))
-            .when(state.mcp, |controls| {
-                controls.child(labelled(
-                    p,
-                    "Agent mode",
-                    self.segmented(
-                        p,
-                        "woven-onboarding-mcp-mode",
-                        &McpMode::ALL.map(|it| (it, it.label())),
-                        state.mcp_mode,
-                        OnboardingAction::McpMode,
-                        cx,
-                    ),
-                ))
-            })
-    }
-
-    fn welcome(&self, p: &'static Palette, cx: &mut Context<Self>) -> Div {
-        let theme = self.state.theme();
-        let equal = |button: Stateful<Div>| button.flex_1().justify_center();
-        div()
-            .size_full()
-            .relative()
-            .overflow_hidden()
             .child(
                 div()
-                    .absolute()
-                    .right(px(-140.))
-                    .top(px(-90.))
-                    .child(trefoil(p.hair, 720.)),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .right(px(-60.))
-                    .bottom(px(-150.))
-                    .w(px(640.))
-                    .h(px(480.))
-                    .rounded(px(STAGE_RADIUS))
-                    .bg(rgba(p.stage))
-                    .shadow(vec![line(p.hair)])
-                    .p(px(18.))
                     .flex()
-                    .gap(px(18.))
-                    .child(sheet(&self.state, theme, 440., true))
-                    .child(editorial(theme, false)),
-            )
+                    .flex_wrap()
+                    .items_baseline()
+                    .gap_x(px(4.))
+                    .text_size(px(12.5))
+                    .text_color(rgba(p.ink2))
+                    .child(said("Adds"))
+                    .child(code("woven"))
+                    .child(said("to your PATH at"))
+                    .child(code(state.os().cli_path()))
+                    .child("."),
+            );
+        let mcp = card_btn(p, false)
             .child(
                 div()
-                    .absolute()
-                    .left(px(80.))
-                    .top_0()
-                    .bottom_0()
-                    .w(px(440.))
                     .flex()
-                    .flex_col()
-                    .justify_center()
-                    .gap(px(18.))
-                    .child(wordmark(p, &self.state.config.version))
+                    .items_center()
+                    .justify_between()
+                    .child(head("icons/network.svg", "Local MCP Server"))
                     .child(
                         div()
-                            .text_size(px(HERO))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .id("woven-onboarding-mcp")
+                            .child(switch(p, state.mcp))
+                            .on_click(self.click(OnboardingAction::Mcp(!state.mcp), cx)),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(12.5))
+                    .text_color(rgba(p.ink2))
+                    .child(said(
+                        "Exposes woven’s local socket bridge for external coding agents.",
+                    )),
+            )
+            .child(
+                div().mt(px(4.)).flex().child(
+                    button(p, "woven-onboarding-copy-mcp", Kind::Small)
+                        .child(arrow("icons/copy.svg", 12., p.ink))
+                        .child(said(match state.copied {
+                            true => "Copied",
+                            false => "Copy MCP config",
+                        }))
+                        .when(!state.mcp, |copy| copy.opacity(0.5))
+                        .when(state.mcp, |copy| {
+                            copy.on_click(self.click(OnboardingAction::CopyMcpConfig, cx))
+                        }),
+                ),
+            );
+        div()
+            .child(
+                div()
+                    .mt(px(24.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.))
+                    .child(cli)
+                    .child(mcp),
+            )
+            .child(
+                group(p).mt(px(16.)).child(
+                    row(p, false)
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(said("External access default")),
+                        )
+                        .child(self.segmented(
+                            p,
+                            "woven-onboarding-mcp-mode",
+                            &McpMode::ALL.map(|it| (it, it.label())),
+                            state.mcp_mode,
+                            OnboardingAction::McpMode,
+                            cx,
+                        )),
+                ),
+            )
+    }
+
+    fn welcome(&self, p: &'static Palette, room: gpui::Size<f32>, cx: &mut Context<Self>) -> Div {
+        let state = &self.state;
+        let stage_room = size(room.width - WELCOME_RAIL, room.height);
+        let continue_email = button(p, "woven-onboarding-email", Kind::Primary)
+            .h(px(FIELD))
+            .px(px(22.))
+            .child(said("Continue"))
+            .child(arrow("icons/arrow-right.svg", 14., p.button_ink))
+            .on_click(cx.listener(|view, _: &ClickEvent, _, cx| {
+                let email = view.email_input.read(cx).text().trim().to_string();
+                view.act(OnboardingAction::SyncWithEmail(email), cx);
+            }));
+        let rail = div()
+            .relative()
+            .flex_none()
+            .w(px(WELCOME_RAIL))
+            .h_full()
+            .pt(px(48.))
+            .pr(px(64.))
+            .pb(px(44.))
+            .pl(px(68.))
+            .flex()
+            .flex_col()
+            .child(rail_top(p, Step::Welcome, self.mono(), true).mb(px(58.)))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(18.))
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(58.))
+                            .rounded(px(14.))
+                            .bg(rgba(0xF5F6F8FF))
+                            .border_1()
+                            .border_color(rgba(0x1616181A))
+                            .shadow(vec![cast(0x00000047, 10., 28.)])
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(knot(0x161618FF, 37.)),
+                    )
+                    .child(
+                        display(HERO, 55.)
+                            .mt(px(6.))
                             .child(said(Step::Welcome.title())),
                     )
                     .child(
-                        div()
-                            .text_size(px(LEDE))
-                            .text_color(rgba(p.ink2))
+                        lede(p, 16.)
+                            .max_w(px(440.))
                             .child(said(Step::Welcome.lede())),
+                    ),
+            )
+            .child(
+                div()
+                    .mt(px(36.))
+                    .max_w(px(448.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(8.))
+                            .child(field(p).flex_1().child(self.email_input.clone()))
+                            .child(continue_email),
                     )
                     .child(
-                        card(p)
+                        div()
+                            .mt(px(2.))
                             .flex()
-                            .flex_col()
+                            .items_center()
                             .gap(px(10.))
-                            .child(labelled(
-                                p,
-                                "Email for encrypted sync",
-                                input_box(p).child(self.email_input.clone()),
-                            ))
                             .child(
-                                div()
-                                    .flex()
-                                    .gap(px(8.))
-                                    .child(equal(
-                                        pill(
-                                            p,
-                                            "woven-onboarding-email",
-                                            "Sync with email",
-                                            Weight::Strong,
-                                        )
-                                        .on_click(
-                                            cx.listener(|view, _: &ClickEvent, _, cx| {
-                                                let email = view
-                                                    .email_input
-                                                    .read(cx)
-                                                    .text()
-                                                    .trim()
-                                                    .to_string();
-                                                view.act(
-                                                    OnboardingAction::SyncWithEmail(email),
-                                                    cx,
-                                                );
-                                            }),
-                                        ),
-                                    ))
-                                    .child(equal(
-                                        pill(
-                                            p,
-                                            "woven-onboarding-no-account",
-                                            "Start without an account",
-                                            Weight::Quiet,
-                                        )
-                                        .on_click(
-                                            self.click(OnboardingAction::StartWithoutAccount, cx),
-                                        ),
-                                    )),
+                                button(p, "woven-onboarding-no-account", Kind::Plain)
+                                    .flex_1()
+                                    .child(said("Start without an account"))
+                                    .on_click(
+                                        self.click(OnboardingAction::StartWithoutAccount, cx),
+                                    ),
                             )
                             .child(
-                                pill(
-                                    p,
-                                    "woven-onboarding-self-hosted",
-                                    "Self-hosted sync",
-                                    Weight::Ghost,
-                                )
-                                .on_click(self.click(OnboardingAction::SelfHostedSync, cx)),
+                                button(p, "woven-onboarding-self-hosted", Kind::Plain)
+                                    .text_color(rgba(p.ink2))
+                                    .child(arrow("icons/database.svg", 14., p.ink2))
+                                    .child(said("Self-hosted sync"))
+                                    .on_click(self.click(OnboardingAction::SelfHostedSync, cx)),
                             ),
                     ),
             )
+            .child(div().flex_1().min_h(px(24.)))
+            .child(
+                div()
+                    .border_t_1()
+                    .border_color(rgba(p.hair))
+                    .pt(px(18.))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .text_color(rgba(p.ink3))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .child(said("End-to-end encrypted · Open source (GPL-3.0)")),
+                    )
+                    .child(
+                        div()
+                            .font_family(self.mono())
+                            .text_size(px(11.5))
+                            .child(said(format!("woven {}", state.config.version))),
+                    ),
+            );
+        let look = Look::of(state);
+        let window = living(
+            state,
+            look,
+            size(940., fit(680., stage_room.height, 80.)),
+            HOME,
+            Page::Editorial {
+                kicker: HOME.to_uppercase(),
+                title: "The browser disappears when you read.",
+                links: false,
+            },
+        );
+        div()
+            .size_full()
+            .relative()
+            .flex()
+            .overflow_hidden()
+            .child(
+                stage(p)
+                    .ml(px(WELCOME_RAIL))
+                    .pl(px(56.))
+                    .child(div().size_full().flex().items_center().child(window)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(-140.))
+                    .bottom(px(-180.))
+                    .child(knot(faint(p.ink), 560.)),
+            )
+            .child(div().absolute().top_0().left_0().h_full().child(rail))
     }
 
     fn finale(&self, p: &'static Palette, cx: &mut Context<Self>) -> Div {
         let state = &self.state;
         let space = state.space_name().to_string();
+        let mono = self.mono();
         let make_default = match state.made_default {
-            true => pill(
-                p,
-                "woven-onboarding-default",
-                "woven is your default",
-                Weight::Quiet,
-            ),
-            false => pill(p, "woven-onboarding-default", "Make default", Weight::Quiet)
+            true => button(p, "woven-onboarding-default", Kind::Plain)
+                .text_color(rgba(p.ink2))
+                .child(said("woven is your default")),
+            false => button(p, "woven-onboarding-default", Kind::Plain)
+                .child(said("Make woven default"))
                 .on_click(self.click(OnboardingAction::MakeDefault, cx)),
-        };
+        }
+        .h(px(CTA))
+        .px(px(22.))
+        .text_size(px(14.));
+        let enter = button(p, "woven-onboarding-enter", Kind::Primary)
+            .h(px(CTA))
+            .px(px(28.))
+            .text_size(px(14.5))
+            .child(said(format!("Enter {space}")))
+            .child(arrow("icons/arrow-right.svg", 14., p.button_ink))
+            .on_click(self.click(OnboardingAction::Finish { space }, cx));
+        let gestures = state.os().gestures().map(|gesture| {
+            card_btn(p, false)
+                .flex_1()
+                .min_w_0()
+                .px(px(20.))
+                .py(px(22.))
+                .gap(px(12.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(8.))
+                        .child(display(GESTURE_TITLE, 22.).child(said(gesture.title)))
+                        .child(kbd(p, mono.clone(), gesture.keys)),
+                )
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .text_color(rgba(p.ink2))
+                        .child(said(gesture.body)),
+                )
+        });
+        let telemetry = group(p).px(px(14.)).py(px(10.)).child(
+            div()
+                .id("woven-onboarding-telemetry")
+                .p(px(4.))
+                .flex()
+                .items_center()
+                .gap(px(16.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(px(13.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(said("Help improve woven")),
+                        )
+                        .child(sub_text(
+                            p,
+                            "Opt in to crash reports (EU Sentry) and a single anonymous daily ping so we know how many people use woven. Off by default.",
+                        )),
+                )
+                .child(switch(p, state.telemetry))
+                .on_click(self.click(OnboardingAction::Telemetry(!state.telemetry), cx)),
+        );
+        let strip = div()
+            .border_t_1()
+            .border_color(rgba(p.hair))
+            .pt(px(20.))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(16.))
+            .text_size(px(13.))
+            .text_color(rgba(p.ink3))
+            .child(div().flex().items_center().gap(px(22.)).children(
+                state.summary().into_iter().map(|(strong, rest)| {
+                    div()
+                        .flex()
+                        .gap(px(4.))
+                        .whitespace_nowrap()
+                        .child(
+                            div()
+                                .text_color(rgba(p.ink))
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(said(strong)),
+                        )
+                        .child(said(rest))
+                }),
+            ))
+            .child(
+                div()
+                    .font_family(mono.clone())
+                    .text_size(px(11.5))
+                    .child(said(HOME)),
+            );
         div()
             .size_full()
             .relative()
             .overflow_hidden()
+            .bg(rgba(p.canvas))
             .child(
                 div()
                     .absolute()
-                    .left(px(-220.))
-                    .bottom(px(-260.))
-                    .child(trefoil(p.hair, 640.)),
+                    .right(px(-110.))
+                    .top(px(-120.))
+                    .child(knot(faint(p.ink), 520.)),
             )
             .child(
                 div()
+                    .relative()
                     .size_full()
+                    .pt(px(44.))
+                    .px(px(72.))
+                    .pb(px(48.))
                     .flex()
                     .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(24.))
-                    .p(px(48.))
-                    .child(wordmark(p, &state.config.version))
+                    .child(rail_top(p, Step::Woven, mono.clone(), true))
                     .child(
-                        div()
-                            .text_size(px(HERO))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(said(Step::Woven.title())),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(LEDE))
-                            .text_color(rgba(p.ink2))
-                            .child(said(Step::Woven.lede())),
-                    )
-                    .child(div().flex().gap(px(12.)).children(
-                        state.os().gestures().into_iter().map(|(chord, what)| {
-                            card(p)
-                                .w(px(196.))
+                        div().flex_1().flex().flex_col().justify_center().child(
+                            div()
+                                .w_full()
+                                .max_w(px(980.))
+                                .mx_auto()
                                 .flex()
                                 .flex_col()
-                                .gap(px(6.))
+                                .gap(px(34.))
                                 .child(
                                     div()
-                                        .text_size(px(20.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(said(chord)),
-                                )
-                                .child(cue_text(p, what))
-                        }),
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(12.))
-                            .items_start()
-                            .child(card(p).w(px(420.)).flex().flex_col().gap(px(6.)).children(
-                                state.summary().into_iter().map(|(what, value)| {
-                                    div()
                                         .flex()
+                                        .items_end()
                                         .justify_between()
-                                        .gap(px(12.))
-                                        .child(cue_text(p, what))
-                                        .child(div().truncate().child(said(value)))
-                                }),
-                            ))
-                            .child(
-                                self.toggle_row(
-                                    "woven-onboarding-telemetry",
-                                    "Help improve woven",
-                                    "Crash reports go to Sentry in the EU, plus one anonymous count a day. Off unless you turn it on.",
-                                    state.telemetry,
-                                    OnboardingAction::Telemetry(!state.telemetry),
-                                    cx,
+                                        .gap(px(40.))
+                                        .child(
+                                            div()
+                                                .child(
+                                                    display(FINALE_HERO, 59.)
+                                                        .child(said(Step::Woven.title())),
+                                                )
+                                                .child(
+                                                    lede(p, 17.)
+                                                        .mt(px(10.))
+                                                        .max_w(px(480.))
+                                                        .child(said(Step::Woven.lede())),
+                                                ),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex_none()
+                                                .pb(px(6.))
+                                                .flex()
+                                                .gap(px(10.))
+                                                .child(make_default)
+                                                .child(enter),
+                                        ),
                                 )
-                                .w(px(360.)),
-                            ),
-                    )
-                    .child(
-                        div().flex().gap(px(10.)).child(make_default).child(
-                            pill(
-                                p,
-                                "woven-onboarding-enter",
-                                format!("Enter {space} →"),
-                                Weight::Strong,
-                            )
-                            .on_click(self.click(OnboardingAction::Finish { space }, cx)),
+                                .child(div().flex().gap(px(14.)).children(gestures))
+                                .child(telemetry)
+                                .child(strip),
                         ),
                     ),
             )
     }
 
-    fn preview(&self) -> AnyElement {
+    fn preview(&self, room: gpui::Size<f32>) -> AnyElement {
         let state = &self.state;
-        let theme = state.theme();
+        let look = Look::of(state);
+        let fitted = |width: f32, height: f32| {
+            size(fit(width, room.width, 96.), fit(height, room.height, 80.))
+        };
         match state.step {
-            Step::Browser => sheet(state, theme, 560., false).into_any_element(),
-            Step::Material => material_preview(state, theme).into_any_element(),
-            Step::Agents => field_preview(state, theme).into_any_element(),
-            Step::Passwords => vault_preview(state, theme).into_any_element(),
-            Step::Cli => terminal_preview(state, theme).into_any_element(),
+            Step::Browser => import_preview(state, look, fitted(760., 560.)).into_any_element(),
+            Step::Material => living(
+                state,
+                look,
+                fitted(780., 580.),
+                HOME,
+                Page::Editorial {
+                    kicker: state.space_name().to_uppercase(),
+                    title: "Built to stay fast and stay yours.",
+                    links: true,
+                },
+            )
+            .into_any_element(),
+            Step::Agents => field_preview(state, look, fitted(780., 570.)).into_any_element(),
+            Step::Passwords => vault_preview(state, look, fitted(760., 550.)).into_any_element(),
+            Step::Cli => {
+                terminal_preview(state, self.mono(), fit(720., room.width, 96.)).into_any_element()
+            }
             Step::Welcome | Step::Woven => div().into_any_element(),
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Weight {
-    Ghost,
-    Quiet,
-    Strong,
+fn fit(want: f32, room: f32, margin: f32) -> f32 {
+    want.min(room - margin).max(want * 0.6)
 }
 
-fn pill(
-    p: &'static Palette,
-    id: &'static str,
-    label: impl Into<SharedString>,
-    weight: Weight,
-) -> Stateful<Div> {
-    let height = match weight {
-        Weight::Strong => size::STRONG_BUTTON,
-        Weight::Ghost | Weight::Quiet => size::BUTTON,
+fn alpha(color: u32, a: f32) -> u32 {
+    (color & 0xFFFFFF00) | ((a.clamp(0., 1.) * 255.).round() as u32)
+}
+
+fn faint(color: u32) -> u32 {
+    alpha(color, WATERMARK)
+}
+
+fn cast(color: u32, y: f32, blur: f32) -> BoxShadow {
+    BoxShadow {
+        color: rgba(color).into(),
+        offset: point(px(0.), px(y)),
+        blur_radius: px(blur),
+        spread_radius: px(0.),
+        inset: false,
+    }
+}
+
+fn ring(color: u32, spread: f32) -> BoxShadow {
+    BoxShadow {
+        color: rgba(color).into(),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(spread),
+        inset: false,
+    }
+}
+
+fn highlight(color: u32) -> BoxShadow {
+    BoxShadow {
+        color: rgba(color).into(),
+        offset: point(px(0.), px(1.)),
+        blur_radius: px(0.),
+        spread_radius: px(0.),
+        inset: true,
+    }
+}
+
+fn glow(color: u32, blur: f32, spread: f32) -> Div {
+    div().absolute().size(px(1.)).shadow(vec![BoxShadow {
+        color: rgba(color).into(),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(blur),
+        spread_radius: px(spread),
+        inset: false,
+    }])
+}
+
+fn display(size: f32, line: f32) -> Div {
+    div()
+        .font_family(DISPLAY)
+        .font_weight(FontWeight::MEDIUM)
+        .text_size(px(size))
+        .line_height(px(line))
+}
+
+fn lede(p: &Palette, size: f32) -> Div {
+    div()
+        .text_size(px(size))
+        .line_height(px(size * 1.58))
+        .text_color(rgba(p.ink2))
+}
+
+fn kicker(p: &Palette, words: &'static str) -> Div {
+    div()
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgba(p.ink3))
+        .child(said(words))
+}
+
+fn cue(p: &Palette, words: &'static str) -> Div {
+    div()
+        .flex_none()
+        .text_size(px(12.))
+        .text_color(rgba(p.ink3))
+        .whitespace_nowrap()
+        .child(said(words))
+}
+
+fn sub_text(p: &Palette, words: impl Into<SharedString>) -> Div {
+    div()
+        .mt(px(1.))
+        .text_size(px(12.))
+        .line_height(px(17.))
+        .text_color(rgba(p.ink3))
+        .child(said(words))
+}
+
+fn arrow(path: &'static str, side: f32, color: u32) -> Svg {
+    svg()
+        .path(path)
+        .flex_none()
+        .size(px(side))
+        .text_color(rgba(color))
+}
+
+fn knot(color: u32, side: f32) -> Svg {
+    let path = match side {
+        side if side < 24. => "brand/knot-32.svg",
+        _ => "brand/knot.svg",
+    };
+    svg()
+        .path(path)
+        .flex_none()
+        .size(px(side))
+        .text_color(rgba(color))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Primary,
+    Plain,
+    Ghost,
+    Small,
+}
+
+fn button(p: &'static Palette, id: impl Into<gpui::ElementId>, kind: Kind) -> Stateful<Div> {
+    let (height, pad, size) = match kind {
+        Kind::Small => (30., 12., 12.),
+        Kind::Ghost => (BUTTON, 10., 13.5),
+        Kind::Primary | Kind::Plain => (BUTTON, 18., 13.5),
     };
     let button = div()
         .id(id)
         .flex_none()
         .h(px(height))
-        .px(px(space::STRONG_PAD))
+        .px(px(pad))
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(height / 2.))
-        .text_size(px(text::LABEL))
-        .whitespace_nowrap()
-        .child(said(label));
-    match weight {
-        Weight::Ghost => button
-            .px(px(space::BUTTON_PAD))
-            .text_color(rgba(p.ink2))
-            .hover(|button| button.bg(rgba(p.fill))),
-        Weight::Quiet => button
-            .bg(rgba(p.fill2))
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(rgba(p.ink))
-            .hover(|button| button.bg(rgba(p.ink4))),
-        Weight::Strong => button
+        .gap(px(7.))
+        .rounded_full()
+        .border_1()
+        .text_size(px(size))
+        .font_weight(FontWeight::MEDIUM)
+        .whitespace_nowrap();
+    match kind {
+        Kind::Primary => button
             .bg(rgba(p.button))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgba(p.button_ink)),
+            .border_color(rgba(p.button))
+            .text_color(rgba(p.button_ink))
+            .shadow(vec![cast(p.shade, 8., 22.)]),
+        Kind::Plain | Kind::Small => button
+            .bg(rgba(p.raised))
+            .border_color(rgba(p.hair2))
+            .text_color(rgba(p.ink))
+            .hover(|button| button.bg(rgba(p.card_on))),
+        Kind::Ghost => button
+            .border_color(gpui::transparent_black())
+            .text_color(rgba(p.ink2))
+            .hover(|button| button.text_color(rgba(p.ink))),
     }
 }
 
-fn card(p: &Palette) -> Div {
+fn group(p: &Palette) -> Div {
     div()
-        .p(px(space::CARD_PAD + 2.))
-        .rounded(px(radius::CARD))
-        .bg(rgba(p.raised))
-        .shadow(vec![line(p.hair)])
-}
-
-fn cue_text(p: &Palette, words: impl Into<SharedString>) -> Div {
-    div()
-        .text_size(px(text::CUE))
-        .text_color(rgba(p.ink3))
-        .child(said(words))
-}
-
-fn labelled(p: &Palette, label: &'static str, control: impl IntoElement) -> Div {
-    div()
+        .p(px(6.))
         .flex()
         .flex_col()
-        .gap(px(6.))
-        .child(cue_text(p, label))
-        .child(control)
+        .gap(px(2.))
+        .rounded(px(16.))
+        .bg(rgba(p.raised))
+        .border_1()
+        .border_color(rgba(p.hair))
+        .shadow(vec![cast(alpha(p.ink, 0.03), 1., 2.)])
 }
 
-fn input_box(p: &Palette) -> Div {
+fn row(p: &Palette, on: bool) -> Div {
     div()
-        .h(px(CONTROL + 4.))
+        .min_h(px(44.))
         .px(px(12.))
+        .py(px(8.))
         .flex()
         .items_center()
-        .rounded(px(10.))
-        .bg(rgba(p.raised))
-        .shadow(vec![line(p.ink4)])
-        .text_size(px(text::LABEL))
+        .gap(px(11.))
+        .rounded(px(11.))
+        .border_1()
+        .text_size(px(13.5))
+        .text_color(rgba(p.ink))
+        .border_color(rgba(if on { p.hair2 } else { 0 }))
+        .when(on, |row| row.bg(rgba(p.canvas)))
+}
+
+fn card_btn(p: &Palette, on: bool) -> Div {
+    div()
+        .px(px(16.))
+        .py(px(15.))
+        .flex()
+        .flex_col()
+        .gap(px(7.))
+        .rounded(px(16.))
+        .border_1()
+        .text_color(rgba(p.ink))
+        .map(|card| match on {
+            true => card
+                .bg(rgba(p.card_on))
+                .border_color(rgba(p.ink))
+                .shadow(vec![ring(p.ink, 1.), cast(p.lift, 10., 26.)]),
+            false => card
+                .bg(rgba(p.raised))
+                .border_color(rgba(p.hair))
+                .shadow(vec![cast(alpha(p.ink, 0.03), 1., 2.)]),
+        })
+}
+
+fn field(p: &Palette) -> Div {
+    div()
+        .h(px(FIELD))
+        .px(px(14.))
+        .flex()
+        .items_center()
+        .rounded(px(12.))
+        .bg(rgba(p.input))
+        .border_1()
+        .border_color(rgba(p.hair2))
+        .text_size(px(14.))
         .text_color(rgba(p.ink))
 }
 
-fn tag(p: &Palette, words: &'static str, on: bool) -> Div {
-    div()
-        .flex_none()
-        .h(px(22.))
-        .px(px(9.))
-        .flex()
-        .items_center()
-        .rounded(px(11.))
-        .text_size(px(text::CUE))
-        .bg(rgba(if on { p.fill2 } else { p.button }))
-        .text_color(rgba(if on { p.ink2 } else { p.button_ink }))
-        .child(said(words))
-}
-
 fn switch(p: &Palette, on: bool) -> Div {
-    let knob = SWITCH_HEIGHT - 4.;
+    let knob = 16.;
+    let inset = (SWITCH_HEIGHT - knob) / 2.;
     div()
         .flex_none()
         .relative()
         .w(px(SWITCH_WIDTH))
         .h(px(SWITCH_HEIGHT))
-        .rounded(px(SWITCH_HEIGHT / 2.))
-        .bg(rgba(if on { p.ink } else { p.fill2 }))
+        .rounded_full()
+        .bg(rgba(if on { p.ink } else { alpha(p.ink, 0.16) }))
         .child(
             div()
                 .absolute()
-                .top(px(2.))
-                .left(px(if on { SWITCH_WIDTH - knob - 2. } else { 2. }))
+                .top(px(inset))
+                .left(px(match on {
+                    true => SWITCH_WIDTH - knob - inset,
+                    false => inset,
+                }))
                 .size(px(knob))
                 .rounded_full()
-                .bg(rgba(if on { p.canvas } else { p.raised }))
-                .shadow(vec![line(p.hair)]),
+                .bg(rgba(0xFFFFFFFF))
+                .shadow(vec![cast(0x0000002E, 1., 3.)]),
         )
 }
 
-fn wordmark(p: &Palette, version: &SharedString) -> Div {
+fn check(p: &Palette) -> Div {
+    div()
+        .flex_none()
+        .size(px(CHECK))
+        .rounded_full()
+        .bg(rgba(p.ink))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(arrow("icons/check.svg", 13., p.button_ink))
+}
+
+fn kbd(p: &Palette, mono: SharedString, keys: impl Into<SharedString>) -> Div {
+    div()
+        .flex_none()
+        .px(px(7.))
+        .py(px(3.))
+        .rounded(px(6.))
+        .bg(rgba(p.seg))
+        .border_1()
+        .border_color(rgba(p.hair))
+        .font_family(mono)
+        .text_size(px(11.))
+        .text_color(rgba(p.ink2))
+        .whitespace_nowrap()
+        .child(said(keys))
+}
+
+enum Mark<'a> {
+    Letter(&'a str, f32),
+    Text(String, f32),
+    Icon(&'static str, f32),
+}
+
+fn badge(color: u32, side: f32, radius: f32, mark: Mark) -> Div {
+    let tile = div()
+        .flex_none()
+        .size(px(side))
+        .rounded(px(radius))
+        .bg(rgba(color))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(rgba(0xFFFFFFFF))
+        .font_weight(FontWeight::BOLD);
+    match mark {
+        Mark::Letter(letter, size) => tile.text_size(px(size)).child(letter.to_string()),
+        Mark::Text(letter, size) => tile.text_size(px(size)).child(letter),
+        Mark::Icon(path, size) => tile.child(arrow(path, size, 0xFFFFFFFF)),
+    }
+}
+
+fn brand(p: &Palette, big: bool) -> Div {
+    let (mark, size) = match big {
+        true => (22., 18.),
+        false => (20., 16.),
+    };
     div()
         .flex()
-        .items_baseline()
-        .gap(px(8.))
-        .child(
-            div()
-                .text_size(px(text::SPACE + 2.))
-                .font_weight(FontWeight::BOLD)
-                .child(said("woven")),
-        )
-        .child(cue_text(p, version.clone()))
+        .items_center()
+        .gap(px(9.))
+        .child(knot(p.ink, mark))
+        .child(display(size, size + 4.).child(said("woven")))
 }
 
-fn progress(p: &Palette, step: Step) -> Div {
+fn progress(p: &Palette, step: Step, mono: SharedString) -> Div {
     let at = step.index();
     div()
         .flex()
         .items_center()
-        .gap(px(4.))
+        .gap(px(5.))
         .children(Step::ALL.iter().map(|each| {
+            let index = each.index();
             div()
-                .w(px(if each.index() == at { 22. } else { 12. }))
-                .h(px(3.))
-                .rounded(px(1.5))
-                .bg(rgba(if each.index() <= at { p.ink } else { p.ink4 }))
+                .w(px(if index == at { 28. } else { 16. }))
+                .h(px(2.5))
+                .rounded_full()
+                .bg(rgba(match index {
+                    index if index == at => p.ink,
+                    index if index < at => p.done,
+                    _ => p.track,
+                }))
         }))
-        .child(cue_text(p, format!("{} of {}", at + 1, Step::ALL.len())).ml(px(8.)))
+        .child(
+            div()
+                .ml(px(8.))
+                .font_family(mono)
+                .text_size(px(11.))
+                .text_color(rgba(p.ink3))
+                .child(said(step.count())),
+        )
 }
 
-fn trefoil(color: u32, side: f32) -> impl IntoElement {
+fn rail_top(p: &Palette, step: Step, mono: SharedString, big: bool) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .child(brand(p, big))
+        .child(progress(p, step, mono))
+}
+
+fn grid(color: u32) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let centre = bounds.center();
-            let scale = f32::from(bounds.size.width.min(bounds.size.height)) / 7.;
-            let mut builder = PathBuilder::stroke(px(1.5));
-            for at in 0..=480 {
-                let t = at as f32 / 480. * TAU;
-                let x = t.sin() + 2. * (2. * t).sin();
-                let y = t.cos() - 2. * (2. * t).cos();
-                let to = point(centre.x + px(x * scale), centre.y + px(y * scale));
-                match at {
-                    0 => builder.move_to(to),
-                    _ => builder.line_to(to),
+            let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+            let mask = |x: f32, y: f32| {
+                let dx = (x - width / 2.) / (width * 0.4);
+                let dy = (y - height / 2.) / (height * 0.4);
+                let d = (dx * dx + dy * dy).sqrt();
+                (1. - (d - 0.35) / 0.65).clamp(0., 1.)
+            };
+            let segment = 32.;
+            let mut paint = |x: f32, y: f32, w: f32, h: f32, at: (f32, f32)| {
+                let a = 0.032 * mask(at.0, at.1);
+                if a * 255. >= 1. {
+                    window.paint_quad(fill(
+                        gpui::Bounds::new(bounds.origin + point(px(x), px(y)), size(px(w), px(h))),
+                        rgba(alpha(color, a)),
+                    ));
                 }
+            };
+            let mut x = 0.;
+            while x < width {
+                let mut y = 0.;
+                while y < height {
+                    paint(x, y, 1., segment, (x, y + segment / 2.));
+                    y += segment;
+                }
+                x += GRID;
             }
-            if let Ok(path) = builder.build() {
-                window.paint_path(path, rgba(color));
+            let mut y = 0.;
+            while y < height {
+                let mut x = 0.;
+                while x < width {
+                    paint(x, y, segment, 1., (x + segment / 2., y));
+                    x += segment;
+                }
+                y += GRID;
             }
         },
     )
-    .flex_none()
-    .size(px(side))
+    .absolute()
+    .size_full()
 }
 
-fn surface_fill(theme: &Theme, surface: SurfaceStyle) -> Background {
-    match surface {
-        SurfaceStyle::Glass => linear_gradient(
-            155.,
-            linear_color_stop(rgba(theme.glass_top), 0.),
-            linear_color_stop(rgba(theme.glass_bottom), 1.),
-        ),
-        SurfaceStyle::Solid => rgba(theme.glass_solid).into(),
+fn stage(p: &Palette) -> Div {
+    let line = match p.dark() {
+        true => 0xF3F0E8FF,
+        false => 0x161618FF,
+    };
+    div()
+        .flex_1()
+        .h_full()
+        .relative()
+        .overflow_hidden()
+        .bg(rgba(p.stage))
+        .child(
+            glow(p.glow, 320., 160.)
+                .left(relative(0.62))
+                .top(relative(0.24)),
+        )
+        .child(
+            glow(p.dusk, 260., 120.)
+                .left(relative(0.2))
+                .top(relative(0.95)),
+        )
+        .child(grid(line))
+}
+
+fn framed(p: &Palette, content: impl IntoElement) -> Div {
+    stage(p).child(
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(content),
+    )
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Look {
+    dark: bool,
+    surface: SurfaceStyle,
+    pinned: bool,
+    smart: bool,
+    os: HostOs,
+}
+
+impl Look {
+    fn of(state: &OnboardingState) -> Look {
+        Look {
+            dark: state.dark(),
+            surface: state.surface,
+            pinned: state.sidebar == SidebarMode::Pinned,
+            smart: state.address == AddressPill::Smart,
+            os: state.os(),
+        }
     }
+
+    fn ink(self) -> u32 {
+        match self.dark {
+            true => 0xF3F4F6FF,
+            false => 0x161618FF,
+        }
+    }
+
+    fn soft(self, a: f32) -> u32 {
+        match self.dark {
+            true => alpha(0xFFFFFFFF, a),
+            false => alpha(0x161618FF, a),
+        }
+    }
+
+    fn page_ink(self, a: f32) -> u32 {
+        match self.dark {
+            true => alpha(0xF3F0E8FF, a),
+            false => alpha(0x161618FF, a),
+        }
+    }
+
+    fn page(self) -> u32 {
+        match self.dark {
+            true => 0x0F1115FF,
+            false => 0xFFFFFFFF,
+        }
+    }
+
+    fn glass(self) -> Background {
+        match (self.surface, self.dark) {
+            (SurfaceStyle::Glass, false) => linear_gradient(
+                155.,
+                linear_color_stop(rgba(0xFCFCFDE0), 0.),
+                linear_color_stop(rgba(0xF4F5F8D1), 1.),
+            ),
+            (SurfaceStyle::Glass, true) => linear_gradient(
+                155.,
+                linear_color_stop(rgba(0x20232CDB), 0.),
+                linear_color_stop(rgba(0x13151BD6), 1.),
+            ),
+            (SurfaceStyle::Solid, false) => rgba(0xF4F5F8FF).into(),
+            (SurfaceStyle::Solid, true) => rgba(0x191B21FF).into(),
+        }
+    }
+
+    fn glass_shadows(self, lift: f32) -> Vec<BoxShadow> {
+        match self.dark {
+            true => vec![
+                highlight(0xFFFFFF29),
+                ring(0xFFFFFF1F, 0.5),
+                cast(0x0000008C, lift, lift * 2.4),
+            ],
+            false => vec![
+                highlight(0xFFFFFFF2),
+                ring(0x1616181C, 0.5),
+                cast(0x16161821, lift, lift * 2.4),
+            ],
+        }
+    }
+}
+
+fn bwin(look: Look, room: gpui::Size<f32>) -> Div {
+    div()
+        .relative()
+        .flex_none()
+        .w(px(room.width))
+        .h(px(room.height))
+        .rounded(px(20.))
+        .overflow_hidden()
+        .bg(rgba(look.page()))
+        .text_color(rgba(look.ink()))
+        .shadow(match look.dark {
+            true => vec![ring(0xFFFFFF24, 0.5), cast(0x16161857, 38., 92.)],
+            false => vec![
+                ring(0x16161824, 0.5),
+                cast(0x1616182E, 34., 84.),
+                cast(0x16161817, 10., 26.),
+            ],
+        })
+}
+
+fn whisper(look: Look, host: &'static str) -> Div {
+    let pill = match look.smart {
+        true => div()
+            .h(px(22.))
+            .px(px(12.))
+            .flex()
+            .items_center()
+            .rounded_full()
+            .text_size(px(11.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(rgba(look.soft(if look.dark { 0.76 } else { 0.70 })))
+            .bg(rgba(if look.dark { 0x1C1F26DB } else { 0xFCFCFDE0 }))
+            .shadow(look.glass_shadows(6.))
+            .child(said(host)),
+        false => div()
+            .mt(px(8.))
+            .w(px(40.))
+            .h(px(5.))
+            .rounded_full()
+            .bg(rgba(look.soft(0.22))),
+    };
+    div()
+        .absolute()
+        .top(px(12.))
+        .left_0()
+        .right_0()
+        .flex()
+        .justify_center()
+        .child(pill)
+}
+
+struct Fav {
+    name: String,
+    shown: f32,
+}
+
+fn sheet(look: Look, spaces: Div, favorites: Vec<Fav>, tabs: Vec<(String, f32)>) -> Div {
+    let favorite = |fav: Option<&Fav>| {
+        let well = div()
+            .flex_1()
+            .min_w_0()
+            .h(px(32.))
+            .px(px(9.))
+            .flex()
+            .items_center()
+            .gap(px(7.))
+            .rounded(px(9.))
+            .bg(rgba(look.soft(if look.dark { 0.06 } else { 0.045 })))
+            .text_size(px(11.5))
+            .font_weight(FontWeight::MEDIUM);
+        match fav {
+            Some(fav) => {
+                let (letter, color) = mark_of(&fav.name);
+                arrive(
+                    well.child(badge(color, 15., 4., Mark::Text(letter, 8.5)))
+                        .child(div().truncate().child(said(fav.name.clone()))),
+                    fav.shown,
+                )
+            }
+            None => well,
+        }
+    };
+    let pair = |first: Option<&Fav>, second: Option<&Fav>| {
+        div()
+            .flex()
+            .gap(px(5.))
+            .child(favorite(first))
+            .child(favorite(second))
+    };
+    let tab = |(at, (title, shown)): (usize, (String, f32))| {
+        let on = at == 0;
+        arrive(
+            div()
+                .h(px(29.))
+                .px(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(7.))
+                .rounded(px(8.))
+                .text_size(px(11.5))
+                .text_color(rgba(if on { look.ink() } else { look.soft(0.68) }))
+                .when(on, |cell| {
+                    cell.font_weight(FontWeight::MEDIUM)
+                        .bg(rgba(if look.dark { 0xFFFFFF1F } else { 0xFFFFFFFF }))
+                        .shadow(match look.dark {
+                            true => vec![highlight(0xFFFFFF26)],
+                            false => vec![cast(0x16161814, 1., 3.), ring(0x1616180F, 0.5)],
+                        })
+                })
+                .child(
+                    div()
+                        .flex_none()
+                        .size(px(12.))
+                        .rounded(px(3.))
+                        .bg(rgba(match on {
+                            true => look.ink(),
+                            false => look.soft(if look.dark { 0.20 } else { 0.15 }),
+                        })),
+                )
+                .child(div().truncate().child(said(title))),
+            shown,
+        )
+    };
+    let footer_icons = |first: &'static str, second: &'static str| {
+        div()
+            .flex()
+            .gap(px(8.))
+            .child(arrow(first, 13., look.soft(0.45)))
+            .child(arrow(second, 13., look.soft(0.45)))
+    };
+    let placed = match look.pinned {
+        true => div()
+            .absolute()
+            .left_0()
+            .top_0()
+            .bottom_0()
+            .border_r_1()
+            .border_color(rgba(look.soft(0.08))),
+        false => div()
+            .absolute()
+            .left(px(12.))
+            .top(px(12.))
+            .bottom(px(12.))
+            .rounded(px(18.))
+            .shadow(look.glass_shadows(18.)),
+    };
+    placed
+        .w(px(236.))
+        .pt(px(11.))
+        .px(px(9.))
+        .pb(px(9.))
+        .flex()
+        .flex_col()
+        .gap(px(4.))
+        .bg(look.glass())
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .px(px(4.))
+                .py(px(2.))
+                .child(
+                    div().flex().gap(px(6.)).children(
+                        [0xFF5F57FF, 0xFEBC2EFF, 0x28C840FF]
+                            .map(|color| div().size(px(9.5)).rounded_full().bg(rgba(color))),
+                    ),
+                )
+                .child(arrow(
+                    "icons/panel-left.svg",
+                    12.,
+                    look.soft(if look.dark { 0.42 } else { 0.40 }),
+                )),
+        )
+        .child(spaces)
+        .child(
+            div()
+                .my(px(4.))
+                .flex()
+                .flex_col()
+                .gap(px(5.))
+                .child(pair(favorites.first(), favorites.get(1)))
+                .child(pair(favorites.get(2), favorites.get(3))),
+        )
+        .child(
+            div()
+                .mx(px(4.))
+                .my(px(4.))
+                .h(px(0.5))
+                .bg(rgba(look.soft(0.08))),
+        )
+        .child(
+            div()
+                .h(px(29.))
+                .px(px(8.))
+                .flex()
+                .items_center()
+                .justify_between()
+                .text_size(px(11.5))
+                .text_color(rgba(look.soft(0.40)))
+                .child(said("+ New Tab"))
+                .child(div().text_size(px(9.5)).child(said(look.os.chord("T")))),
+        )
+        .children(tabs.into_iter().enumerate().map(tab))
+        .child(div().flex_1())
+        .child(
+            div()
+                .border_t(px(0.5))
+                .border_color(rgba(look.soft(0.09)))
+                .pt(px(7.))
+                .px(px(2.))
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(footer_icons("icons/download.svg", "icons/clock.svg"))
+                .child(
+                    div()
+                        .relative()
+                        .w(px(52.))
+                        .h(px(3.5))
+                        .rounded_full()
+                        .bg(rgba(look.soft(0.12)))
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(9.4))
+                                .top_0()
+                                .bottom_0()
+                                .w(px(14.6))
+                                .rounded_full()
+                                .bg(rgba(look.soft(0.45))),
+                        ),
+                )
+                .child(footer_icons("icons/grid-2x2.svg", "icons/settings.svg")),
+        )
+}
+
+fn space_pill(look: Look, name: impl Into<SharedString>) -> Div {
+    div()
+        .flex_none()
+        .px(px(8.))
+        .py(px(2.))
+        .rounded(px(6.))
+        .bg(rgba(look.soft(if look.dark { 0.09 } else { 0.06 })))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgba(look.ink()))
+        .child(said(format!("{} ▾", name.into())))
+}
+
+fn spaces_row(look: Look) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(5.))
+        .pt(px(3.))
+        .px(px(4.))
+        .pb(px(6.))
+        .text_size(px(11.))
+        .text_color(rgba(look.soft(0.40)))
+        .whitespace_nowrap()
+        .overflow_hidden()
+}
+
+enum Page {
+    Editorial {
+        kicker: String,
+        title: &'static str,
+        links: bool,
+    },
+}
+
+fn living(
+    state: &OnboardingState,
+    look: Look,
+    room: gpui::Size<f32>,
+    host: &'static str,
+    page: Page,
+) -> Div {
+    let Page::Editorial {
+        kicker,
+        title,
+        links,
+    } = page;
+    let favorites = (state.kept_favorites().into_iter().take(4))
+        .map(|name| Fav {
+            name: name.into(),
+            shown: 1.,
+        })
+        .collect();
+    let tabs = SEED_TABS.iter().map(|tab| (tab.to_string(), 1.)).collect();
+    let card = |label: &'static str, value: &'static str| {
+        div()
+            .flex_1()
+            .px(px(16.))
+            .py(px(14.))
+            .rounded(px(12.))
+            .bg(rgba(if look.dark { 0xFFFFFF0A } else { 0xF3F0E8FF }))
+            .border_1()
+            .border_color(rgba(if look.dark { 0xFFFFFF14 } else { 0x16161812 }))
+            .child(
+                div()
+                    .mb(px(4.))
+                    .text_size(px(10.5))
+                    .text_color(rgba(look.page_ink(if look.dark { 0.44 } else { 0.46 })))
+                    .child(said(label)),
+            )
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgba(look.page_ink(1.)))
+                    .child(said(value)),
+            )
+    };
+    bwin(look, room)
+        .child(
+            div()
+                .h(px(46.))
+                .px(px(22.))
+                .flex()
+                .items_center()
+                .justify_end()
+                .gap(px(16.))
+                .border_b_1()
+                .border_color(rgba(look.soft(if look.dark { 0.08 } else { 0.07 })))
+                .text_size(px(11.5))
+                .text_color(rgba(look.page_ink(if look.dark { 0.44 } else { 0.46 })))
+                .when(links, |bar| {
+                    bar.child(said("Download"))
+                        .child(said("Changelog"))
+                        .child(said("Source"))
+                }),
+        )
+        .child(
+            glow(
+                match look.dark {
+                    true => 0x94A3B829,
+                    false => 0xEADAC38C,
+                },
+                150.,
+                70.,
+            )
+            .left(px(110.))
+            .top(px(250.)),
+        )
+        .child(
+            div()
+                .pt(px(46.))
+                .pr(px(48.))
+                .pl(px(276.))
+                .child(
+                    div()
+                        .mb(px(10.))
+                        .text_size(px(10.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba(look.page_ink(if look.dark { 0.44 } else { 0.46 })))
+                        .child(said(kicker)),
+                )
+                .child(
+                    display(HEADLINE, 37.)
+                        .mb(px(14.))
+                        .max_w(px(440.))
+                        .text_color(rgba(look.page_ink(1.)))
+                        .child(said(title)),
+                )
+                .child(
+                    div()
+                        .mb(px(24.))
+                        .max_w(px(430.))
+                        .text_size(px(13.5))
+                        .line_height(px(22.7))
+                        .text_color(rgba(look.page_ink(if look.dark { 0.66 } else { 0.64 })))
+                        .child(said(
+                            "Full-bleed pages, Spaces that keep every project cleanly separated, and your own AI agents working in real tabs you can watch or take over at any moment.",
+                        )),
+                )
+                .child(
+                    div()
+                        .max_w(px(430.))
+                        .flex()
+                        .gap(px(12.))
+                        .child(card("Privacy", "Zero tracking, GPL-3.0"))
+                        .child(card("Engine", "Native Rust UI + Chromium")),
+                ),
+        )
+        .child(sheet(
+            look,
+            spaces_row(look).child(space_pill(look, state.space_name().to_string())),
+            favorites,
+            tabs,
+        ))
+        .child(whisper(look, host))
 }
 
 fn arrive(element: Div, t: f32) -> Div {
@@ -1869,338 +3196,213 @@ fn arrive(element: Div, t: f32) -> Div {
         .opacity(t.clamp(0., 1.))
 }
 
-fn monogram(theme: &Theme, word: &str) -> Div {
-    let letter: String = word.chars().take(1).collect();
-    div()
-        .flex_none()
-        .size(px(size::ICON))
-        .rounded(px(radius::ICON))
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(rgba(theme.fill2))
-        .text_size(px(text::MONOGRAM))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgba(theme.ink2))
-        .child(letter)
-}
-
-fn sheet(state: &OnboardingState, theme: &'static Theme, height: f32, full: bool) -> Div {
-    let phase = match full {
-        true => ImportPhase::Done,
-        false => state.import,
-    };
-    let reveal = |at: usize| phase.reveal(at, SEED_COUNT);
+fn import_preview(state: &OnboardingState, look: Look, room: gpui::Size<f32>) -> Div {
+    let phase = state.import;
     let idle = phase == ImportPhase::Idle;
-    let header = div()
-        .h(px(size::SPACE_HEADER))
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(px(8.))
-        .child(
-            div()
-                .text_size(px(text::SPACE))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgba(theme.ink))
-                .child(said(state.space_name().to_string())),
-        )
-        .children(SEED_SPACES.iter().enumerate().map(|(at, name)| {
-            arrive(
-                div()
-                    .text_size(px(text::CUE))
-                    .text_color(rgba(theme.ink3))
-                    .child(said(*name)),
-                reveal(at),
-            )
-        }));
-    let favorites = div().flex().flex_wrap().gap(px(space::GRID_GAP)).children(
-        SEED_FAVORITES.iter().enumerate().map(|(at, name)| {
-            let slot = div()
-                .w(px(TILE_WIDTH))
-                .h(px(size::CELL))
-                .rounded(px(radius::CELL))
-                .bg(rgba(theme.well))
-                .shadow(vec![line(theme.well_line)]);
-            match idle {
-                true => slot,
-                false => arrive(
-                    slot.px(px(space::CELL_PAD))
-                        .flex()
-                        .items_center()
-                        .gap(px(space::CELL_GAP))
-                        .text_size(px(text::LABEL))
-                        .text_color(rgba(theme.ink))
-                        .child(monogram(theme, name))
-                        .child(div().truncate().child(said(*name))),
-                    reveal(SEED_SPACES.len() + at),
-                ),
-            }
-        }),
-    );
-    let first_tab = SEED_SPACES.len() + SEED_FAVORITES.len();
-    let tabs = match idle {
-        true => div()
-            .flex()
-            .flex_col()
-            .gap(px(space::LIST_GAP + 6.))
-            .pt(px(6.))
-            .children((0..3).map(|at| {
-                div()
-                    .h(px(10.))
-                    .w(px(LIST_WIDTH * (0.8 - at as f32 * 0.15)))
-                    .rounded(px(5.))
-                    .bg(rgba(theme.fill))
+    let kept = state.kept_favorites();
+    let mut favorites: Vec<Fav> = (kept.iter().take(3).enumerate())
+        .map(|(at, name)| Fav {
+            name: (*name).into(),
+            shown: phase.reveal(at, 6),
+        })
+        .collect();
+    if !idle {
+        favorites.push(Fav {
+            name: "Add".into(),
+            shown: phase.reveal(3, 6),
+        });
+    }
+    let favorites = match idle {
+        true => Vec::new(),
+        false => favorites,
+    };
+    let brought = state.brought.as_ref();
+    let tabs: Vec<(String, f32)> = match idle {
+        true => Vec::new(),
+        false => {
+            let named: Vec<String> = brought
+                .map(|brought| brought.tabs.iter().take(3).cloned().collect())
+                .filter(|tabs: &Vec<String>| !tabs.is_empty())
+                .unwrap_or_else(|| SEED_TABS.iter().map(|tab| tab.to_string()).collect());
+            (named.into_iter().enumerate())
+                .map(|(at, title)| (title, phase.reveal(4 + at, 7)))
+                .collect()
+        }
+    };
+    let names: Vec<String> = match brought {
+        Some(brought) if !brought.spaces.is_empty() => brought
+            .spaces
+            .iter()
+            .map(|space| space.name.clone())
+            .collect(),
+        _ => vec![state.space_name().to_string()],
+    };
+    let spaces = {
+        let row = spaces_row(look);
+        let current = names[0].clone();
+        let row = match names.get(1) {
+            Some(left) => row.child(said(left.clone())).child("·"),
+            None => row,
+        };
+        let row = row.child(space_pill(look, current));
+        match names.get(2) {
+            Some(right) => row.child("·").child(said(right.clone())),
+            None => row,
+        }
+    };
+    let cards: Vec<(String, String)> = match brought {
+        Some(brought) if phase == ImportPhase::Done => (brought.spaces.iter().take(4))
+            .map(|space| {
+                (
+                    space.name.clone(),
+                    format!("{} pins · {} tabs", space.pins, space.tabs),
+                )
+            })
+            .collect(),
+        _ => (state
+            .profiles(state.browser)
+            .unwrap_or_default()
+            .iter()
+            .take(4))
+        .map(|profile| (profile.clone(), "Profile".to_string()))
+        .collect(),
+    };
+    let kicker_words = match (cards.is_empty(), phase) {
+        (true, _) => format!("{} isn't on this machine", state.browser.name()),
+        (false, ImportPhase::Done) => format!("Imported · {} Spaces", cards.len()),
+        (false, _) => format!("Ready to import · {} profiles", cards.len()),
+    };
+    let card = |(at, (name, sub)): (usize, (String, String))| {
+        let on = at == 0;
+        div()
+            .w(px(((room.width - 278. - 44. - 10.) / 2.).max(80.)))
+            .px(px(16.))
+            .py(px(14.))
+            .rounded(px(14.))
+            .border_1()
+            .bg(rgba(match (look.dark, on) {
+                (true, _) => 0xFFFFFF0A,
+                (false, true) => 0xF3F0E8FF,
+                (false, false) => 0xFBF9F4FF,
+            }))
+            .border_color(rgba(match on {
+                true => look.page_ink(1.),
+                false => look.page_ink(0.09),
             }))
             .child(
                 div()
-                    .pt(px(10.))
-                    .text_size(px(text::CUE))
-                    .text_color(rgba(theme.ink3))
-                    .child(said("Your Spaces and tabs arrive here")),
-            ),
-        false => div().flex().flex_col().gap(px(space::LIST_GAP)).children(
-            SEED_TABS.iter().enumerate().map(|(at, title)| {
-                let cell = div()
-                    .w(px(LIST_WIDTH))
-                    .h(px(size::CELL))
-                    .px(px(space::CELL_PAD))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::CELL_GAP))
-                    .rounded(px(radius::CELL))
-                    .text_size(px(text::LABEL))
-                    .text_color(rgba(theme.ink))
-                    .when(at == 0, |cell| {
-                        cell.bg(rgba(theme.lift))
-                            .shadow(vec![line(theme.lift_line)])
-                    })
-                    .child(monogram(theme, title))
-                    .child(div().truncate().child(said(*title)));
-                arrive(cell, reveal(first_tab + at))
-            }),
-        ),
-    };
-    div()
-        .flex_none()
-        .w(px(size::SHEET))
-        .h(px(height))
-        .p(px(space::SHEET_PAD))
-        .flex()
-        .flex_col()
-        .gap(px(space::SHEET_PAD))
-        .rounded(px(radius::SHEET))
-        .bg(surface_fill(theme, state.surface))
-        .shadow(glass::shadows(theme))
-        .overflow_hidden()
-        .child(header)
-        .child(favorites)
-        .child(div().h(px(1.)).bg(rgba(theme.hair)))
-        .child(tabs)
-}
-
-fn page_colors(theme: &Theme) -> (u32, u32) {
-    match glass::dark(theme) {
-        true => (0x1A1B1EFF, 0xEDEDF0FF),
-        false => (0xFFFFFFFF, 0x1D1D1FFF),
-    }
-}
-
-fn editorial(theme: &'static Theme, room: bool) -> Div {
-    let (page, ink) = page_colors(theme);
-    div()
-        .flex_1()
-        .h_full()
-        .rounded(px(radius::FRAME))
-        .bg(rgba(page))
-        .text_color(rgba(ink))
-        .overflow_hidden()
-        .p(px(28.))
-        .when(room, |page| page.pt(px(64.)))
-        .flex()
-        .flex_col()
-        .gap(px(12.))
-        .child(
-            div()
-                .text_size(px(10.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgba(theme.ink3))
-                .child(said("JOURNAL · ARCHITECTURE")),
-        )
-        .child(
-            div()
-                .text_size(px(26.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(said("The quiet return of the reading room")),
-        )
-        .child(
-            div()
-                .h(px(150.))
-                .rounded(px(12.))
-                .bg(linear_gradient(
-                    120.,
-                    linear_color_stop(rgba(0xC98A4EFF), 0.),
-                    linear_color_stop(rgba(0x4F6B7AFF), 1.),
-                )),
-        )
-        .child(
-            div()
-                .text_size(px(13.))
-                .text_color(rgba(theme.ink2))
-                .child(said(
-                    "Libraries are being rebuilt around light, long tables and silence. A new generation of architects treats attention as the brief, and the results are some of the calmest rooms built this decade.",
-                )),
-        )
-}
-
-fn material_preview(state: &OnboardingState, theme: &'static Theme) -> Div {
-    let (page, _) = page_colors(theme);
-    let pinned = state.sidebar == SidebarMode::Pinned;
-    let sheet = sheet(state, theme, 480., true);
-    let sheet = match pinned {
-        true => sheet.absolute().left_0().top_0().rounded(px(0.)),
-        false => sheet
-            .absolute()
-            .left(px(space::SHEET_INSET))
-            .top(px(space::SHEET_INSET)),
-    };
-    let pill_body = match state.address {
-        AddressPill::Smart => div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .child(icon(Icon::Lock, 12., theme.ink3))
-            .child(
-                div()
-                    .text_color(rgba(theme.ink))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(said("studio.example")),
+                    .text_size(px(13.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .truncate()
+                    .child(said(name)),
             )
             .child(
                 div()
-                    .text_color(rgba(theme.ink3))
-                    .child(said("Reading room")),
-            ),
-        AddressPill::Minimal => div()
-            .text_color(rgba(theme.ink3))
-            .child(said("studio.example")),
+                    .mt(px(3.))
+                    .text_size(px(11.5))
+                    .text_color(rgba(look.page_ink(0.55)))
+                    .child(said(sub)),
+            )
     };
-    let pill_width = match state.address {
-        AddressPill::Smart => 280.,
-        AddressPill::Minimal => 160.,
+    let status = match phase {
+        ImportPhase::Idle => "~1.2s".to_string(),
+        ImportPhase::Importing { progress } => format!("{}%", (progress * 100.).round() as u32),
+        ImportPhase::Done => "done".to_string(),
     };
-    let content_left = match pinned {
-        true => size::SHEET,
-        false => 0.,
-    };
-    div()
-        .relative()
-        .w(px(760.))
-        .h(px(480.))
-        .rounded(px(radius::FRAME + 4.))
-        .overflow_hidden()
-        .bg(rgba(page))
-        .shadow(vec![line(theme.hair)])
+    bwin(look, room)
         .child(
             div()
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .right_0()
-                .left(px(content_left))
-                .flex()
-                .child(editorial(theme, true).rounded(px(0.)).pl(px(match pinned {
-                    true => 32.,
-                    false => size::SHEET + 40.,
-                }))),
+                .pt(px(64.))
+                .pr(px(44.))
+                .pl(px(278.))
+                .child(
+                    div()
+                        .mb(px(10.))
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba(look.page_ink(0.46)))
+                        .child(said(kicker_words.to_uppercase())),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(10.))
+                        .children(cards.into_iter().enumerate().map(card)),
+                )
+                .child(
+                    div()
+                        .mt(px(16.))
+                        .px(px(14.))
+                        .py(px(12.))
+                        .rounded(px(12.))
+                        .bg(rgba(if look.dark { 0xFFFFFF0A } else { 0xFBF9F4FF }))
+                        .border_1()
+                        .border_color(rgba(look.page_ink(0.08)))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .text_size(px(12.))
+                        .text_color(rgba(look.page_ink(0.65)))
+                        .child(said(format!(
+                            "Local import only · {} stays untouched",
+                            state.browser.name()
+                        )))
+                        .child(div().text_size(px(11.)).child(said(status))),
+                ),
         )
-        .child(sheet)
-        .child(
-            div()
-                .absolute()
-                .top(px(space::TOP))
-                .left(px(content_left + (760. - content_left - pill_width) / 2.))
-                .w(px(pill_width))
-                .h(px(size::PILL))
-                .rounded(px(radius::PILL))
-                .bg(surface_fill(theme, state.surface))
-                .shadow(glass::shadows(theme))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(text::CUE))
-                .child(pill_body),
-        )
-        .when(!pinned, |frame| {
-            frame.child(
+        .child(sheet(look, spaces, favorites, tabs).when(idle, |sheet| {
+            sheet.child(
                 div()
                     .absolute()
-                    .left(px(size::SHEET + 2. * space::SHEET_INSET))
-                    .bottom(px(14.))
-                    .h(px(22.))
-                    .px(px(9.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(11.))
-                    .bg(rgba(theme.fill2))
-                    .text_size(px(text::CUE))
-                    .text_color(rgba(theme.ink2))
-                    .child(said("Slides away until you reach the edge")),
+                    .left(px(17.))
+                    .top(px(170.))
+                    .text_size(px(11.5))
+                    .text_color(rgba(look.soft(0.46)))
+                    .child(said("Your Spaces and tabs arrive here")),
             )
-        })
+        }))
+        .child(whisper(look, HOME))
 }
 
-fn keycap(theme: &Theme, words: impl Into<SharedString>) -> Div {
-    div()
-        .flex_none()
-        .h(px(size::KEYCAP))
-        .px(px(6.))
-        .flex()
-        .items_center()
-        .rounded(px(radius::KEYCAP))
-        .bg(rgba(theme.fill2))
-        .text_size(px(text::CUE - 1.))
-        .text_color(rgba(theme.ink2))
-        .child(said(words))
-}
-
-fn field_preview(state: &OnboardingState, theme: &'static Theme) -> Div {
+fn field_preview(state: &OnboardingState, look: Look, room: gpui::Size<f32>) -> Div {
     let os = state.os();
     let models = state.models();
-    let model_label = state.model.map_or("No model", |model| model.label);
-    let field = div()
-        .w(px(size::FIELD_WIDTH))
-        .h(px(size::FIELD))
-        .px(px(space::FIELD_PAD))
+    let dark = look.dark;
+    let soft = |a: f32| look.soft(a);
+    let ask = div()
+        .w(px(540.))
+        .h(px(50.))
+        .pl(px(18.))
+        .pr(px(8.))
         .flex()
         .items_center()
         .gap(px(10.))
-        .rounded(px(radius::FIELD))
-        .bg(surface_fill(theme, state.surface))
-        .shadow(glass::shadows(theme))
-        .child(
-            div()
-                .flex_none()
-                .h(px(26.))
-                .px(px(9.))
-                .flex()
-                .items_center()
-                .gap(px(5.))
-                .rounded(px(13.))
-                .bg(rgba(theme.fill2))
-                .text_size(px(text::CUE))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgba(theme.ink))
-                .child(icon(Icon::Ask, 13., theme.ink))
-                .child(said("Ask")),
-        )
+        .rounded(px(25.))
+        .bg(match dark {
+            true => linear_gradient(
+                155.,
+                linear_color_stop(rgba(0x262932F0), 0.),
+                linear_color_stop(rgba(0x1A1C22E0), 1.),
+            ),
+            false => linear_gradient(
+                155.,
+                linear_color_stop(rgba(0xFFFFFFF0), 0.),
+                linear_color_stop(rgba(0xF7F6F2E0), 1.),
+            ),
+        })
+        .shadow(look.glass_shadows(18.))
+        .child(arrow("icons/search.svg", 14., soft(0.48)))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_size(px(text::FIELD))
-                .text_color(rgba(theme.ink3))
+                .text_size(px(13.5))
+                .text_color(rgba(match models.is_empty() {
+                    true => soft(0.46),
+                    false => look.ink(),
+                }))
                 .child(said(match models.is_empty() {
                     true => "Connect a provider to ask",
                     false => "Ask about this page, or anything",
@@ -2208,84 +3410,219 @@ fn field_preview(state: &OnboardingState, theme: &'static Theme) -> Div {
         )
         .child(
             div()
-                .flex_none()
+                .px(px(6.))
+                .py(px(3.))
+                .rounded(px(6.))
+                .bg(rgba(soft(0.06)))
+                .text_size(px(10.))
+                .text_color(rgba(soft(0.48)))
+                .child(said("Tab")),
+        )
+        .child(
+            div()
+                .h(px(30.))
+                .p(px(3.))
+                .rounded(px(15.))
+                .bg(rgba(soft(0.06)))
                 .flex()
                 .items_center()
-                .gap(px(4.))
-                .text_size(px(text::CUE))
-                .text_color(rgba(theme.ink2))
-                .child(said(model_label))
-                .child(icon(Icon::ChevronDown, 11., theme.ink3)),
-        )
-        .child(keycap(theme, os.chord("T")));
-    let menu = div()
-        .w(px(300.))
-        .p(px(6.))
-        .rounded(px(radius::CARD))
-        .bg(rgba(theme.glass_solid))
-        .shadow(glass::shadows(theme))
-        .flex()
-        .flex_col()
-        .gap(px(2.))
-        .text_size(px(text::LABEL))
-        .text_color(rgba(theme.ink))
-        .children(state.connected.iter().map(|provider| {
-            div()
-                .flex()
-                .flex_col()
                 .gap(px(2.))
+                .text_size(px(11.5))
                 .child(
                     div()
-                        .px(px(10.))
-                        .pt(px(6.))
-                        .pb(px(2.))
-                        .text_size(px(text::CUE))
-                        .text_color(rgba(theme.ink3))
-                        .child(said(provider.label())),
+                        .px(px(9.))
+                        .text_color(rgba(soft(0.46)))
+                        .child(said("Search")),
                 )
-                .children(provider.models().iter().map(|model| {
-                    let picked = state.model == Some(*model);
+                .child(
                     div()
-                        .h(px(size::CELL - 4.))
+                        .h(px(24.))
                         .px(px(10.))
                         .flex()
                         .items_center()
-                        .justify_between()
-                        .rounded(px(radius::CELL - 2.))
-                        .when(picked, |row| {
-                            row.bg(rgba(theme.lift)).shadow(vec![line(theme.lift_line)])
-                        })
-                        .child(said(model.label))
-                        .when(picked, |row| {
-                            row.child(
-                                div()
-                                    .text_size(px(text::CUE))
-                                    .text_color(rgba(theme.ink3))
-                                    .child(said("Default")),
-                            )
-                        })
-                }))
-        }))
-        .when(models.is_empty(), |menu| {
-            menu.child(
+                        .rounded(px(12.))
+                        .bg(rgba(if dark { 0x34363DFF } else { 0xFFFFFFFF }))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba(look.ink()))
+                        .shadow(vec![cast(0x1616181A, 1., 3.)])
+                        .child(said("Ask")),
+                ),
+        )
+        .child(
+            div()
+                .size(px(32.))
+                .rounded_full()
+                .bg(rgba(look.ink()))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(rgba(look.page()))
+                .font_weight(FontWeight::BOLD)
+                .text_size(px(13.))
+                .child("↩"),
+        );
+    let chip = |first: bool| {
+        div()
+            .h(px(28.))
+            .px(px(11.))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .rounded(px(14.))
+            .text_size(px(12.))
+            .border(px(0.5))
+            .when(first, |chip| {
+                chip.bg(rgba(if dark { 0x2A2C33FF } else { 0xFFFFFFFF }))
+                    .border_color(rgba(soft(0.12)))
+                    .text_color(rgba(look.ink()))
+                    .shadow(vec![cast(0x1616180D, 2., 6.)])
+            })
+            .when(!first, |chip| {
+                chip.bg(rgba(if dark { 0xFFFFFF0F } else { 0xFFFFFFB8 }))
+                    .border_color(rgba(soft(0.10)))
+                    .text_color(rgba(soft(0.72)))
+            })
+    };
+    let chevron = || arrow("icons/chevron-down.svg", 11., soft(0.46));
+    let model_chip = match state.model {
+        Some(model) => {
+            let (color, mark) = model.provider.badge();
+            chip(true)
+                .child(badge(color, 15., 4., Mark::Icon(mark, 10.)))
+                .child(said(model.label))
+                .child(chevron())
+        }
+        None => chip(true).child(said("No model yet")).child(chevron()),
+    };
+    let chips = div()
+        .flex()
+        .gap(px(8.))
+        .child(model_chip)
+        .child(
+            chip(false)
+                .child(arrow("icons/sliders-horizontal.svg", 12., soft(0.72)))
+                .child(said(state.effort.label()))
+                .child(chevron()),
+        )
+        .child(
+            chip(false)
+                .child(arrow("icons/shield.svg", 14., soft(0.72)))
+                .child(said("Guard"))
+                .child(chevron()),
+        );
+    let mut menu_rows: Vec<AnyElement> = Vec::new();
+    for (at, provider) in state.connected.iter().enumerate() {
+        if at > 0 {
+            menu_rows.push(
                 div()
-                    .p(px(10.))
-                    .text_color(rgba(theme.ink3))
-                    .child(said("No providers yet")),
-            )
-        });
-    div()
+                    .mx(px(6.))
+                    .my(px(3.))
+                    .h(px(0.5))
+                    .bg(rgba(soft(0.08)))
+                    .into_any_element(),
+            );
+        }
+        for model in provider.models() {
+            let picked = state.model == Some(*model);
+            let (color, mark) = provider.badge();
+            menu_rows.push(
+                div()
+                    .h(px(31.))
+                    .px(px(9.))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .rounded(px(8.))
+                    .text_size(px(12.))
+                    .text_color(rgba(if picked { look.ink() } else { soft(0.72) }))
+                    .when(picked, |row| {
+                        row.bg(rgba(if dark { 0xFFFFFF14 } else { 0xF3F0E8FF }))
+                    })
+                    .child(badge(color, 16., 4., Mark::Icon(mark, 10.)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .when(picked, |name| name.font_weight(FontWeight::MEDIUM))
+                            .child(said(model.label)),
+                    )
+                    .child(match picked {
+                        true => arrow("icons/check.svg", 13., look.ink()).into_any_element(),
+                        false => div()
+                            .text_size(px(10.5))
+                            .text_color(rgba(soft(0.42)))
+                            .child(said(model.cue))
+                            .into_any_element(),
+                    })
+                    .into_any_element(),
+            );
+        }
+    }
+    if menu_rows.is_empty() {
+        menu_rows.push(
+            div()
+                .h(px(31.))
+                .px(px(9.))
+                .flex()
+                .items_center()
+                .text_size(px(12.))
+                .text_color(rgba(soft(0.46)))
+                .child(said("No providers yet"))
+                .into_any_element(),
+        );
+    }
+    let menu = div()
+        .mt(px(4.))
+        .w(px(260.))
+        .p(px(6.))
+        .rounded(px(14.))
+        .bg(rgba(if dark { 0x1E2026F0 } else { 0xFFFFFFF0 }))
+        .border(px(0.5))
+        .border_color(rgba(soft(0.11)))
+        .shadow(vec![cast(
+            if dark { 0x00000066 } else { 0x1616181C },
+            18.,
+            44.,
+        )])
         .flex()
         .flex_col()
-        .items_end()
-        .gap(px(10.))
-        .child(field)
+        .gap(px(2.))
+        .children(menu_rows);
+    bwin(look, room)
+        .bg(match dark {
+            true => linear_gradient(
+                180.,
+                linear_color_stop(rgba(0x181A20FF), 0.),
+                linear_color_stop(rgba(0x0F1115FF), 1.),
+            ),
+            false => linear_gradient(
+                180.,
+                linear_color_stop(rgba(0xFFFFFFFF), 0.),
+                linear_color_stop(rgba(0xF5F3EEFF), 1.),
+            ),
+        })
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(px(18.))
+        .child(knot(alpha(look.ink(), 0.35), 34.))
+        .child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgba(soft(0.40)))
+                .child(said(format!(
+                    "{} · {} ONE FIELD",
+                    state.space_name().to_uppercase(),
+                    os.chord("T")
+                ))),
+        )
+        .child(ask)
+        .child(chips)
         .child(menu)
         .child(
             div()
-                .w(px(size::FIELD_WIDTH))
-                .text_size(px(text::CUE))
-                .text_color(rgba(theme.ink3))
+                .text_size(px(11.))
+                .text_color(rgba(soft(0.40)))
                 .child(said(match state.private_agents {
                     true => "Private windows · agents allowed",
                     false => "Private windows · agents off",
@@ -2293,235 +3630,287 @@ fn field_preview(state: &OnboardingState, theme: &'static Theme) -> Div {
         )
 }
 
-fn vault_preview(state: &OnboardingState, theme: &'static Theme) -> Div {
+fn vault_preview(state: &OnboardingState, look: Look, room: gpui::Size<f32>) -> Div {
     let os = state.os();
-    let (page, ink) = page_colors(theme);
-    let blank = |label: &'static str, value: &'static str| {
+    let dark = look.dark;
+    let soft = |a: f32| look.soft(a);
+    let theme = Theme::of(dark);
+    let (vault_color, vault_mark) = state.vault.badge();
+    let input = |value: &'static str, strong: bool| {
         div()
-            .flex()
-            .flex_col()
-            .gap(px(4.))
-            .child(
-                div()
-                    .text_size(px(text::CUE))
-                    .text_color(rgba(theme.ink3))
-                    .child(said(label)),
-            )
-            .child(
-                div()
-                    .h(px(36.))
-                    .px(px(12.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(8.))
-                    .shadow(vec![line(theme.hair)])
-                    .text_color(rgba(theme.ink3))
-                    .child(said(value)),
-            )
-    };
-    let form = div()
-        .w(px(520.))
-        .p(px(24.))
-        .rounded(px(radius::FRAME + 4.))
-        .bg(rgba(page))
-        .text_color(rgba(ink))
-        .shadow(vec![line(theme.hair)])
-        .flex()
-        .flex_col()
-        .gap(px(12.))
-        .child(
-            div()
-                .text_size(px(18.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(said("Sign in to studio.example")),
-        )
-        .child(blank("Email", "mara@studio.example"))
-        .child(blank("Password", "••••••••••"));
-    let response = match state.agent_autofill {
-        true => div()
-            .w(px(520.))
-            .p(px(14.))
-            .rounded(px(radius::SHEET))
-            .bg(surface_fill(theme, state.surface))
-            .shadow(glass::shadows(theme))
-            .flex()
-            .flex_col()
-            .gap(px(10.))
-            .text_color(rgba(theme.ink))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(icon(Icon::Lock, 14., theme.ink2))
-                    .child(
-                        div()
-                            .flex_1()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(said(format!("Fill from {}", state.vault.short()))),
-                    )
-                    .child(
-                        div()
-                            .h(px(size::BADGE))
-                            .px(px(6.))
-                            .flex()
-                            .items_center()
-                            .rounded(px(radius::KEYCAP))
-                            .bg(rgba(theme.fill2))
-                            .text_size(px(text::BADGE + 1.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgba(theme.ink2))
-                            .child(said(state.vault.name(os))),
-                    ),
-            )
-            .child(
-                div()
-                    .h(px(size::CELL))
-                    .px(px(space::CELL_PAD))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::CELL_GAP))
-                    .rounded(px(radius::CELL))
-                    .bg(rgba(theme.lift))
-                    .shadow(vec![line(theme.lift_line)])
-                    .child(monogram(theme, "Mara"))
-                    .child(div().flex_1().child(said("mara@studio.example")))
-                    .child(
-                        div()
-                            .text_size(px(text::CUE))
-                            .text_color(rgba(theme.ink3))
-                            .child(said("Studio account")),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .text_size(px(text::CUE))
-                    .text_color(rgba(theme.ink3))
-                    .child(said(format!(
-                        "Agent asked to sign in · approve with {}",
-                        state.vault.unlock(os)
-                    )))
-                    .child(said("Sealed: the agent never sees it")),
-            ),
-        false => div()
-            .w(px(520.))
-            .h(px(size::NEED))
-            .pl(px(space::NEED_LEFT))
-            .pr(px(space::NEED_RIGHT))
+            .h(px(38.))
+            .px(px(12.))
             .flex()
             .items_center()
-            .gap(px(space::NEED_GAP))
-            .rounded(px(radius::NEED))
-            .bg(rgba(theme.signal_glow))
-            .shadow(vec![line(theme.signal)])
+            .justify_between()
+            .rounded(px(10.))
+            .border(px(if strong { 1.5 } else { 1. }))
+            .border_color(rgba(if strong { look.ink() } else { soft(0.14) }))
+            .text_size(px(13.))
+            .child(said(value))
+    };
+    let response = match state.agent_autofill {
+        true => div()
+            .px(px(14.))
+            .py(px(12.))
+            .flex()
+            .items_center()
+            .gap(px(11.))
+            .rounded(px(14.))
+            .bg(rgba(if dark { 0xFFFFFF0D } else { 0xF3F0E8FF }))
+            .border_1()
+            .border_color(rgba(soft(0.12)))
             .child(
                 div()
                     .flex_none()
-                    .size(px(size::NEED_DOT))
+                    .size(px(34.))
+                    .rounded(px(10.))
+                    .bg(rgba(look.ink()))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(arrow("icons/key-round.svg", 18., look.page())),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(said(format!("Fill with {}", state.vault.short()))),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgba(soft(0.55)))
+                            .child(said(format!(
+                                "{} confirms · vault stays sealed",
+                                capitalized(state.vault.unlock(os))
+                            ))),
+                    ),
+            )
+            .child(
+                div()
+                    .px(px(10.))
+                    .py(px(5.))
+                    .rounded_full()
+                    .bg(rgba(look.ink()))
+                    .text_color(rgba(look.page()))
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(said("Fill")),
+            ),
+        false => div()
+            .px(px(12.))
+            .py(px(10.))
+            .flex()
+            .items_center()
+            .gap(px(9.))
+            .rounded(px(14.))
+            .bg(rgba(theme.signal_glow))
+            .border_1()
+            .border_color(rgba(theme.signal))
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(8.))
                     .rounded_full()
                     .bg(rgba(theme.signal)),
             )
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(text::NEED_TITLE))
+                    .text_size(px(12.))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgba(theme.ink))
                     .child(said("Agent paused · Sign in yourself, then hand back ↩")),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .h(px(size::STRONG_BUTTON))
-                    .px(px(space::STRONG_PAD))
-                    .flex()
-                    .items_center()
-                    .rounded(px(size::STRONG_BUTTON / 2.))
-                    .bg(rgba(theme.button))
-                    .text_color(rgba(theme.button_ink))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(said("Hand back")),
             ),
     };
-    div()
+    bwin(look, room)
+        .bg(rgba(if dark { 0x16171BFF } else { 0xFBF9F4FF }))
         .flex()
-        .flex_col()
         .items_center()
-        .gap(px(14.))
-        .child(form)
-        .child(response)
-}
-
-fn terminal_preview(state: &OnboardingState, theme: &'static Theme) -> Div {
-    let lines = state.cli_lines();
-    let shown = state.visible_cli_lines().min(lines.len());
-    let prompt = match state.os() {
-        HostOs::Windows => "PS> woven install",
-        HostOs::MacOs | HostOs::Linux => "$ woven install",
-    };
-    div()
-        .w(px(620.))
-        .h(px(380.))
-        .rounded(px(radius::FRAME + 4.))
-        .bg(rgba(theme.glass_solid))
-        .shadow(glass::shadows(theme))
-        .overflow_hidden()
-        .flex()
-        .flex_col()
+        .justify_center()
         .child(
             div()
-                .h(px(34.))
-                .px(px(14.))
+                .w(px(360.))
+                .p(px(28.))
                 .flex()
-                .items_center()
-                .gap(px(6.))
-                .border_b_1()
-                .border_color(rgba(theme.hair))
-                .children((0..3).map(|_| div().size(px(9.)).rounded_full().bg(rgba(theme.fill2))))
+                .flex_col()
+                .gap(px(14.))
+                .rounded(px(18.))
+                .bg(rgba(if dark { 0x1F2126FF } else { 0xFFFFFFFF }))
+                .border_1()
+                .border_color(rgba(soft(0.10)))
+                .shadow(vec![cast(
+                    if dark { 0x00000059 } else { 0x16161817 },
+                    20.,
+                    52.,
+                )])
                 .child(
                     div()
-                        .flex_1()
                         .flex()
-                        .justify_center()
-                        .text_size(px(text::CUE))
-                        .text_color(rgba(theme.ink3))
-                        .child(said("Terminal")),
+                        .items_center()
+                        .gap(px(9.))
+                        .child(badge(0x5E6AD2FF, 24., 6., Mark::Letter("L", 12.)))
+                        .child(
+                            div()
+                                .text_size(px(15.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(said("Sign in to Linear")),
+                        ),
+                )
+                .child(input("mara@studio.example", false))
+                .child(input("••••••••••••", true).child(badge(
+                    vault_color,
+                    20.,
+                    5.,
+                    Mark::Icon(vault_mark, 12.),
+                )))
+                .child(response)
+                .child(
+                    div()
+                        .pt(px(2.))
+                        .flex()
+                        .items_center()
+                        .gap(px(7.))
+                        .text_size(px(11.5))
+                        .text_color(rgba(soft(0.52)))
+                        .child(arrow("icons/shield.svg", 14., soft(0.52)))
+                        .child(said(
+                            "Agent receives the logged-in tab, never the password.",
+                        )),
+                ),
+        )
+        .child(whisper(look, "linear.app"))
+}
+
+fn capitalized(words: &str) -> String {
+    let mut chars = words.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+fn terminal_preview(state: &OnboardingState, mono: SharedString, width: f32) -> Div {
+    let p = state.palette();
+    let os = state.os();
+    let ink = 0xF3F0E8FF;
+    let prompt = match os {
+        HostOs::Windows => "PS>",
+        HostOs::MacOs | HostOs::Linux => "$",
+    };
+    let command = |words: String| {
+        div()
+            .flex()
+            .gap(px(8.))
+            .child(div().text_color(rgba(alpha(ink, 0.45))).child(prompt))
+            .child(said(words))
+    };
+    let out = |words: String, a: f32| {
+        div()
+            .pl(px(16.))
+            .text_color(rgba(alpha(ink, a)))
+            .child(said(words))
+    };
+    let lines = state.cli_lines();
+    let shown = state.visible_cli_lines().min(lines.len());
+    let mut body: Vec<Div> = Vec::new();
+    if state.cli != CliInstallState::Ready {
+        body.push(command("woven install".into()));
+        body.extend(lines.into_iter().take(shown).map(|line| out(line, 0.78)));
+    }
+    if !matches!(state.cli, CliInstallState::Installing { .. }) {
+        body.push(command("woven status".into()).when(!body.is_empty(), |line| line.mt(px(8.))));
+        body.extend(
+            state
+                .status_lines()
+                .into_iter()
+                .map(|(what, value)| out(format!("{what:<10} {value}"), 0.78)),
+        );
+    }
+    let space = state.space_name().to_string();
+    if state.cli == CliInstallState::Installed {
+        body.push(command(format!("woven open https://{HOME} --space {space}")).mt(px(8.)));
+        body.push(out(format!("opened a tab in {space}"), 0.55));
+    }
+    div()
+        .w(px(width))
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(
+            div()
+                .px(px(24.))
+                .py(px(22.))
+                .rounded(px(16.))
+                .bg(rgba(0x161618FF))
+                .text_color(rgba(ink))
+                .shadow(vec![cast(0x16161838, 24., 60.)])
+                .when(p.dark(), |terminal| {
+                    terminal.border_1().border_color(rgba(0xF3F0E81A))
+                })
+                .child(
+                    div()
+                        .mb(px(14.))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .text_size(px(11.5))
+                        .text_color(rgba(alpha(ink, 0.48)))
+                        .child(said(format!("Terminal · {}", os.shell())))
+                        .child(said(state.mcp_mode.label())),
+                )
+                .child(
+                    div()
+                        .font_family(mono.clone())
+                        .text_size(px(12.5))
+                        .line_height(px(23.))
+                        .children(body),
                 ),
         )
         .child(
             div()
-                .flex_1()
-                .p(px(16.))
+                .px(px(20.))
+                .py(px(16.))
+                .rounded(px(16.))
+                .bg(rgba(p.raised))
+                .border_1()
+                .border_color(rgba(p.hair))
+                .text_color(rgba(p.ink))
                 .flex()
-                .flex_col()
-                .gap(px(6.))
-                .text_size(px(text::LABEL))
-                .text_color(rgba(theme.ink2))
-                .child(div().text_color(rgba(theme.ink)).child(said(prompt)))
-                .children(lines.into_iter().take(shown).enumerate().map(|(at, line)| {
+                .items_center()
+                .justify_between()
+                .gap(px(16.))
+                .child(
                     div()
-                        .flex()
-                        .gap(px(8.))
-                        .child(div().text_color(rgba(theme.ink4)).child(said(match at {
-                            0 => "→",
-                            _ => "·",
-                        })))
-                        .child(said(line))
-                }))
-                .child(match state.cli {
-                    CliInstallState::Ready => div()
-                        .text_color(rgba(theme.ink3))
-                        .child(said("Press Install to begin")),
-                    CliInstallState::Installing { .. } => {
-                        div().w(px(8.)).h(px(15.)).bg(rgba(theme.ink2))
-                    }
-                    CliInstallState::Installed => div()
-                        .text_color(rgba(theme.ink))
-                        .child(said(state.os().cli_path())),
-                }),
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(said("Every external action is logged")),
+                        )
+                        .child(sub_text(
+                            p,
+                            "Inspect or revoke any CLI or MCP session anytime in Settings → Activity Log.",
+                        )),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .px(px(11.))
+                        .py(px(5.))
+                        .rounded_full()
+                        .bg(rgba(p.seg))
+                        .font_family(mono)
+                        .text_size(px(11.))
+                        .text_color(rgba(p.ink2))
+                        .child(said(state.mcp_mode.label())),
+                ),
         )
 }
 
@@ -2537,22 +3926,19 @@ impl Render for OnboardingView {
         self.tick(window);
         self.wear(cx);
         let p = self.state.palette();
+        let viewport = window.viewport_size();
+        let room = size(f32::from(viewport.width), f32::from(viewport.height));
         let body = match self.state.step {
-            Step::Welcome => self.welcome(p, cx),
+            Step::Welcome => self.welcome(p, room, cx),
             Step::Woven => self.finale(p, cx),
-            _ => div().size_full().flex().child(self.rail(p, cx)).child(
-                div().flex_1().h_full().p(px(STAGE_INSET)).child(
-                    div()
-                        .size_full()
-                        .rounded(px(STAGE_RADIUS))
-                        .bg(rgba(p.stage))
-                        .overflow_hidden()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(self.preview()),
-                ),
-            ),
+            _ => {
+                let stage_room = size(room.width - RAIL_WIDTH, room.height);
+                div()
+                    .size_full()
+                    .flex()
+                    .child(self.rail(p, cx))
+                    .child(framed(p, self.preview(stage_room)))
+            }
         };
         div()
             .id("woven-onboarding")
@@ -2560,7 +3946,7 @@ impl Render for OnboardingView {
             .size_full()
             .bg(rgba(p.canvas))
             .text_color(rgba(p.ink))
-            .text_size(px(text::LABEL))
+            .text_size(px(13.5))
             .child(body)
     }
 }
@@ -2579,6 +3965,7 @@ mod tests {
         OnboardingConfig {
             os,
             version: "0.4.1".into(),
+            mono: "Menlo".into(),
         }
     }
 
@@ -2626,6 +4013,12 @@ mod tests {
         );
         assert_eq!(Vault::OnePassword.unlock(HostOs::MacOs), "Touch ID");
         assert_eq!(Vault::OnePassword.unlock(HostOs::Windows), "Windows Hello");
+        assert_eq!(
+            Vault::OnePassword.blurb(HostOs::MacOs),
+            "Touch ID unlock & autofill extension"
+        );
+        assert_eq!(Vault::ICloud.verb(), "Enable");
+        assert_eq!(Vault::Bitwarden.verb(), "Install");
     }
 
     #[test]
@@ -2633,14 +4026,26 @@ mod tests {
         assert_eq!(HostOs::MacOs.chord("T"), "⌘T");
         assert_eq!(HostOs::Windows.chord("T"), "Ctrl+T");
         assert_eq!(HostOs::Linux.chord("F"), "Ctrl+F");
-        for os in HostOs::ALL {
-            let gestures = os.gestures();
-            assert_eq!(gestures.len(), 4);
-            for (chord, _) in gestures {
-                assert!(chord.starts_with(os.modifier()), "{chord}");
-                assert_eq!(chord.contains('⌘'), os == HostOs::MacOs);
+        let titles = HostOs::MacOs.gestures().map(|gesture| gesture.title);
+        assert_eq!(
+            titles,
+            ["One Field", "Space Sheet", "Link Peek", "Split View"]
+        );
+        let keys = HostOs::MacOs.gestures().map(|gesture| gesture.keys);
+        assert_eq!(keys, ["⌘T · ⌘L", "⌘S", "⇧Click", "⌥Click"]);
+        for os in [HostOs::Windows, HostOs::Linux] {
+            for gesture in os.gestures() {
+                assert!(!gesture.keys.contains('⌘') && !gesture.body.contains('⌘'));
+                assert!(!gesture.keys.contains('⇧') && !gesture.keys.contains('⌥'));
             }
+            assert_eq!(os.gestures()[0].keys, "Ctrl+T · Ctrl+L");
         }
+    }
+
+    #[test]
+    fn the_counter_reads_like_the_blueprint() {
+        assert_eq!(Step::Welcome.count(), "01 / 07");
+        assert_eq!(Step::Woven.count(), "07 / 07");
     }
 
     #[test]
@@ -2659,11 +4064,22 @@ mod tests {
                 OnboardingAction::InstallCli {
                     path: os.cli_path(),
                     mcp: true,
-                    mode: McpMode::Guard
+                    mode: McpMode::ReadOnly
                 }
             );
             assert!(state.cli_lines()[0].contains(os.cli_path()));
         }
+    }
+
+    #[test]
+    fn external_access_starts_read_only() {
+        let state = state(HostOs::MacOs);
+        assert_eq!(state.mcp_mode, McpMode::ReadOnly);
+        assert_eq!(
+            state.status_lines()[2].1,
+            "read-only (activity log enabled)"
+        );
+        assert_eq!(state.status_lines()[0].1, "not installed yet");
     }
 
     #[test]
@@ -2694,28 +4110,39 @@ mod tests {
                 WARM_CORD.canvas,
                 WARM_CORD.raised,
                 WARM_CORD.stage,
-                WARM_CORD.ink
+                WARM_CORD.ink,
+                WARM_CORD.ink2,
+                WARM_CORD.ink3,
+                WARM_CORD.hair2,
             ),
-            (0xF3F0E8FF, 0xFBF9F4FF, 0xEAE6DCFF, 0x161618FF)
+            (
+                0xF3F0E8FF, 0xFBF9F4FF, 0xEAE6DCFF, 0x161618FF, 0x161618B3, 0x16161875, 0x1616182E
+            )
         );
         assert_eq!(
             (
                 WARM_CHARCOAL.canvas,
                 WARM_CHARCOAL.raised,
                 WARM_CHARCOAL.stage,
-                WARM_CHARCOAL.ink
+                WARM_CHARCOAL.ink,
+                WARM_CHARCOAL.input,
+                WARM_CHARCOAL.card_on,
+                WARM_CHARCOAL.seg_on,
             ),
-            (0x141416FF, 0x1C1D21FF, 0x0E0F12FF, 0xF3F0E8FF)
+            (
+                0x141416FF, 0x1C1D21FF, 0x0E0F12FF, 0xF3F0E8FF, 0x1C1D21FF, 0x222328FF, 0x2A2B31FF
+            )
         );
         assert_eq!(WARM_CORD.amber, crate::tokens::LIGHT.signal);
         assert_eq!(WARM_CHARCOAL.amber, crate::tokens::DARK.signal);
+        assert_eq!(faint(WARM_CORD.ink), 0x1616180B);
     }
 
     #[test]
     fn import_runs_from_idle_through_a_staggered_fill_to_done() {
         let mut state = state(HostOs::MacOs);
         assert_eq!(state.import, ImportPhase::Idle);
-        assert_eq!(state.import.reveal(0, SEED_COUNT), 0.);
+        assert_eq!(state.import.reveal(0, 7), 0.);
         state.act(&OnboardingAction::Import(Browser::Chrome));
         assert_eq!(state.browser, Browser::Chrome);
         assert_eq!(state.import, ImportPhase::Importing { progress: 0. });
@@ -2725,18 +4152,49 @@ mod tests {
             panic!("{:?}", state.import);
         };
         assert!((0.4..0.6).contains(&progress), "{progress}");
-        let (first, last) = (
-            state.import.reveal(0, SEED_COUNT),
-            state.import.reveal(SEED_COUNT - 1, SEED_COUNT),
-        );
+        let (first, last) = (state.import.reveal(0, 7), state.import.reveal(6, 7));
         assert!(first > last, "earlier rows lead: {first} {last}");
         state.act(&OnboardingAction::ChooseBrowser(Browser::Safari));
         assert_eq!(state.browser, Browser::Chrome, "no switching mid-import");
         run(&mut state, IMPORT_TIME);
         assert_eq!(state.import, ImportPhase::Done);
         assert!(!state.animating());
-        assert!((0..SEED_COUNT).all(|at| state.import.reveal(at, SEED_COUNT) == 1.));
-        assert_eq!(state.summary()[1].1, "From Chrome");
+        assert!((0..7).all(|at| state.import.reveal(at, 7) == 1.));
+    }
+
+    #[test]
+    fn browser_cards_count_what_this_machine_has_then_what_came_over() {
+        let mut state = state(HostOs::MacOs);
+        assert_eq!(state.browser_cue(Browser::Safari), "Not on this machine");
+        state.detected = vec![Detected {
+            browser: Browser::Arc,
+            profiles: vec!["Personal".into(), "Work".into()],
+        }];
+        assert_eq!(state.browser_cue(Browser::Arc), "2 profiles");
+        state.act(&OnboardingAction::Import(Browser::Arc));
+        run(&mut state, IMPORT_TIME * 2);
+        state.bring(Brought {
+            spaces: vec![
+                BroughtSpace {
+                    name: "Lab".into(),
+                    pins: 3,
+                    tabs: 2,
+                },
+                BroughtSpace {
+                    name: "Home".into(),
+                    pins: 1,
+                    tabs: 0,
+                },
+            ],
+            favorites: vec!["Docs".into(), "Calendar".into()],
+            tabs: vec!["Notes".into()],
+        });
+        assert_eq!(state.browser_cue(Browser::Arc), "2 Spaces · 4 pins");
+        assert_eq!(state.kept_favorites(), ["Docs", "Calendar"]);
+        state.act(&OnboardingAction::KeepFavorite(1, false));
+        assert_eq!(state.kept_favorites(), ["Docs"]);
+        state.act(&OnboardingAction::ChooseBrowser(Browser::Chrome));
+        assert_eq!(state.brought, None);
     }
 
     #[test]
@@ -2753,11 +4211,16 @@ mod tests {
         let mut state = state(HostOs::Windows);
         assert_eq!(state.vault, Vault::OnePassword);
         assert!(state.agent_autofill);
-        state.act(&OnboardingAction::Vault(Vault::KeePassXc));
+        state.act(&OnboardingAction::InstallVault(Vault::KeePassXc));
+        state.act(&OnboardingAction::InstallVault(Vault::KeePassXc));
         state.act(&OnboardingAction::AgentAutofill(false));
         assert_eq!(state.vault, Vault::KeePassXc);
+        assert_eq!(state.opened_vaults, [Vault::KeePassXc]);
         assert!(!state.agent_autofill);
-        assert_eq!(state.summary()[5].1, "KeePassXC · agents hand back");
+        assert_eq!(
+            state.summary()[2],
+            ("KeePassXC".to_string(), "hands back".to_string())
+        );
     }
 
     #[test]
@@ -2767,12 +4230,12 @@ mod tests {
             (state.cli, state.visible_cli_lines()),
             (CliInstallState::Ready, 0)
         );
-        state.act(&OnboardingAction::McpMode(McpMode::ReadOnly));
+        state.act(&OnboardingAction::McpMode(McpMode::Guard));
         state.act(&state.install_action());
         assert_eq!(state.cli, CliInstallState::Installing { step: 0 });
         assert_eq!(state.visible_cli_lines(), 1);
         let lines = state.cli_lines();
-        assert!(lines.iter().any(|line| line.contains("Read only mode")));
+        assert!(lines.iter().any(|line| line.contains("Guard mode")));
         assert!(lines.iter().any(|line| line.contains("~/.woven/mcp.sock")));
         let mut seen = vec![1];
         for _ in 0..lines.len() * 2 {
@@ -2785,11 +4248,13 @@ mod tests {
         );
         assert_eq!(state.cli, CliInstallState::Installed);
         assert_eq!(state.visible_cli_lines(), lines.len());
-        assert_eq!(state.summary()[6].1, "~/.local/bin/woven");
+        assert_eq!(state.status_lines()[0].1, "~/.local/bin/woven (0.4.1)");
+        assert_eq!(state.summary()[3], ("CLI & MCP".into(), "guard".into()));
         let mut off = self::state(HostOs::Windows);
         off.act(&OnboardingAction::Mcp(false));
         assert!(off.cli_lines().iter().all(|line| !line.contains("socket")));
         assert!(off.cli_lines()[1].contains("user PATH"));
+        assert_eq!(off.status_lines()[1].1, "off");
     }
 
     #[test]
@@ -2803,9 +4268,14 @@ mod tests {
         state.act(&OnboardingAction::Connect(Provider::OpenAi));
         state.act(&OnboardingAction::DefaultModel(OPENAI_MODELS[0]));
         assert_eq!(state.model, Some(OPENAI_MODELS[0]));
+        assert_eq!(OPENAI_MODELS[0].label, "GPT-5.3-Codex");
         state.act(&OnboardingAction::Disconnect(Provider::OpenAi));
         assert_eq!(state.model, Some(ANTHROPIC_MODELS[0]));
         assert!(!state.private_agents, "private-window agents start off");
+        assert_eq!(state.effort, Effort::Medium);
+        state.act(&OnboardingAction::Effort(state.effort.next()));
+        assert_eq!(state.effort, Effort::High);
+        assert_eq!(Effort::High.next(), Effort::Low);
     }
 
     #[test]
@@ -2902,18 +4372,26 @@ mod tests {
         crate::button::BUILT.take()
     }
 
+    fn has(words: &[String], expected: &str) -> bool {
+        words.iter().any(|w| w == expected)
+    }
+
     #[gpui::test]
     fn every_step_draws_in_both_themes_with_its_own_words(cx: &mut TestAppContext) {
         let (view, host, cx) = open(cx, HostOs::MacOs);
         let words = drawn(&view, cx);
         for expected in [
-            "Sync with email",
+            "Continue",
             "Start without an account",
             "Self-hosted sync",
+            "End-to-end encrypted · Open source (GPL-3.0)",
+            "woven 0.4.1",
+            "woven",
+            "01 / 07",
+            "The browser disappears when you read.",
         ] {
-            assert!(words.iter().any(|w| w == expected), "{expected}");
+            assert!(has(&words, expected), "{expected}");
         }
-        assert!(words.iter().any(|w| w == "0.4.1"));
         for appearance in [Appearance::Light, Appearance::Dark] {
             for step in Step::ALL {
                 view.update(cx, |view, cx| {
@@ -2921,20 +4399,24 @@ mod tests {
                     view.act(OnboardingAction::Step(step), cx);
                 });
                 let words = drawn(&view, cx);
-                assert!(words.iter().any(|w| w == step.title()), "{step:?}");
+                assert!(has(&words, step.title()), "{step:?}");
+                assert!(has(&words, &step.count()), "{step:?}");
             }
         }
         view.update(cx, |view, cx| {
             view.act(OnboardingAction::Step(Step::Browser), cx)
         });
         let words = drawn(&view, cx);
-        assert!(words.iter().any(|w| w == "Import from Arc"));
-        assert!(
-            words
-                .iter()
-                .any(|w| w == "Your Spaces and tabs arrive here")
-        );
-        assert!(!words.iter().any(|w| w == SEED_TABS[0]));
+        for expected in [
+            "Import from Arc",
+            "PINNED FAVORITES TO CARRY OVER",
+            "Your Spaces and tabs arrive here",
+            "Skip",
+            "Back",
+        ] {
+            assert!(has(&words, expected), "{expected}");
+        }
+        assert!(!has(&words, SEED_TABS[1]));
         view.update(cx, |view, cx| {
             view.act(OnboardingAction::Import(Browser::Arc), cx)
         });
@@ -2942,37 +4424,110 @@ mod tests {
             view.update_state(cx, |state| run(state, IMPORT_TIME))
         });
         let words = drawn(&view, cx);
-        assert!(words.iter().any(|w| w == SEED_TABS[0]));
-        assert!(words.iter().any(|w| w == "Imported from Arc"));
+        assert!(has(&words, SEED_TABS[1]));
+        assert!(has(&words, "Continue"));
+        view.update(cx, |view, cx| {
+            view.act(OnboardingAction::Step(Step::Material), cx)
+        });
+        let words = drawn(&view, cx);
+        for expected in [
+            "Built to stay fast and stay yours.",
+            "FIRST SPACE",
+            "Address pill",
+        ] {
+            assert!(has(&words, expected), "{expected}");
+        }
+        view.update(cx, |view, cx| {
+            view.act(OnboardingAction::Step(Step::Agents), cx);
+            view.act(OnboardingAction::Connect(Provider::OpenAi), cx);
+        });
+        let words = drawn(&view, cx);
+        for expected in [
+            "GPT-5.3-Codex",
+            "Medium",
+            "Ask",
+            "Search",
+            "Tab",
+            "Add another provider…",
+        ] {
+            assert!(has(&words, expected), "{expected}");
+        }
         view.update(cx, |view, cx| {
             view.act(OnboardingAction::Step(Step::Passwords), cx);
             view.act(OnboardingAction::AgentAutofill(false), cx);
         });
         let words = drawn(&view, cx);
-        assert!(
-            words
-                .iter()
-                .any(|w| w == "Agent paused · Sign in yourself, then hand back ↩")
-        );
-        assert!(!words.iter().any(|w| w == "Fill from 1Password"));
+        assert!(has(
+            &words,
+            "Agent paused · Sign in yourself, then hand back ↩"
+        ));
+        assert!(!has(&words, "Fill with 1Password"));
+        assert!(has(&words, "Install") && has(&words, "Enable"));
         view.update(cx, |view, cx| {
-            view.act(OnboardingAction::AgentAutofill(true), cx)
+            view.act(OnboardingAction::AgentAutofill(true), cx);
+            view.act(OnboardingAction::InstallVault(Vault::OnePassword), cx);
         });
         let words = drawn(&view, cx);
-        assert!(words.iter().any(|w| w == "Fill from 1Password"));
-        assert!(words.iter().any(|w| w == "1Password (Touch ID)"));
+        assert!(has(&words, "Fill with 1Password"));
+        assert!(has(&words, "Opened"));
+        view.update(cx, |view, cx| {
+            view.act(OnboardingAction::Step(Step::Cli), cx)
+        });
+        let words = drawn(&view, cx);
+        for expected in [
+            "Copy MCP config",
+            "External access default",
+            "Every external action is logged",
+            "Terminal · zsh",
+            "woven status",
+        ] {
+            assert!(has(&words, expected), "{expected}");
+        }
+        assert_eq!(
+            words
+                .iter()
+                .filter(|w| *w == McpMode::ReadOnly.label())
+                .count(),
+            3,
+            "the segment, the terminal header and the logged chip"
+        );
         view.update(cx, |view, cx| {
             view.act(OnboardingAction::Step(Step::Woven), cx)
         });
         let words = drawn(&view, cx);
-        assert!(words.iter().any(|w| w == "Enter Studio →"));
-        assert!(words.iter().any(|w| w == "⌘T"));
+        for expected in [
+            "Enter Studio",
+            "Make woven default",
+            "⌘T · ⌘L",
+            "Link Peek",
+            "Split View",
+            "Help improve woven",
+            HOME,
+        ] {
+            assert!(has(&words, expected), "{expected}");
+        }
         assert!(!view.read_with(cx, |view, _| view.state().telemetry));
         assert!(
             host.actions
                 .borrow()
                 .contains(&OnboardingAction::Import(Browser::Arc))
         );
+    }
+
+    #[gpui::test]
+    fn the_model_menu_opens_and_picks(cx: &mut TestAppContext) {
+        let (view, _, cx) = open(cx, HostOs::MacOs);
+        view.update(cx, |view, cx| {
+            view.act(OnboardingAction::Step(Step::Agents), cx);
+            view.act(OnboardingAction::Connect(Provider::Anthropic), cx);
+        });
+        let haiku = |words: Vec<String>| words.iter().filter(|w| *w == "Claude Haiku 5.5").count();
+        assert_eq!(haiku(drawn(&view, cx)), 1, "only the stage menu lists it");
+        view.update(cx, |view, cx| {
+            view.model_menu = true;
+            cx.notify();
+        });
+        assert_eq!(haiku(drawn(&view, cx)), 2, "the rail menu lists it too");
     }
 
     #[gpui::test]
@@ -2994,7 +4549,8 @@ mod tests {
             view.act(OnboardingAction::Step(Step::Woven), cx)
         });
         let words = drawn(&view, cx);
-        assert!(words.iter().any(|w| w == "Enter Atelier →"));
-        assert!(words.iter().any(|w| w == "Ctrl+T"));
+        assert!(has(&words, "Enter Atelier"));
+        assert!(has(&words, "Ctrl+T · Ctrl+L"));
+        assert!(has(&words, "Shift+Click"));
     }
 }

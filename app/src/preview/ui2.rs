@@ -640,6 +640,7 @@ pub(crate) fn showcase(scene: Scene, window: &mut Window, cx: &mut App) -> Showc
                     false => HostOs::Linux,
                 },
                 version: browser::build_info::version().into(),
+                mono: browser::face::mono(&cx.text_system().all_font_names()).into(),
             };
             (
                 cx.new(|cx| OnboardingView::new(said, config, window, cx))

@@ -4,22 +4,22 @@ use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
 use gpui::{
-    AnyWindowHandle, App, AppContext, Bounds, Focusable, Size, Subscription, TitlebarOptions,
-    WeakEntity, WindowBounds, WindowHandle, WindowOptions, px,
+    AnyWindowHandle, App, AppContext, Bounds, ClipboardItem, Focusable, Size, Subscription,
+    TitlebarOptions, WeakEntity, WindowBounds, WindowHandle, WindowOptions, px,
 };
 use serde_json::{Value, json};
 use woven_ui::onboarding::{AddressPill, SidebarMode};
 use woven_ui::onboarding::{
-    Appearance, Browser, CliInstallState, HEIGHT, HostOs, ImportPhase, OnboardingAction,
-    OnboardingConfig, OnboardingHost, OnboardingState, OnboardingView, Provider, Step, SyncChoice,
-    Vault, WIDTH, surface_label,
+    Appearance, Brought, BroughtSpace, Browser, CliInstallState, Detected, FULL_HEIGHT, FULL_WIDTH,
+    HEIGHT, HostOs, ImportPhase, McpMode, OnboardingAction, OnboardingConfig, OnboardingHost,
+    OnboardingState, OnboardingView, Provider, Step, SyncChoice, Vault, WIDTH, surface_label,
 };
 use woven_ui::settings::{AddressPill as SettingsPill, Sidebar};
 
-use crate::agents::{self, clients::Client, runner::Cli};
+use crate::agents::{self, clients::Client, runner::Cli, tier::Tier};
 use crate::import::{
     self,
-    found::Found,
+    found::{Found, Node},
     read::{self, Tally},
     sources::{Roots, Source},
 };
@@ -27,8 +27,8 @@ use crate::woven2_settings::Ui2Prefs;
 use crate::{build_info, product::PRODUCT, shell, theme};
 
 pub const WINDOW: Size<f32> = Size {
-    width: 1280.,
-    height: 800.,
+    width: FULL_WIDTH,
+    height: FULL_HEIGHT,
 };
 pub const HELD: f32 = 0.85;
 pub const HOLD_TICK: Duration = Duration::from_millis(50);
@@ -103,6 +103,7 @@ pub fn onboarding_config() -> OnboardingConfig {
     OnboardingConfig {
         os: HostOs::current(),
         version: build_info::VERSION.into(),
+        mono: crate::face::MONO[0].into(),
     }
 }
 
@@ -133,6 +134,68 @@ pub fn local_browsers(roots: &Roots, os: HostOs) -> Vec<Local> {
 pub fn first_found(os: HostOs, local: &[Local]) -> Option<Browser> {
     (os.browsers().iter().copied())
         .find(|browser| local.iter().any(|each| each.browser == *browser))
+}
+
+pub fn detected(local: &[Local]) -> Vec<Detected> {
+    (local.iter())
+        .map(|each| Detected {
+            browser: each.browser,
+            profiles: (each.source.profiles.iter())
+                .map(|profile| profile.name.clone())
+                .collect(),
+        })
+        .collect()
+}
+
+fn pins(nodes: &[Node]) -> usize {
+    (nodes.iter())
+        .map(|node| match node {
+            Node::Folder { children, .. } => pins(children),
+            _ => 1,
+        })
+        .sum()
+}
+
+pub fn brought(found: &Found) -> Brought {
+    let titled = |name: &str, url: &str| match name.trim() {
+        "" => url.to_string(),
+        name => name.to_string(),
+    };
+    Brought {
+        spaces: (found.spaces.iter())
+            .map(|space| BroughtSpace {
+                name: space.name.clone(),
+                pins: pins(&space.pinned),
+                tabs: space.today.len(),
+            })
+            .collect(),
+        favorites: (found.favorites.iter())
+            .flat_map(|(_, tabs)| tabs)
+            .map(|tab| titled(&tab.name, &tab.url))
+            .collect(),
+        tabs: (found.spaces.first().into_iter())
+            .flat_map(|space| &space.today)
+            .map(|tab| titled(&tab.name, &tab.url))
+            .collect(),
+    }
+}
+
+pub fn tier_of(mode: McpMode) -> Tier {
+    match mode {
+        McpMode::ReadOnly => Tier::Look,
+        McpMode::Guard => Tier::Work,
+        McpMode::Full => Tier::Full,
+    }
+}
+
+pub fn window_size(visible: Option<Size<f32>>) -> Size<f32> {
+    match visible {
+        Some(room) => Size {
+            width: WINDOW.width.min(room.width).max(WIDTH.min(room.width)),
+            height: WINDOW.height.min(room.height).max(HEIGHT.min(room.height)),
+        },
+        None => WINDOW,
+    }
 }
 
 pub fn theme_appearance(appearance: Appearance) -> theme::Appearance {
@@ -192,6 +255,9 @@ pub fn choices(state: &OnboardingState, imported: Option<&str>, finished: bool) 
         "first_space": state.space_name(),
         "providers": state.connected.iter().map(|provider| provider.label()).collect::<Vec<_>>(),
         "default_model": state.model.map(|model| model.id),
+        "effort": state.effort.label(),
+        "favorites": state.kept_favorites(),
+        "vaults_opened": state.opened_vaults.iter().map(|vault| vault.short()).collect::<Vec<_>>(),
         "private_window_agents": state.private_agents,
         "vault": state.vault.short(),
         "agent_autofill": state.agent_autofill,
@@ -252,8 +318,6 @@ pub struct LiveHost {
     window: Cell<Option<AnyWindowHandle>>,
     local: RefCell<Vec<Local>>,
     imported: Rc<RefCell<Option<Imported>>>,
-    last_step: Cell<Step>,
-    opened_vaults: RefCell<Vec<Vault>>,
     installing: RefCell<Option<Subscription>>,
 }
 
@@ -271,8 +335,6 @@ impl LiveHost {
             window: Cell::new(None),
             local: RefCell::new(Vec::new()),
             imported: Rc::new(RefCell::new(None)),
-            last_step: Cell::new(Step::Welcome),
-            opened_vaults: RefCell::new(Vec::new()),
             installing: RefCell::new(None),
         }
     }
@@ -305,9 +367,11 @@ impl LiveHost {
                 );
             }
             let first = first_found(os, &local);
+            let found = detected(&local);
             *host.local.borrow_mut() = local;
             host.change(cx, move |state| {
                 state.made_default |= default;
+                state.detected = found;
                 if let Some(first) = first
                     && state.step == Step::Welcome
                 {
@@ -392,10 +456,14 @@ impl LiveHost {
                         "browser: onboarding read {}: {tally:?}",
                         source.browser.name
                     );
+                    let came = brought(&found);
                     *imported.borrow_mut() = Some(Imported {
                         source,
                         found,
                         tally,
+                    });
+                    _ = view.update(cx, |view, cx| {
+                        view.update_state(cx, |state| state.bring(came))
                     });
                     ImportPhase::Done
                 }
@@ -451,14 +519,26 @@ impl LiveHost {
         }
     }
 
-    fn passwords_left(&self, state: &OnboardingState, cx: &mut App) {
-        let vault = state.vault;
-        if self.opened_vaults.borrow().contains(&vault) {
+    fn copy_mcp_config(&self, cx: &mut App) {
+        let Some(agents) = agents::global(cx) else {
+            log!("browser: onboarding MCP config needs agents, which aren't running");
             return;
+        };
+        match agents.read(cx).setup(Client::Other) {
+            Some(setup) => {
+                cx.write_to_clipboard(ClipboardItem::new_string(setup));
+                log!("browser: onboarding MCP config copied");
+                self.later(cx, |state| state.copied = true);
+            }
+            None => agents.update(cx, |agents, cx| agents.connect(Client::Other, cx)),
         }
-        self.opened_vaults.borrow_mut().push(vault);
-        log!("browser: onboarding opens the {} extension", vault.short());
-        self.backend.open_page(store_page(vault), cx);
+    }
+
+    fn external_access(&self, mode: McpMode, cx: &mut App) {
+        let tier = tier_of(mode);
+        self.with_agents(cx, "external access", |agents, cx| {
+            agents.set_others_start(tier, cx)
+        });
     }
 
     fn finish(&self, space: &str, state: &OnboardingState, cx: &mut App) {
@@ -480,12 +560,8 @@ impl LiveHost {
 
 impl OnboardingHost for LiveHost {
     fn act(&self, action: &OnboardingAction, state: &OnboardingState, cx: &mut App) {
-        let from = self.last_step.replace(state.step);
         self.save(state, matches!(action, OnboardingAction::Finish { .. }), cx);
         match action {
-            OnboardingAction::Step(Step::Cli) if from == Step::Passwords => {
-                self.passwords_left(state, cx)
-            }
             OnboardingAction::Step(_)
             | OnboardingAction::StartWithoutAccount
             | OnboardingAction::ChooseBrowser(_)
@@ -499,7 +575,14 @@ impl OnboardingHost for LiveHost {
             | OnboardingAction::PrivateAgents(_)
             | OnboardingAction::Vault(_)
             | OnboardingAction::AgentAutofill(_)
-            | OnboardingAction::McpMode(_) => {}
+            | OnboardingAction::KeepFavorite(..)
+            | OnboardingAction::Effort(_) => {}
+            OnboardingAction::InstallVault(vault) => {
+                log!("browser: onboarding opens the {} extension", vault.short());
+                self.backend.open_page(store_page(*vault), cx);
+            }
+            OnboardingAction::CopyMcpConfig => self.copy_mcp_config(cx),
+            OnboardingAction::McpMode(mode) => self.external_access(*mode, cx),
             OnboardingAction::SyncWithEmail(_) => self.backend.sync_sign_in(cx),
             OnboardingAction::SelfHostedSync => self.backend.self_hosted_sync(cx),
             OnboardingAction::Import(browser) => self.import(*browser, cx),
@@ -514,14 +597,20 @@ impl OnboardingHost for LiveHost {
                 let cli = cli_of(*provider);
                 self.with_agents(cx, "sign-out", |agents, cx| agents.sign_out(cli, cx));
             }
-            OnboardingAction::InstallCli { mcp, .. } => self.install_cli(*mcp, cx),
+            OnboardingAction::InstallCli { mcp, mode, .. } => {
+                self.install_cli(*mcp, cx);
+                self.external_access(*mode, cx);
+            }
             OnboardingAction::Mcp(on) => {
                 let on = *on;
                 self.with_agents(cx, "local MCP", |agents, cx| agents.set_other_apps(on, cx));
             }
             OnboardingAction::Telemetry(on) => self.backend.set_telemetry(*on, cx),
             OnboardingAction::MakeDefault => self.backend.make_default_browser(cx),
-            OnboardingAction::Finish { space } => self.finish(space, state, cx),
+            OnboardingAction::Finish { space } => {
+                self.external_access(state.mcp_mode, cx);
+                self.finish(space, state, cx);
+            }
         }
     }
 }
@@ -532,16 +621,31 @@ pub fn open_onboarding_window(
     cx: &mut App,
 ) -> Option<WindowHandle<OnboardingView>> {
     let host = Rc::new(LiveHost::new(backend, choices_file(), done));
-    let config = onboarding_config();
-    let shown = gpui::size(px(WINDOW.width), px(WINDOW.height));
+    let config = OnboardingConfig {
+        mono: crate::face::mono(&cx.text_system().all_font_names()).into(),
+        ..onboarding_config()
+    };
+    _ = shell::display_text(PRODUCT, 0., 0., cx);
+    let visible = (cx.primary_display()).map(|display| {
+        let room = display.visible_bounds().size;
+        Size {
+            width: f32::from(room.width),
+            height: f32::from(room.height),
+        }
+    });
+    let fitted = window_size(visible);
+    let shown = gpui::size(px(fitted.width), px(fitted.height));
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, shown, cx))),
         titlebar: Some(TitlebarOptions {
-            title: Some(PRODUCT.into()),
+            title: None,
             appears_transparent: true,
             traffic_light_position: None,
         }),
-        window_min_size: Some(gpui::size(px(WIDTH), px(HEIGHT))),
+        window_min_size: Some(gpui::size(
+            px(WIDTH.min(fitted.width)),
+            px(HEIGHT.min(fitted.height)),
+        )),
         ..Default::default()
     };
     let opened = cx.open_window(options, |window, cx| {
@@ -675,6 +779,51 @@ mod tests {
     }
 
     #[test]
+    fn the_window_fills_to_the_blueprint_size_and_shrinks_to_the_screen() {
+        assert_eq!(window_size(None), WINDOW);
+        let big = Size {
+            width: 2560.,
+            height: 1415.,
+        };
+        assert_eq!(window_size(Some(big)), WINDOW);
+        let air = Size {
+            width: 1440.,
+            height: 875.,
+        };
+        assert_eq!(
+            window_size(Some(air)),
+            Size {
+                width: 1440.,
+                height: 875.
+            }
+        );
+        let tiny = Size {
+            width: 1024.,
+            height: 700.,
+        };
+        assert_eq!(window_size(Some(tiny)), tiny);
+    }
+
+    #[test]
+    fn external_access_maps_to_the_agents_tiers() {
+        assert_eq!(tier_of(McpMode::ReadOnly), Tier::Look);
+        assert_eq!(tier_of(McpMode::Guard), Tier::Work);
+        assert_eq!(tier_of(McpMode::Full), Tier::Full);
+        assert_eq!(tier_of(state().mcp_mode), Tier::Look);
+    }
+
+    #[test]
+    fn detection_names_each_browsers_profiles() {
+        let local = local_browsers(&Roots::under(&fixture(), Os::Mac), HostOs::MacOs);
+        let found = detected(&local);
+        let arc = found.iter().find(|each| each.browser == Browser::Arc);
+        assert_eq!(arc.map(|arc| arc.profiles.len()), Some(2));
+        let mut state = state();
+        state.detected = found;
+        assert_eq!(state.browser_cue(Browser::Arc), "2 profiles");
+    }
+
+    #[test]
     fn telemetry_starts_off_and_saves_off() {
         let state = state();
         assert!(!state.telemetry);
@@ -781,8 +930,9 @@ mod tests {
         act(&view, OnboardingAction::Step(Step::Passwords), cx);
         act(&view, OnboardingAction::Vault(Vault::Bitwarden), cx);
         act(&view, OnboardingAction::Step(Step::Cli), cx);
-        act(&view, OnboardingAction::Step(Step::Passwords), cx);
-        act(&view, OnboardingAction::Step(Step::Cli), cx);
+        act(&view, OnboardingAction::InstallVault(Vault::Bitwarden), cx);
+        act(&view, OnboardingAction::CopyMcpConfig, cx);
+        act(&view, OnboardingAction::McpMode(McpMode::Full), cx);
         act(
             &view,
             OnboardingAction::InstallCli {
@@ -817,6 +967,8 @@ mod tests {
             ]
         );
         assert_eq!(saved(&file)["telemetry"], true);
+        assert_eq!(saved(&file)["vaults_opened"][0], "Bitwarden");
+        assert_eq!(saved(&file)["external_access"], McpMode::Full.label());
         assert!(!onboarded(&file));
         act(&view, OnboardingAction::NameSpace("Lab".into()), cx);
         act(
@@ -846,6 +998,9 @@ mod tests {
         );
         let tally = host.imported_tally().expect("read");
         assert!(tally.spaces > 0, "{tally:?}");
+        let brought = view.read_with(cx, |view, _| view.state().brought.clone());
+        let brought = brought.expect("the view shows what came over");
+        assert_eq!(brought.spaces.len(), tally.spaces);
         act(
             &view,
             OnboardingAction::Finish {
