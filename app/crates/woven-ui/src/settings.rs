@@ -1371,10 +1371,34 @@ impl SettingsView {
                             true => theme.ink2,
                             false => theme.ink4,
                         }));
-                    let more = icon_button(("woven-provider-more", at), theme, Icon::More, "More")
-                        .on_click(self.listener(cx, move |view, cx| {
-                            view.host.request(Request::Provider(name.clone()), cx)
-                        }));
+                    let action: gpui::AnyElement = match provider.connected {
+                        true => div()
+                            .flex()
+                            .items_center()
+                            .gap(px(space::CELL_GAP))
+                            .child(dot)
+                            .child(cue(theme, "Connected"))
+                            .child(
+                                icon_button(("woven-provider-more", at), theme, Icon::More, "More")
+                                    .on_click(self.listener(cx, move |view, cx| {
+                                        view.host.request(Request::Provider(name.clone()), cx)
+                                    })),
+                            )
+                            .into_any_element(),
+                        false => div()
+                            .flex()
+                            .items_center()
+                            .gap(px(space::CELL_GAP))
+                            .child(dot)
+                            .child(
+                                chip(theme, ("woven-provider-connect", at), "Connect").on_click(
+                                    self.listener(cx, move |view, cx| {
+                                        view.host.request(Request::Provider(name.clone()), cx)
+                                    }),
+                                ),
+                            )
+                            .into_any_element(),
+                    };
                     row(
                         theme,
                         ("woven-provider", at),
@@ -1382,15 +1406,7 @@ impl SettingsView {
                         model::monogram(&provider.name),
                         provider.name.to_string(),
                         Look::Plain,
-                        Some(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(space::CELL_GAP))
-                                .child(dot)
-                                .child(more)
-                                .into_any_element(),
-                        ),
+                        Some(action),
                     )
                     .into_any_element()
                 })
@@ -1416,42 +1432,60 @@ impl SettingsView {
                     .into_any_element()
                 })
                 .collect(),
-            (SettingsRoom::LinkRouting, "Rules") => (state.link_rules.iter().enumerate())
-                .map(|(at, rule)| {
-                    let space = state.space_name(rule.space).unwrap_or("Missing Space");
-                    let profile = (state.spaces.iter())
-                        .find(|entry| entry.id == rule.space)
-                        .map_or(String::new(), |entry| entry.profile.to_string());
-                    let end = div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::GRID_GAP))
-                        .child(
-                            chip(theme, ("woven-rule-space", at), space.to_owned()).on_click(
+            (SettingsRoom::LinkRouting, "Rules") => {
+                if state.link_rules.is_empty() {
+                    return vec![
+                        div()
+                            .w(px(width))
+                            .h(px(size::CELL))
+                            .px(px(space::CELL_PAD))
+                            .flex()
+                            .items_center()
+                            .gap(px(space::CELL_GAP))
+                            .text_size(px(text::CUE))
+                            .text_color(rgba(theme.ink3))
+                            .child(icon(Icon::Link, size::ICON, theme.ink4))
+                            .child("No link routing rules yet")
+                            .into_any_element(),
+                    ];
+                }
+                (state.link_rules.iter().enumerate())
+                    .map(|(at, rule)| {
+                        let space = state.space_name(rule.space).unwrap_or("Missing Space");
+                        let profile = (state.spaces.iter())
+                            .find(|entry| entry.id == rule.space)
+                            .map_or(String::new(), |entry| entry.profile.to_string());
+                        let end = div()
+                            .flex()
+                            .items_center()
+                            .gap(px(space::GRID_GAP))
+                            .child(
+                                chip(theme, ("woven-rule-space", at), space.to_owned()).on_click(
+                                    self.listener(cx, move |view, cx| {
+                                        let change = view.state.next_rule_space(at);
+                                        view.apply(change, cx);
+                                    }),
+                                ),
+                            )
+                            .child(cue(theme, &profile))
+                            .child(chip(theme, ("woven-rule-remove", at), "Remove").on_click(
                                 self.listener(cx, move |view, cx| {
-                                    let change = view.state.next_rule_space(at);
+                                    let change = view.state.remove_rule(at);
                                     view.apply(change, cx);
                                 }),
-                            ),
+                            ))
+                            .into_any_element();
+                        text_row(
+                            theme,
+                            ("woven-rule", at),
+                            width,
+                            rule.site.to_string(),
+                            Some(end),
                         )
-                        .child(cue(theme, &profile))
-                        .child(chip(theme, ("woven-rule-remove", at), "Remove").on_click(
-                            self.listener(cx, move |view, cx| {
-                                let change = view.state.remove_rule(at);
-                                view.apply(change, cx);
-                            }),
-                        ))
-                        .into_any_element();
-                    text_row(
-                        theme,
-                        ("woven-rule", at),
-                        width,
-                        rule.site.to_string(),
-                        Some(end),
-                    )
-                    .into_any_element()
-                })
-                .collect(),
+                        .into_any_element()
+                    })
+                    .collect()
+            }
             (SettingsRoom::Threads, "Blocked sites") => (state.blocked().iter().enumerate())
                 .map(|(at, site)| {
                     let end = chip(theme, ("woven-blocked-remove", at), "Remove")
@@ -1532,7 +1566,31 @@ impl SettingsView {
                 }))
                 .into_any_element();
                 let expanded = state.expanded();
-                let entries = state.activity_shown().into_iter().map(|(at, entry)| {
+                let shown = state.activity_shown();
+                if shown.is_empty() {
+                    let note =
+                        match query.is_empty() && state.activity_filter == ActivityFilter::All {
+                            true => "No agent activity yet",
+                            false => "No matching activity",
+                        };
+                    let empty = div()
+                        .w(px(width))
+                        .py(px(space::CARD_PAD + 4.))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(icon(Icon::Log, size::ICON + 2., theme.ink4))
+                        .child(
+                            div()
+                                .text_size(px(text::CUE))
+                                .text_color(rgba(theme.ink3))
+                                .child(note),
+                        )
+                        .into_any_element();
+                    return vec![toolbar, empty];
+                }
+                let entries = shown.into_iter().map(|(at, entry)| {
                     let open = expanded == Some(at);
                     let label = format!("{} {}", entry.agent, entry.line());
                     let detail = (open).then(|| {

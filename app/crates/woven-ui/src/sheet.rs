@@ -370,6 +370,10 @@ impl WovenShell {
         let pin_inline = (snapshot.anchors().next().is_none())
             .then(|| pin_offer(&snapshot))
             .flatten();
+        let empty_space = pinned.is_empty()
+            && folders.is_empty()
+            && today.is_empty()
+            && snapshot.anchors().next().is_none();
         div()
             .id("woven-open-tabs")
             .flex_1()
@@ -402,6 +406,32 @@ impl WovenShell {
                 )
             })
             .children(today)
+            .when(empty_space, |list| {
+                list.child(
+                    div()
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(4.))
+                        .px(px(space::CARD_PAD))
+                        .pb(px(32.))
+                        .child(
+                            div()
+                                .text_size(px(text::LABEL))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgba(theme.ink3))
+                                .child("No open tabs"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(text::CUE))
+                                .text_color(rgba(theme.ink4))
+                                .child("Press ⌘T to search or open a page"),
+                        ),
+                )
+            })
     }
 
     fn now_card(&self, theme: &'static Theme, cx: &mut Context<Self>) -> Option<gpui::Div> {
@@ -486,9 +516,9 @@ impl WovenShell {
         tray: Tray,
         cx: &mut Context<Self>,
     ) -> Stateful<gpui::Div> {
-        let (shape, label, action) = match tray {
-            Tray::Downloads => (Icon::Download, "Downloads", SheetAction::Downloads),
-            Tray::History => (Icon::History, "History", SheetAction::History),
+        let (shape, label) = match tray {
+            Tray::Downloads => (Icon::Download, "Downloads"),
+            Tray::History => (Icon::History, "History"),
         };
         icon_button(("woven-foot", tray as usize), theme, shape, label)
             .size(px(size::FOOT_ICON))
@@ -499,7 +529,10 @@ impl WovenShell {
                 let at = Pt::new(event.position.x.into(), event.position.y.into());
                 shell.foot_hovered(tray, at, Instant::now(), cx)
             }))
-            .on_click(cx.listener(move |shell, _, _, cx| shell.act(action.clone(), cx)))
+            .on_click(cx.listener(move |shell, event: &gpui::ClickEvent, _, cx| {
+                let at = Pt::new(event.position().x.into(), event.position().y.into());
+                shell.toggle_tray(tray, at, Instant::now(), cx)
+            }))
     }
 
     fn footer(&self, theme: &'static Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -615,9 +648,19 @@ impl WovenShell {
                 .collect(),
         };
         let empty = rows.is_empty();
-        let (empty_text, all_action) = match tray {
-            Tray::Downloads => ("No downloads yet", SheetAction::Downloads),
-            Tray::History => ("No recently closed tabs", SheetAction::History),
+        let (empty_icon, empty_text, all_label, all_action) = match tray {
+            Tray::Downloads => (
+                Icon::Download,
+                "No downloads yet",
+                "Open folder",
+                SheetAction::Downloads,
+            ),
+            Tray::History => (
+                Icon::History,
+                "No recently closed tabs",
+                "Show all",
+                SheetAction::History,
+            ),
         };
         div()
             .id("woven-tray")
@@ -651,7 +694,7 @@ impl WovenShell {
                             .hover(|b| b.bg(rgba(theme.fill)))
                             .text_size(px(text::CUE))
                             .text_color(rgba(theme.ink3))
-                            .child("Show all")
+                            .child(all_label)
                             .on_click(cx.listener(move |shell, _, _, cx| {
                                 shell.act(all_action.clone(), cx)
                             })),
@@ -664,8 +707,10 @@ impl WovenShell {
                         .px(px(space::CELL_PAD))
                         .flex()
                         .items_center()
+                        .gap(px(space::CELL_GAP))
                         .text_size(px(text::LABEL))
                         .text_color(rgba(theme.ink3))
+                        .child(crate::icon::icon(empty_icon, size::ICON, theme.ink4))
                         .child(empty_text),
                 )
             })

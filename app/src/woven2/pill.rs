@@ -179,8 +179,39 @@ impl CapsuleHost for PillHost {
                 );
             }
             CapsuleAction::Zoom(_) => {}
-            CapsuleAction::ShowSecurity | CapsuleAction::BlockAgents(_) => {
-                self.run(Command::SiteControls, cx)
+            CapsuleAction::ShowSecurity => {
+                let url = self
+                    .shell
+                    .upgrade()
+                    .map(|shell| shell.read(cx).page(tab).url.clone());
+                let target = match url.as_deref() {
+                    Some(url) if url.starts_with("http://") || url.starts_with("https://") => {
+                        format!("chrome://settings/content/siteDetails?site={url}")
+                    }
+                    _ => "chrome://settings/content".to_string(),
+                };
+                self.engine.open_page(&target, cx);
+            }
+            CapsuleAction::BlockAgents(block) => {
+                let url = self
+                    .shell
+                    .upgrade()
+                    .map(|shell| shell.read(cx).page(tab).url.clone());
+                if let (Some(url), Some(agents)) = (url, browser::agents::global(cx)) {
+                    agents.update(cx, |agents, cx| match block {
+                        true => {
+                            agents.fence(&url, cx);
+                        }
+                        false => {
+                            if let Some(entry) =
+                                browser::agents::fence::entry_for(agents.fenced(), &url)
+                                    .map(str::to_owned)
+                            {
+                                agents.unfence(&entry, cx);
+                            }
+                        }
+                    });
+                }
             }
             CapsuleAction::Extension(_) => self.run(Command::ManageExtensions, cx),
         }

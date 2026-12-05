@@ -24,6 +24,7 @@ use crate::tokens::toast::CHIP_HEIGHT;
 use crate::tokens::toast::CHIP_X;
 use crate::tokens::toast::KEY_COLOR;
 use crate::tokens::toast::KEY_GAP;
+#[cfg(test)]
 const RADIUS: f32 = HEIGHT / 2.;
 use crate::tokens::toast::TEXT_LEFT;
 use crate::tokens::toast::TEXT_RIGHT;

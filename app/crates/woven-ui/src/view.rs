@@ -277,6 +277,21 @@ impl WovenShell {
         layout::sheet(self.viewport_height).rect
     }
 
+    pub fn toggle_tray(&mut self, tray: Tray, at: Pt, now: Instant, cx: &mut Context<Self>) {
+        if self.tray.is_some_and(|open| open.tray == tray) {
+            self.tray = None;
+            cx.notify();
+            return;
+        }
+        let rows = sheet::tray_rows(&self.snapshot, tray);
+        let target = sheet::tray_rect(self.sheet_rect(), rows);
+        self.tray = Some(OpenTray {
+            tray,
+            corridor: HoverCorridor::new(at, target, now),
+        });
+        cx.notify();
+    }
+
     pub fn foot_hovered(&mut self, tray: Tray, at: Pt, now: Instant, cx: &mut Context<Self>) {
         if let Some(open) = self.tray {
             if open.tray == tray {

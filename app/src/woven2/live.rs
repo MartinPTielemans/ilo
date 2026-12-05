@@ -26,7 +26,7 @@ pub(super) fn host_of(url: &str) -> &str {
     host.strip_prefix("www.").unwrap_or(host)
 }
 
-pub(super) fn page_state(url: &str, page: &Page) -> PageState {
+pub(super) fn page_state(url: &str, page: &Page, fenced: &[String]) -> PageState {
     let call = (page.camera || page.microphone).then_some(Call {
         microphone: page.microphone,
         camera: page.camera,
@@ -35,6 +35,7 @@ pub(super) fn page_state(url: &str, page: &Page) -> PageState {
     PageState {
         host: host_of(url).into(),
         security: verdict(Security::of(url)),
+        agents_blocked: browser::agents::fence::entry_for(fenced, url).is_some(),
         call,
         ..PageState::default()
     }
@@ -147,12 +148,15 @@ pub(super) fn snapshot(
         .map(|tab| (tab.id, tab.title.clone(), shell.page(tab.id)))
         .collect();
     let selected = shell.page(tabs.selected);
+    let fenced: Vec<String> = browser::agents::global(cx)
+        .map(|agents| agents.read(cx).fenced().to_vec())
+        .unwrap_or_default();
     let viewport = shell.at_page_corner(0., 0., 0.).1;
     Snapshot {
         space_id: tabs.space,
         spaces: spaces(&tabs),
         folders: folders(&shell.folders(), &order),
-        page: page_state(&selected.url, selected),
+        page: page_state(&selected.url, selected, &fenced),
         downloads: downloads(shell.downloads()),
         media: media(&pages),
         archive: archive(shell.archive()),
@@ -180,7 +184,14 @@ pub(super) fn act(shell: &Entity<Shell>, engine: &Engine, action: SheetAction, c
         SheetAction::OpenDownload(download) => {
             engine.act_on_download(download, DownloadAction::Open, cx)
         }
-        SheetAction::Downloads => shell.update(cx, |shell, cx| shell.show_downloads(cx)),
+        SheetAction::Downloads => {
+            let space = shell.read(cx).space();
+            let profile = unsafe { crate::bc::bc_space_profile(space) };
+            let folder = crate::name(crate::bc::bc_profile_download_folder, profile);
+            if !folder.is_empty() {
+                cx.open_with_system(std::path::Path::new(folder.as_ref()));
+            }
+        }
         SheetAction::Reopen(tab) => {
             shell.update(cx, |shell, cx| _ = shell.reopen_archived(tab, cx))
         }
@@ -299,15 +310,22 @@ mod tests {
             "mail.example:8443"
         );
         assert_eq!(host_of("about:blank"), "about:blank");
-        let quiet = page_state("http://shop.example/cart", &Page::default());
+        let quiet = page_state("http://shop.example/cart", &Page::default(), &[]);
         assert_eq!(quiet.security, SecurityVerdict::NotSecure);
         assert_eq!(quiet.call, None);
+        assert!(!quiet.agents_blocked);
+        let blocked = page_state(
+            "https://bank.example/account",
+            &Page::default(),
+            &["bank.example".into()],
+        );
+        assert!(blocked.agents_blocked);
         let calling = Page {
             microphone: true,
             muted: true,
             ..Page::default()
         };
-        let call = page_state("https://meet.example/", &calling).call;
+        let call = page_state("https://meet.example/", &calling, &[]).call;
         assert_eq!(
             call,
             Some(Call {

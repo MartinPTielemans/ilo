@@ -815,8 +815,14 @@ impl StageView {
 
 fn miniature(theme: &'static Theme, space: &Space, front: bool) -> impl IntoElement {
     let shown = space.shown();
-    let title: SharedString = shown.map_or("New Tab".into(), |tab| tab.title.to_string().into());
-    let host: SharedString = shown.map_or("".into(), |tab| host_of(&tab.url).into());
+    let title: SharedString =
+        shown.map_or("Empty Space".into(), |tab| tab.title.to_string().into());
+    let host: SharedString =
+        shown.map_or("No open tabs yet".into(), |tab| host_of(&tab.url).into());
+    let letter = match shown {
+        Some(_) => model::monogram(&title),
+        None => model::monogram(&space.name),
+    };
     let icon = match front {
         true => 44.,
         false => 32.,
@@ -827,7 +833,7 @@ fn miniature(theme: &'static Theme, space: &Space, front: bool) -> impl IntoElem
         .items_center()
         .gap(px(space::CELL_GAP))
         .px(px(space::SHEET_PAD))
-        .child(monogram(theme, icon, model::monogram(&title)))
+        .child(monogram(theme, icon, letter))
         .child(
             div()
                 .max_w(px(FRONT_WIDTH / 2.))

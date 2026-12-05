@@ -93,5 +93,12 @@ pub(crate) unsafe extern "C" fn window_downloads_question(
 }
 
 pub(crate) unsafe extern "C" fn window_show_downloads(_: *mut c_void, window: bc::bc_id) {
-    update_window(window, |shell, cx| shell.show_downloads(cx));
+    update_window(window, |shell, cx| {
+        let space = shell.space();
+        let profile = unsafe { bc::bc_space_profile(space) };
+        let folder = crate::name(bc::bc_profile_download_folder, profile);
+        if !folder.is_empty() {
+            cx.open_with_system(std::path::Path::new(folder.as_ref()));
+        }
+    });
 }

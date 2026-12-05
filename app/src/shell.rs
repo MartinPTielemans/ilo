@@ -3303,6 +3303,7 @@ impl Render for Shell {
                     .child(self.leave_listener(cx))
                     .child(self.ui_press_listener(cx))
                     .children(self.cards())
+                    .children(self.empty_space_canvas(cx))
                     .children(self.little_bar(cx))
                     .children(self.sign_in_bar(cx))
                     .children(
@@ -3370,6 +3371,35 @@ impl Shell {
             })
         });
         outlines.chain(cards).collect()
+    }
+
+    fn empty_space_canvas(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        if self.selected != 0 || self.adding_pane.is_some() || self.little.is_some() {
+            return None;
+        }
+        let (frame, _) = self.page_frame(self.viewport);
+        let dark = self.palette.tone == Tone::Dark;
+        let name: SharedString = self
+            .spaces
+            .iter()
+            .find(|space| space.id == self.space)
+            .map(|space| space.name.clone())
+            .unwrap_or_else(|| "Space".into());
+        let entity = cx.entity().downgrade();
+        Some(
+            div()
+                .absolute()
+                .left(frame.origin.x)
+                .top(frame.origin.y)
+                .w(frame.size.width)
+                .h(frame.size.height)
+                .px(px(24.))
+                .child(woven_ui::field::empty_canvas(dark, name, move |_, cx| {
+                    _ = entity.update(cx, |shell, cx| {
+                        shell.run(Command::NewTab, "empty", cx);
+                    });
+                })),
+        )
     }
 
     pub(super) fn own_plane(&self, bounds: Bounds<Pixels>) -> gpui::Div {

@@ -84,6 +84,13 @@ pub(super) fn field_height(
     height + knot_room(placement)
 }
 
+pub(super) fn top_pad(placement: Placement) -> f32 {
+    match placement {
+        Placement::Address => woven_ui::capsule::pill_top(0.).min(SHADOW),
+        Placement::NewTab | Placement::EmptySpace => SHADOW,
+    }
+}
+
 pub(super) fn field_window(
     placement: Placement,
     viewport_width: f32,
@@ -98,12 +105,13 @@ pub(super) fn field_window(
         0.,
         pill_top,
     );
-    let top = (bar.y - knot_room(placement) - SHADOW).max(0.);
+    let pad_top = top_pad(placement);
+    let top = (bar.y - knot_room(placement) - pad_top).max(0.);
     Rect {
         x: (bar.x - SHADOW).max(0.),
         y: top,
         width: bar.width + 2. * SHADOW,
-        height: (height + 2. * SHADOW).min(viewport_height - top),
+        height: (height + pad_top + SHADOW).min(viewport_height - top),
     }
 }
 
@@ -174,7 +182,9 @@ impl Modal {
             return;
         };
         let field = self.field.read(cx);
-        let menu = (field.composer().menu).map(|pill| field.composer().options(pill).len());
+        let menu = (field.composer().menu)
+            .map(|pill| field.composer().options(pill).len())
+            .filter(|rows| *rows > 0);
         let height = field_height(placement, field.mode(), self.suggested, menu, self.chips);
         let (width, viewport_height) = self.viewport;
         let shown = field_window(placement, width, viewport_height, height);
@@ -232,8 +242,9 @@ impl Render for Modal {
                 None => root,
             },
             (Some(Shown::Field { placement, .. }), _) => root
-                .p(px(SHADOW))
-                .pt(px(SHADOW + knot_room(placement)))
+                .px(px(SHADOW))
+                .pb(px(SHADOW))
+                .pt(px(top_pad(placement) + knot_room(placement)))
                 .child(self.field.clone()),
             _ => root,
         }
@@ -315,6 +326,14 @@ impl FieldHost for FieldGlue {
                 if let Some((_, engine, _)) = super::live(window) {
                     Navigator::select_tab(engine.as_ref(), pinned, cx);
                 }
+            }
+            FieldAction::ConnectProvider => {
+                cx.defer(|cx| {
+                    crate::settings::woven2::open(
+                        Some(woven_ui::settings::SettingsRoom::Providers),
+                        cx,
+                    );
+                });
             }
             FieldAction::Dismiss => {}
         }
@@ -671,7 +690,9 @@ pub(crate) extern "C" fn modal_dismissed() {
                 if let Some(Shown::Thread { window }) = shown {
                     cx.defer(move |cx| super::thread_closed(window, cx));
                 }
-                if shown.is_some() {
+                if let Some(shown) = shown {
+                    let window = shown.window();
+                    cx.defer(move |cx| super::pill::set_hidden(window, false, cx));
                     modal.stage = None;
                     modal.thread = None;
                     modal.typed.clear();
@@ -705,7 +726,10 @@ mod tests {
             "the bar sits at the Empty Space height, the knot above it"
         );
         let top = field_window(Placement::Address, 1200., 800., height);
-        assert_eq!(top.y + SHADOW, woven_ui::capsule::pill_top(0.));
+        assert_eq!(
+            top.y + top_pad(Placement::Address),
+            woven_ui::capsule::pill_top(0.)
+        );
     }
 
     #[test]
