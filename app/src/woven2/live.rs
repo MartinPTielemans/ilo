@@ -63,6 +63,8 @@ pub(super) fn downloads(fetches: &[Fetch]) -> Vec<Download> {
                 }),
                 _ => None,
             },
+            received: fetch.received.max(0) as u64,
+            total: fetch.total.max(0) as u64,
         })
         .collect()
 }
@@ -181,11 +183,31 @@ pub(super) fn act(shell: &Entity<Shell>, engine: &Engine, action: SheetAction, c
             engine.set_pinned(tab, !pinned, cx);
         }
         SheetAction::CloseTab(tab) => Navigator::close_tab(engine, tab, cx),
-        SheetAction::NewTab => Navigator::new_tab(engine, cx),
-        SheetAction::SwitchSpace(space) => Navigator::select_space(engine, space, cx),
-        SheetAction::FindSpace | SheetAction::StageOverview => {
-            super::modal::stage(engine.window, cx)
+        SheetAction::DuplicateTab(tab) => on_tab(shell, engine, tab, Command::DuplicateTab, cx),
+        SheetAction::FavoriteTab(tab) => on_tab(shell, engine, tab, Command::FavoriteTab, cx),
+        SheetAction::MoveTab(tab, space) => {
+            on_tab(shell, engine, tab, Command::MoveToSpace(space), cx)
         }
+        SheetAction::SplitTab(tab) => {
+            let with = shell.read(cx).selected();
+            if with != 0 && with != tab {
+                engine.split_with(tab, with, false, cx);
+            }
+        }
+        SheetAction::NewTab => Navigator::new_tab(engine, cx),
+        SheetAction::NewSpace => {
+            shell.update(cx, |shell, cx| shell.run(Command::NewSpace, "ui2", cx))
+        }
+        SheetAction::NewAgent => {
+            let window = engine.window;
+            cx.defer(move |cx| super::modal::field(window, None, cx));
+        }
+        SheetAction::SwitchSpace(space) => Navigator::select_space(engine, space, cx),
+        SheetAction::StageOverview => {
+            let window = engine.window;
+            cx.defer(move |cx| super::modal::stage(window, cx));
+        }
+        SheetAction::FocusPage => unsafe { crate::bc::bc_window_focus_page(engine.window) },
         SheetAction::ToggleFolder(folder) => {
             let open =
                 (shell.read(cx).folders().folders.get(&folder)).is_some_and(|(_, open)| *open);
@@ -216,6 +238,13 @@ pub(super) fn act(shell: &Entity<Shell>, engine: &Engine, action: SheetAction, c
                 engine.split_with(tab, with, side == Side::Left, cx);
             }
         }
+    }
+}
+
+fn on_tab(shell: &Entity<Shell>, engine: &Engine, tab: u64, command: Command, cx: &mut App) {
+    Navigator::select_tab(engine, tab, cx);
+    if shell.read(cx).selected() == tab {
+        shell.update(cx, |shell, cx| shell.run(command, "ui2", cx));
     }
 }
 
@@ -264,6 +293,8 @@ mod tests {
         let progress: Vec<(u64, Option<f32>)> = shown.iter().map(|d| (d.id, d.progress)).collect();
         assert_eq!(progress, [(1, Some(0.25)), (2, None), (4, Some(0.))]);
         assert!(shown[0].active() && !shown[1].active());
+        assert_eq!((shown[0].received, shown[0].total), (25, 100));
+        assert_eq!((shown[2].received, shown[2].total), (5, 0));
     }
 
     #[test]

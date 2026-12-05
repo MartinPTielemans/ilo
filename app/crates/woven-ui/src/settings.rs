@@ -1928,7 +1928,7 @@ pub fn trefoil_strands(samples: usize) -> Vec<Vec<[f32; 2]>> {
     strands
 }
 
-fn trefoil(side: f32, color: u32) -> impl IntoElement {
+pub(crate) fn trefoil(side: f32, color: u32) -> impl IntoElement {
     static STRANDS: std::sync::OnceLock<Vec<Vec<[f32; 2]>>> = std::sync::OnceLock::new();
     canvas(
         |_, _, _| {},
