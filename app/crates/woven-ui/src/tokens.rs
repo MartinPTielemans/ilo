@@ -150,7 +150,7 @@ pub mod radius {
     pub const NEED: f32 = 26.;
     pub const FRAME: f32 = 14.;
     pub const CARD: f32 = 16.;
-    pub const SHEET: f32 = 24.;
+    pub const SHEET: f32 = 22.;
     pub const ICON: f32 = 4.5;
 }
 
@@ -162,7 +162,7 @@ pub mod space {
     pub const DETACHED: f32 = 8.;
     pub const PEEK_INSET: f32 = 24.;
     pub const PEEK_BAR: f32 = 8.;
-    pub const SHEET_INSET: f32 = 8.;
+    pub const SHEET_INSET: f32 = 12.;
     pub const FLOAT: f32 = 16.;
     pub const CELL_PAD: f32 = 9.;
     pub const CELL_GAP: f32 = 9.;
@@ -203,7 +203,6 @@ pub mod size {
     pub const SPACE_HEADER: f32 = 46.;
     pub const SHEET_TOP: f32 = 28.;
     pub const TRAFFIC_LIGHTS: f32 = 52.;
-    pub const DOWNLOAD_PILL: f32 = 76.;
     pub const SHADOW_ROOM: f32 = 12.;
     pub const RIBBON: f32 = 44.;
     pub const NEED: f32 = 60.;
@@ -237,7 +236,7 @@ pub mod motion {
     pub const FADE: Duration = Duration::from_millis(150);
     pub const MORPH: Duration = Duration::from_millis(420);
     pub const EASE: (f32, f32, f32, f32) = (0.32, 0.72, 0., 1.);
-    pub const EDGE: f32 = 8.;
+    pub const EDGE: f32 = 12.;
 
     pub fn ease(t: f32) -> f32 {
         let (x1, y1, x2, y2) = EASE;

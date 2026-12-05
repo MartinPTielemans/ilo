@@ -2,43 +2,35 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, BoxShadow, Context, FocusHandle, Focusable, FontWeight, KeyDownEvent, Render,
-    SharedString, Window, WindowAppearance, div, point, prelude::*, px, rgba,
+    AnyElement, App, BoxShadow, Context, Div, FocusHandle, Focusable, FontWeight, KeyDownEvent,
+    Render, SharedString, Window, WindowAppearance, div, linear_color_stop, linear_gradient, point,
+    prelude::*, px, rgba,
 };
 
-use crate::cell::{Cell, line, monogram};
-use crate::icon::Icon;
-use crate::layout::Rect;
-use crate::model::{self, AgentState, AgentSummary, SpaceSummary as Space, TabInfo};
-use crate::tokens::{Theme, radius, size, space, text};
+use crate::cell::{Cell, Look, line};
+use crate::glass;
+use crate::icon::{Icon, icon};
+use crate::model::{AgentState, AgentSummary, SpaceSummary as Space};
+use crate::sheet::noted;
+use crate::tokens::{Theme, radius, size, text};
 
-pub const FRAME_WIDTH: f32 = 1440.;
-pub const FRAME_HEIGHT: f32 = 900.;
-pub const FRONT_WIDTH: f32 = 688.;
-pub const SIDE_WIDTH: f32 = 440.;
-pub const WINDOW_GAP: f32 = 44.;
-pub const FRONT_TOP: f32 = 122.;
-pub const ASPECT: f32 = 0.625;
-pub const LABEL_TOP: f32 = 20.;
-pub const FRONT_NAME: f32 = 17.;
-pub const SIDE_NAME: f32 = 14.;
-pub const DOTS_HEIGHT: f32 = 30.;
-pub const DOTS_BOTTOM: f32 = 34.;
-pub const DOT: f32 = 8.;
-pub const DOT_FRONT: f32 = 20.;
+pub const PAD_Y: f32 = 36.;
+pub const PAD_X: f32 = 56.;
+pub const SECTION_GAP: f32 = 24.;
+pub const HEADER: f32 = 36.;
+pub const FILTER_WIDTH: f32 = 320.;
+pub const NEW_SPACE: f32 = 34.;
+pub const MARK: f32 = 22.;
+pub const COLUMNS: usize = 3;
+pub const ROWS: usize = 2;
+pub const GRID_GAP: f32 = 18.;
+pub const CARD_RADIUS: f32 = 18.;
+pub const CARD_PAD: f32 = 16.;
+pub const WELL_RADIUS: f32 = 11.;
+pub const RING: f32 = 1.5;
+pub const CARD_MIN: f32 = 140.;
 pub const AGENT_WIDTH: f32 = 220.;
-pub const AGENTS_TOP: f32 = 40.;
-pub const STRIP_TABS: usize = 8;
-
-pub fn strip_of(space: &Space) -> (Vec<&TabInfo>, Vec<&TabInfo>) {
-    let pinned: Vec<&TabInfo> = space.tabs.iter().filter(|tab| tab.pinned).collect();
-    let room = STRIP_TABS.saturating_sub(pinned.len());
-    let open = (space.tabs.iter())
-        .filter(|tab| !tab.pinned)
-        .take(room)
-        .collect();
-    (pinned.into_iter().take(STRIP_TABS).collect(), open)
-}
+pub const FILTER_KEYS: &str = "⌘⇧S";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Focus {
@@ -65,6 +57,7 @@ pub struct Stage {
     agents: Vec<AgentSummary>,
     came_from: u64,
     focus: Focus,
+    filter: String,
     renaming: Option<(u64, String)>,
     creating: Option<String>,
     deleted: Option<(Space, usize)>,
@@ -78,6 +71,7 @@ impl Stage {
             came_from: current,
             spaces,
             agents,
+            filter: String::new(),
             renaming: None,
             creating: None,
             deleted: None,
@@ -94,6 +88,17 @@ impl Stage {
 
     pub fn came_from(&self) -> u64 {
         self.came_from
+    }
+
+    pub fn filter(&self) -> &str {
+        &self.filter
+    }
+
+    pub fn shown(&self) -> Vec<usize> {
+        let query = self.filter.trim().to_lowercase();
+        (0..self.spaces.len())
+            .filter(|&at| query.is_empty() || self.spaces[at].name.to_lowercase().contains(&query))
+            .collect()
     }
 
     pub fn renaming(&self) -> Option<(u64, &str)> {
@@ -162,17 +167,39 @@ impl Stage {
         }
     }
 
+    fn home(&self) -> Focus {
+        (self.spaces.iter())
+            .position(|space| space.id == self.came_from)
+            .map_or(Focus::New, Focus::Space)
+    }
+
+    fn first_shown(&self) -> Focus {
+        self.shown()
+            .first()
+            .map_or(Focus::New, |&at| Focus::Space(at))
+    }
+
+    pub fn type_filter(&mut self, typed: &str) {
+        let before = self.filter.len();
+        self.filter
+            .extend(typed.chars().filter(|c| !c.is_control()));
+        if self.filter.len() != before {
+            self.focus = self.first_shown();
+        }
+    }
+
     pub fn step(&mut self, by: isize) {
+        let shown = self.shown();
         self.focus = match self.focus {
-            Focus::Space(at) => {
-                let last = self.spaces.len() as isize;
-                match (at as isize + by).clamp(0, last) {
-                    to if to == last => Focus::New,
-                    to => Focus::Space(to as usize),
+            Focus::Space(at) => match shown.iter().position(|&each| each == at) {
+                Some(place) => {
+                    let to = (place as isize + by).max(0) as usize;
+                    shown.get(to).map_or(Focus::New, |&at| Focus::Space(at))
                 }
-            }
-            Focus::New => match by < 0 && !self.spaces.is_empty() {
-                true => Focus::Space((self.spaces.len() as isize + by).max(0) as usize),
+                None => self.first_shown(),
+            },
+            Focus::New => match by < 0 && !shown.is_empty() {
+                true => Focus::Space(shown[(shown.len() as isize + by).max(0) as usize]),
                 false => Focus::New,
             },
             Focus::Agent(at) => {
@@ -183,17 +210,24 @@ impl Stage {
     }
 
     pub fn up(&mut self) {
-        if !self.active_agents().is_empty() && !matches!(self.focus, Focus::Agent(_)) {
-            self.focus = Focus::Agent(0);
+        let top = match self.focus {
+            Focus::Agent(_) => return,
+            Focus::Space(at) => (self.shown().iter())
+                .position(|&each| each == at)
+                .is_none_or(|place| place < COLUMNS),
+            Focus::New => self.shown().is_empty(),
+        };
+        match top {
+            true if !self.active_agents().is_empty() => self.focus = Focus::Agent(0),
+            true => {}
+            false => self.step(-(COLUMNS as isize)),
         }
     }
 
     pub fn down(&mut self) {
-        if matches!(self.focus, Focus::Agent(_)) {
-            self.focus = match self.spaces.iter().position(|s| s.id == self.came_from) {
-                Some(at) => Focus::Space(at),
-                None => Focus::New,
-            };
+        match self.focus {
+            Focus::Agent(_) => self.focus = self.home(),
+            _ => self.step(COLUMNS as isize),
         }
     }
 
@@ -224,13 +258,15 @@ impl Stage {
     }
 
     pub fn escape(&mut self) -> Option<Command> {
-        if self.creating.take().is_some() {
+        if self.creating.take().is_some() || self.renaming.take().is_some() {
             return None;
         }
-        match self.renaming.take() {
-            Some(_) => None,
-            None => Some(Command::Leave),
+        if !self.filter.is_empty() {
+            self.filter.clear();
+            self.focus = self.home();
+            return None;
         }
+        Some(Command::Leave)
     }
 
     pub fn start_rename(&mut self, id: u64) {
@@ -326,10 +362,20 @@ impl Stage {
                     return self.delete(id);
                 }
             }
+            ("backspace", false) => {
+                if self.filter.pop().is_some() {
+                    self.focus = self.first_shown();
+                }
+            }
             ("z", true) => return self.undo_delete(),
             ("n", true) => {
                 self.start_create();
                 return None;
+            }
+            (_, false) => {
+                if let Some(typed) = typed {
+                    self.type_filter(typed);
+                }
             }
             _ => {}
         }
@@ -337,49 +383,50 @@ impl Stage {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Placed {
-    pub rect: Rect,
-    pub front: bool,
-    pub name_size: f32,
+pub fn card_height(grid_height: f32) -> f32 {
+    ((grid_height - (ROWS - 1) as f32 * GRID_GAP) / ROWS as f32).max(CARD_MIN)
 }
 
-pub fn scale(viewport_width: f32, viewport_height: f32) -> f32 {
-    (viewport_width / FRAME_WIDTH)
-        .min(viewport_height / FRAME_HEIGHT)
-        .max(0.25)
-}
-
-pub fn place(
-    slot: usize,
-    front: usize,
-    viewport_width: f32,
-    viewport_height: f32,
-) -> Option<Placed> {
-    let k = scale(viewport_width, viewport_height);
-    let centre = viewport_width / 2.;
-    let away = slot as isize - front as isize;
-    let (width, x, y, name) = match away.unsigned_abs() {
-        0 => (FRONT_WIDTH, centre, FRONT_TOP, FRONT_NAME),
-        1 => {
-            let step = FRONT_WIDTH / 2. + WINDOW_GAP + SIDE_WIDTH / 2.;
-            let side = away.signum() as f32;
-            let top = FRONT_TOP + (FRONT_WIDTH - SIDE_WIDTH) * ASPECT / 2.;
-            (SIDE_WIDTH, centre + side * step * k, top, SIDE_NAME)
-        }
-        _ => return None,
+pub fn count_line(space: &Space, active: bool) -> String {
+    let tabs = match space.tabs.len() {
+        1 => "1 tab".to_string(),
+        tabs => format!("{tabs} tabs"),
     };
-    let width = width * k;
-    Some(Placed {
-        rect: Rect {
-            x: x - width / 2.,
-            y: y * k,
-            width,
-            height: width * ASPECT,
-        },
-        front: away == 0,
-        name_size: name,
-    })
+    match active {
+        true => format!("{tabs} · Active"),
+        false => tabs,
+    }
+}
+
+pub fn preview_line(space: &Space) -> String {
+    match space.tabs.is_empty() {
+        true => "No open tabs".to_string(),
+        false => (space.tabs.iter())
+            .map(|tab| tab.title.as_ref())
+            .collect::<Vec<_>>()
+            .join(" · "),
+    }
+}
+
+fn glass_card(theme: &'static Theme, corner: f32, ring: Option<u32>) -> Div {
+    let mut shadows = glass::shadows(theme);
+    if let Some(color) = ring {
+        shadows.push(BoxShadow {
+            color: rgba(color).into(),
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(0.),
+            spread_radius: px(RING),
+            inset: false,
+        });
+    }
+    div()
+        .rounded(px(corner))
+        .bg(linear_gradient(
+            155.,
+            linear_color_stop(rgba(theme.glass_top), 0.),
+            linear_color_stop(rgba(theme.glass_bottom), 1.),
+        ))
+        .shadow(shadows)
 }
 
 pub trait StageHost {
@@ -431,344 +478,348 @@ impl StageView {
         cx.stop_propagation();
     }
 
-    fn window(
-        &self,
-        theme: &'static Theme,
-        slot: usize,
-        placed: Placed,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
-        let space = self.stage.spaces.get(slot);
-        let rect = placed.rect;
-        let corner = rect.width * 0.021;
-        let picture = div()
-            .relative()
-            .w(px(rect.width))
-            .h(px(rect.height))
-            .rounded(px(corner))
-            .overflow_hidden()
-            .flex()
-            .items_center()
-            .justify_center();
-        let picture = match space {
-            Some(space) => picture
-                .bg(rgba(theme.lift))
-                .shadow(vec![
-                    line(theme.lift_line),
-                    BoxShadow {
-                        color: rgba(theme.glass_shadow).into(),
-                        offset: point(px(0.), px(34.)),
-                        blur_radius: px(90.),
-                        spread_radius: px(0.),
-                        inset: false,
-                    },
-                ])
-                .child(miniature(theme, space, placed.front)),
-            None => match self.stage.creating() {
-                Some(draft) => {
-                    let badge = match draft.trim().is_empty() {
-                        true => "+".to_string(),
-                        false => model::monogram(draft).to_string(),
-                    };
-                    let field_text: SharedString = match draft.is_empty() {
-                        true => "Name your Space".into(),
-                        false => format!("{draft}|").into(),
-                    };
-                    let field_ink = match draft.is_empty() {
-                        true => theme.ink3,
-                        false => theme.ink,
-                    };
-                    picture
-                        .bg(rgba(theme.lift))
-                        .shadow(vec![line(theme.lift_line)])
-                        .child(
-                            div()
-                                .w(px(300.))
-                                .flex()
-                                .flex_col()
-                                .items_center()
-                                .gap(px(14.))
-                                .child(
-                                    div()
-                                        .size(px(48.))
-                                        .rounded(px(radius::CARD))
-                                        .bg(rgba(theme.fill2))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .text_size(px(text::SPACE + 4.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgba(theme.ink))
-                                        .child(badge),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(text::SPACE))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgba(theme.ink))
-                                        .child("New Space"),
-                                )
-                                .child(
-                                    div()
-                                        .w_full()
-                                        .h(px(38.))
-                                        .px(px(14.))
-                                        .rounded(px(radius::CELL))
-                                        .bg(rgba(theme.well))
-                                        .shadow(vec![line(theme.well_line)])
-                                        .flex()
-                                        .items_center()
-                                        .text_size(px(text::LABEL + 1.))
-                                        .text_color(rgba(field_ink))
-                                        .child(field_text),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(8.))
-                                        .child(
-                                            div()
-                                                .id("woven-stage-cancel-new")
-                                                .h(px(size::BUTTON))
-                                                .px(px(14.))
-                                                .rounded(px(radius::PILL))
-                                                .bg(rgba(theme.fill))
-                                                .hover(|b| b.bg(rgba(theme.fill2)))
-                                                .flex()
-                                                .items_center()
-                                                .text_size(px(text::LABEL))
-                                                .text_color(rgba(theme.ink2))
-                                                .child("Cancel")
-                                                .on_click(cx.listener(|view, _, _, cx| {
-                                                    cx.stop_propagation();
-                                                    view.stage.escape();
-                                                    cx.notify();
-                                                })),
-                                        )
-                                        .child(
-                                            div()
-                                                .id("woven-stage-confirm-new")
-                                                .h(px(size::BUTTON))
-                                                .px(px(16.))
-                                                .rounded(px(radius::PILL))
-                                                .bg(rgba(theme.button))
-                                                .flex()
-                                                .items_center()
-                                                .text_size(px(text::LABEL))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(rgba(theme.button_ink))
-                                                .child("Create Space")
-                                                .on_click(cx.listener(|view, _, _, cx| {
-                                                    cx.stop_propagation();
-                                                    let out = view.stage.commit_create();
-                                                    view.run(out, cx);
-                                                })),
-                                        ),
-                                ),
-                        )
-                }
-                None => picture
-                    .bg(rgba(theme.well))
-                    .shadow(vec![line(theme.well_line)])
-                    .child(
-                        div()
-                            .size(px(44.))
-                            .rounded_full()
-                            .bg(rgba(theme.fill))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_size(px(text::SPACE))
-                            .text_color(rgba(theme.ink2))
-                            .child("+"),
-                    ),
-            },
+    fn header(&self, theme: &'static Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let count = self.stage.spaces.len();
+        let typed = self.stage.filter();
+        let (words, ink): (SharedString, u32) = match typed.is_empty() {
+            true => (format!("Filter {count} Spaces…").into(), theme.ink3),
+            false => (format!("{typed}|").into(), theme.ink),
         };
-        let picture = match placed.front {
-            true => picture,
-            false => picture.child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full()
-                    .bg(rgba(theme.fill2)),
-            ),
-        };
-        let name_ink = match (space.is_some(), placed.front) {
-            (false, _) => theme.ink3,
-            (true, true) => theme.ink,
-            (true, false) => theme.ink2,
-        };
-        let renaming = self.stage.renaming();
-        let label: SharedString = match (space, renaming) {
-            (Some(space), Some((id, draft))) if id == space.id => format!("{draft}|").into(),
-            (Some(space), _) => space.name.to_string().into(),
-            (None, _) => "New Space".into(),
-        };
-        let focus = match space {
-            Some(_) => Focus::Space(slot),
-            None => Focus::New,
-        };
-        let id = space.map(|space| space.id);
-        let name = div()
-            .id(("woven-stage-name", slot))
-            .h(px(24.))
+        noted("Spaces");
+        let title = div()
             .flex()
             .items_center()
             .gap(px(10.))
-            .text_size(px(placed.name_size))
-            .font_weight(match space {
-                Some(_) => FontWeight::SEMIBOLD,
-                None => FontWeight::MEDIUM,
-            })
-            .text_color(rgba(name_ink))
-            .when_some(space, |name, space| {
-                name.child(monogram(theme, 22., model::monogram(&space.name)))
-            })
-            .child(label)
-            .when_some(space, |name, space| {
-                let tabs = space.tabs.len();
-                let count = match tabs {
-                    1 => "1 tab".to_string(),
-                    tabs => format!("{tabs} tabs"),
-                };
-                name.child(
-                    div()
-                        .text_size(px(text::CUE))
-                        .font_weight(FontWeight::NORMAL)
-                        .text_color(rgba(theme.ink3))
-                        .child(SharedString::from(format!("{} · {count}", space.profile))),
-                )
-            })
-            .when_some(id, |name, id| {
-                name.on_click(cx.listener(move |view, _, _, cx| {
-                    view.stage.start_rename(id);
-                    cx.notify();
-                }))
-            });
-        div()
-            .id(("woven-stage-window", slot))
-            .absolute()
-            .left(px(rect.x))
-            .top(px(rect.y))
-            .w(px(rect.width))
+            .child(crate::settings::trefoil(MARK, theme.ink))
+            .child(
+                div()
+                    .text_size(px(16.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgba(theme.ink))
+                    .child("Spaces"),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgba(theme.ink3))
+                    .child(format!("{count} total")),
+            );
+        let filter = glass_card(theme, HEADER / 2., None)
+            .id("woven-stage-filter")
+            .flex_none()
+            .w(px(FILTER_WIDTH))
+            .h(px(HEADER))
+            .px(px(14.))
             .flex()
-            .flex_col()
             .items_center()
+            .gap(px(8.))
+            .text_size(px(12.5))
+            .text_color(rgba(ink))
+            .child(icon(Icon::Search, 13., theme.ink3))
+            .child(div().flex_1().min_w_0().truncate().child(words))
             .child(
                 div()
-                    .id(("woven-stage-picture", slot))
-                    .when(self.stage.focus == focus, |picture| {
-                        picture
-                            .rounded(px(corner + 3.))
-                            .p(px(3.))
-                            .bg(rgba(theme.fill2))
-                    })
-                    .child(picture)
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        if focus == Focus::New {
-                            if view.stage.creating().is_none() {
-                                view.stage.start_create();
-                                cx.notify();
-                            }
-                            return;
-                        }
-                        view.stage.point_at(focus);
-                        let out = view.stage.choose();
-                        view.run(out, cx);
-                    })),
-            )
-            .child(
-                div()
-                    .pt(px(LABEL_TOP))
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(9.))
-                    .child(name)
-                    .when_some(space, |label, space| label.child(strip(theme, space))),
-            )
-            .into_any_element()
-    }
-
-    fn dots(
-        &self,
-        theme: &'static Theme,
-        viewport_height: f32,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
-        let front = self.stage.front();
-        let count = self.stage.spaces.len();
-        div()
-            .absolute()
-            .left_0()
-            .w_full()
-            .top(px(viewport_height - DOTS_BOTTOM - DOTS_HEIGHT))
+                    .flex_none()
+                    .font_family("Menlo")
+                    .text_size(px(10.5))
+                    .text_color(rgba(theme.ink3))
+                    .child(FILTER_KEYS),
+            );
+        let on_new = self.stage.focus == Focus::New && self.stage.creating().is_none();
+        noted("New Space");
+        let new_space = glass_card(theme, NEW_SPACE / 2., on_new.then_some(theme.ink3))
+            .id("woven-stage-add")
+            .flex_none()
+            .h(px(NEW_SPACE))
+            .px(px(13.))
             .flex()
-            .justify_center()
+            .items_center()
+            .gap(px(6.))
+            .text_size(px(12.5))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(rgba(theme.ink))
+            .child(icon(Icon::Plus, 12., theme.ink))
+            .child("New Space")
+            .on_click(cx.listener(|view, _, _, cx| {
+                view.stage.start_create();
+                cx.notify();
+            }));
+        let undo = self.stage.can_undo().then(|| {
+            noted("Undo");
+            glass_card(theme, NEW_SPACE / 2., None)
+                .id("woven-stage-undo")
+                .flex_none()
+                .h(px(NEW_SPACE))
+                .px(px(13.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_size(px(12.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgba(theme.ink2))
+                .child("Undo")
+                .child(
+                    div()
+                        .font_family("Menlo")
+                        .text_size(px(10.5))
+                        .text_color(rgba(theme.ink3))
+                        .child("⌘Z"),
+                )
+                .on_click(cx.listener(|view, _, _, cx| {
+                    let out = view.stage.undo_delete();
+                    view.run(out, cx);
+                }))
+        });
+        div()
+            .flex_none()
+            .h(px(HEADER))
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(title)
+            .child(filter)
             .child(
                 div()
-                    .id("woven-stage-dots")
-                    .h(px(DOTS_HEIGHT))
-                    .pl(px(13.))
-                    .pr(px(6.))
-                    .rounded(px(DOTS_HEIGHT / 2.))
-                    .bg(rgba(theme.glass_solid))
-                    .shadow(vec![line(theme.glass_line)])
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .children((0..count).map(|at| {
-                        div()
-                            .id(("woven-stage-dot", at))
-                            .flex_none()
-                            .h(px(DOT))
-                            .w(px(match at == front {
-                                true => DOT_FRONT,
-                                false => DOT,
-                            }))
-                            .rounded(px(DOT / 2.))
-                            .bg(rgba(match at == front {
-                                true => theme.ink2,
-                                false => theme.ink4,
-                            }))
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                view.stage.point_at(Focus::Space(at));
-                                cx.notify();
-                            }))
-                    }))
-                    .child(div().flex_none().w(px(0.5)).h(px(12.)).bg(rgba(theme.hair)))
+                    .children(undo)
+                    .child(new_space),
+            )
+    }
+
+    fn card(
+        &self,
+        theme: &'static Theme,
+        at: usize,
+        height: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let space = &self.stage.spaces[at];
+        let active = space.id == self.stage.came_from;
+        let focused = self.stage.focus == Focus::Space(at);
+        let ring = match (active, focused) {
+            (true, _) => Some(theme.ink),
+            (false, true) => Some(theme.ink3),
+            (false, false) => None,
+        };
+        let name: SharedString = match self.stage.renaming() {
+            Some((id, draft)) if id == space.id => format!("{draft}|").into(),
+            _ => space.name.to_string().into(),
+        };
+        noted(&space.name);
+        let id = space.id;
+        glass_card(theme, CARD_RADIUS, ring)
+            .id(("woven-stage-card", at))
+            .flex_1()
+            .min_w_0()
+            .h(px(height))
+            .p(px(CARD_PAD))
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
                     .child(
                         div()
-                            .id("woven-stage-add")
-                            .size(px(22.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_color(rgba(theme.ink2))
-                            .child("+")
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.stage.start_create();
+                            .id(("woven-stage-name", at))
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba(theme.ink))
+                            .child(name)
+                            .on_click(cx.listener(move |view, _, _, cx| {
+                                cx.stop_propagation();
+                                view.stage.start_rename(id);
                                 cx.notify();
                             })),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(11.5))
+                            .text_color(rgba(theme.ink3))
+                            .child(count_line(space, active)),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .rounded(px(WELL_RADIUS))
+                    .bg(rgba(theme.fill))
+                    .shadow(vec![line(theme.hair)])
+                    .p(px(14.))
+                    .flex()
+                    .items_end()
+                    .text_size(px(12.))
+                    .text_color(rgba(theme.ink3))
+                    .child(div().line_clamp(3).child(preview_line(space))),
+            )
+            .on_click(cx.listener(move |view, _, _, cx| {
+                view.stage.point_at(Focus::Space(at));
+                let out = view.stage.choose();
+                view.run(out, cx);
+            }))
+            .into_any_element()
+    }
+
+    fn create_card(
+        &self,
+        theme: &'static Theme,
+        draft: &str,
+        height: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (words, ink): (SharedString, u32) = match draft.is_empty() {
+            true => ("Name your Space".into(), theme.ink3),
+            false => (format!("{draft}|").into(), theme.ink),
+        };
+        let pill = |id: &'static str, label: &'static str| {
+            noted(label);
+            div()
+                .id(id)
+                .h(px(size::BUTTON))
+                .px(px(14.))
+                .rounded(px(radius::PILL))
+                .flex()
+                .items_center()
+                .text_size(px(text::LABEL))
+                .child(label)
+        };
+        glass_card(theme, CARD_RADIUS, Some(theme.ink))
+            .id("woven-stage-new")
+            .flex_1()
+            .min_w_0()
+            .h(px(height))
+            .p(px(CARD_PAD))
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgba(theme.ink))
+                    .child("New Space"),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .rounded(px(WELL_RADIUS))
+                    .bg(rgba(theme.fill))
+                    .shadow(vec![line(theme.hair)])
+                    .p(px(14.))
+                    .flex()
+                    .flex_col()
+                    .justify_end()
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .h(px(size::BUTTON))
+                            .px(px(12.))
+                            .rounded(px(radius::CELL))
+                            .bg(rgba(theme.well))
+                            .shadow(vec![line(theme.well_line)])
+                            .flex()
+                            .items_center()
+                            .text_size(px(text::LABEL))
+                            .text_color(rgba(ink))
+                            .child(words),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .justify_end()
+                            .gap(px(8.))
+                            .child(
+                                pill("woven-stage-cancel-new", "Cancel")
+                                    .text_color(rgba(theme.ink2))
+                                    .hover(|b| b.bg(rgba(theme.fill2)))
+                                    .on_click(cx.listener(|view, _, _, cx| {
+                                        cx.stop_propagation();
+                                        view.stage.escape();
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                pill("woven-stage-confirm-new", "Create Space")
+                                    .bg(rgba(theme.button))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgba(theme.button_ink))
+                                    .on_click(cx.listener(|view, _, _, cx| {
+                                        cx.stop_propagation();
+                                        let out = view.stage.commit_create();
+                                        view.run(out, cx);
+                                    })),
+                            ),
                     ),
             )
             .into_any_element()
     }
 
-    fn agents(
+    fn grid(
         &self,
         theme: &'static Theme,
-        viewport_width: f32,
+        grid_height: f32,
         cx: &mut Context<Self>,
-    ) -> Option<gpui::AnyElement> {
+    ) -> impl IntoElement + use<> {
+        let height = card_height(grid_height);
+        let shown = self.stage.shown();
+        let mut cards: Vec<AnyElement> = (shown.iter())
+            .map(|&at| self.card(theme, at, height, cx))
+            .collect();
+        if let Some(draft) = self.stage.creating() {
+            cards.push(self.create_card(theme, draft, height, cx));
+        }
+        let empty = cards.is_empty().then(|| {
+            div()
+                .pt(px(40.))
+                .flex()
+                .justify_center()
+                .text_size(px(text::LABEL))
+                .text_color(rgba(theme.ink3))
+                .child(format!("No Spaces match “{}”", self.stage.filter()))
+        });
+        let mut rows = Vec::new();
+        let mut cards = cards.into_iter().peekable();
+        while cards.peek().is_some() {
+            let row: Vec<AnyElement> = cards.by_ref().take(COLUMNS).collect();
+            let room = COLUMNS - row.len();
+            rows.push(
+                div()
+                    .flex_none()
+                    .flex()
+                    .gap(px(GRID_GAP))
+                    .children(row)
+                    .children((0..room).map(|_| div().flex_1().min_w_0())),
+            );
+        }
+        div()
+            .id("woven-stage-grid")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(px(GRID_GAP))
+            .children(rows)
+            .children(empty)
+    }
+
+    fn agents(&self, theme: &'static Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let active = self.stage.active_agents();
         if active.is_empty() {
             return None;
         }
-        let width = active.len() as f32 * (AGENT_WIDTH + space::GRID_GAP) - space::GRID_GAP;
         let focus = self.stage.focus;
         let cells: Vec<Cell> = (active.iter().enumerate())
             .map(|(at, agent)| {
@@ -791,8 +842,8 @@ impl StageView {
                 )
                 .cue(cue, color)
                 .look(match focus == Focus::Agent(at) {
-                    true => crate::cell::Look::Lifted,
-                    false => crate::cell::Look::Well,
+                    true => Look::Lifted,
+                    false => Look::Well,
                 })
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.stage.point_at(Focus::Agent(at));
@@ -802,94 +853,13 @@ impl StageView {
             .collect();
         Some(
             div()
-                .absolute()
-                .top(px(AGENTS_TOP))
-                .left(px((viewport_width - width) / 2.))
+                .flex_none()
                 .flex()
-                .gap(px(space::GRID_GAP))
+                .gap(px(8.))
                 .children(cells)
                 .into_any_element(),
         )
     }
-}
-
-fn miniature(theme: &'static Theme, space: &Space, front: bool) -> impl IntoElement {
-    let shown = space.shown();
-    let title: SharedString =
-        shown.map_or("Empty Space".into(), |tab| tab.title.to_string().into());
-    let host: SharedString =
-        shown.map_or("No open tabs yet".into(), |tab| host_of(&tab.url).into());
-    let letter = match shown {
-        Some(_) => model::monogram(&title),
-        None => model::monogram(&space.name),
-    };
-    let icon = match front {
-        true => 44.,
-        false => 32.,
-    };
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(space::CELL_GAP))
-        .px(px(space::SHEET_PAD))
-        .child(monogram(theme, icon, letter))
-        .child(
-            div()
-                .max_w(px(FRONT_WIDTH / 2.))
-                .truncate()
-                .text_size(px(text::SPACE))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgba(theme.ink))
-                .child(title),
-        )
-        .child(
-            div()
-                .text_size(px(text::CUE))
-                .text_color(rgba(theme.ink3))
-                .child(host),
-        )
-}
-
-fn strip(theme: &'static Theme, space: &Space) -> impl IntoElement {
-    let (kept, open) = strip_of(space);
-    let tile = |tab: &TabInfo| {
-        div()
-            .flex_none()
-            .size(px(24.))
-            .rounded(px(8.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .when(tab.id == space.selected, |tile| {
-                tile.bg(rgba(theme.lift))
-                    .shadow(vec![line(theme.lift_line)])
-            })
-            .child(monogram(theme, size::ICON, model::monogram(&tab.title)))
-    };
-    let divider = !kept.is_empty() && !open.is_empty();
-    div()
-        .flex()
-        .items_center()
-        .gap(px(1.))
-        .children(kept.into_iter().map(tile))
-        .when(divider, |strip| {
-            strip.child(
-                div()
-                    .flex_none()
-                    .w(px(0.5))
-                    .h(px(14.))
-                    .mx(px(7.))
-                    .bg(rgba(theme.hair)),
-            )
-        })
-        .children(open.into_iter().map(tile))
-}
-
-pub fn host_of(url: &str) -> &str {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-    host.strip_prefix("www.").unwrap_or(host)
 }
 
 impl Focusable for StageView {
@@ -905,14 +875,13 @@ impl Render for StageView {
             WindowAppearance::Dark | WindowAppearance::VibrantDark
         );
         let theme = Theme::of(dark);
-        let viewport = window.viewport_size();
-        let (width, height): (f32, f32) = (viewport.width.into(), viewport.height.into());
-        let front = self.stage.front();
-        let windows: Vec<gpui::AnyElement> = (0..=self.stage.spaces.len())
-            .filter_map(|slot| Some((slot, place(slot, front, width, height)?)))
-            .map(|(slot, placed)| self.window(theme, slot, placed, cx))
-            .collect();
-        let agents = self.agents(theme, width, cx);
+        let height: f32 = window.viewport_size().height.into();
+        let agents = self.agents(theme, cx);
+        let agents_room = match agents.is_some() {
+            true => size::CELL + SECTION_GAP,
+            false => 0.,
+        };
+        let grid_height = height - 2. * PAD_Y - HEADER - SECTION_GAP - agents_room;
         div()
             .id("woven-stage")
             .track_focus(&self.focus_handle)
@@ -920,10 +889,15 @@ impl Render for StageView {
             .relative()
             .bg(rgba(theme.glass_solid))
             .rounded(px(radius::SHEET))
+            .px(px(PAD_X))
+            .py(px(PAD_Y))
+            .flex()
+            .flex_col()
+            .gap(px(SECTION_GAP))
             .on_key_down(cx.listener(Self::key_down))
+            .child(self.header(theme, cx))
             .children(agents)
-            .children(windows)
-            .child(self.dots(theme, height, cx))
+            .child(self.grid(theme, grid_height, cx))
     }
 }
 
@@ -934,6 +908,7 @@ mod tests {
     use gpui::{TestAppContext, VisualTestContext};
 
     use super::*;
+    use crate::model::TabInfo;
 
     fn tab(id: u64, title: &str, url: &str, pinned: bool) -> TabInfo {
         TabInfo {
@@ -965,6 +940,12 @@ mod tests {
         ]
     }
 
+    fn many(count: u64) -> Vec<Space> {
+        (1..=count)
+            .map(|id| space(id, &format!("Space {id}"), "Personal"))
+            .collect()
+    }
+
     fn agent(name: &str, state: AgentState) -> AgentSummary {
         AgentSummary {
             site: "rail.example".into(),
@@ -982,7 +963,7 @@ mod tests {
     }
 
     #[test]
-    fn arrows_walk_the_spaces_and_end_on_the_new_space_window() {
+    fn arrows_walk_the_spaces_and_end_on_the_new_space_button() {
         let mut stage = Stage::new(spaces(), 1, Vec::new());
         stage.key("left", false, None);
         assert_eq!(stage.focus(), Focus::Space(0), "the first Space holds");
@@ -995,6 +976,47 @@ mod tests {
         assert_eq!(stage.focus(), Focus::New, "nothing lies past New");
         stage.key("left", false, None);
         assert_eq!(stage.focus(), Focus::Space(2));
+    }
+
+    #[test]
+    fn up_and_down_move_a_whole_row_of_the_three_column_grid() {
+        let mut stage = Stage::new(many(8), 2, Vec::new());
+        assert_eq!(stage.focus(), Focus::Space(1));
+        stage.key("down", false, None);
+        assert_eq!(stage.focus(), Focus::Space(4));
+        stage.key("down", false, None);
+        assert_eq!(stage.focus(), Focus::Space(7));
+        stage.key("down", false, None);
+        assert_eq!(stage.focus(), Focus::New, "past the last row is New Space");
+        stage.key("up", false, None);
+        assert_eq!(stage.focus(), Focus::Space(5));
+        stage.key("up", false, None);
+        stage.key("up", false, None);
+        assert_eq!(stage.focus(), Focus::Space(2), "the top row holds");
+    }
+
+    #[test]
+    fn typing_filters_the_grid_and_escape_clears_it_before_leaving() {
+        let mut stage = Stage::new(spaces(), 1, Vec::new());
+        assert_eq!(stage.key("r", false, Some("r")), None);
+        assert_eq!(stage.key("e", false, Some("es")), None);
+        assert_eq!(stage.filter(), "res");
+        assert_eq!(stage.shown(), [2]);
+        assert_eq!(
+            stage.focus(),
+            Focus::Space(2),
+            "the first match takes focus"
+        );
+        assert_eq!(stage.key("enter", false, None), Some(Command::Enter(3)));
+        stage.key("backspace", false, None);
+        assert_eq!(stage.filter(), "re");
+        assert_eq!(stage.key("escape", false, None), None);
+        assert_eq!(stage.filter(), "");
+        assert_eq!(stage.focus(), Focus::Space(0), "focus returns home");
+        assert_eq!(stage.key("escape", false, None), Some(Command::Leave));
+        stage.type_filter("zzz");
+        assert!(stage.shown().is_empty());
+        assert_eq!(stage.focus(), Focus::New);
     }
 
     #[test]
@@ -1121,44 +1143,32 @@ mod tests {
     }
 
     #[test]
-    fn a_space_strip_keeps_pinned_before_open_and_stops_at_eight() {
-        let mut busy = space(1, "Home", "Personal");
-        busy.tabs = (0..12)
-            .map(|id| tab(id, "Tab", "https://a.example", id < 3))
-            .collect();
-        let (kept, open) = strip_of(&busy);
-        assert_eq!(kept.len(), 3);
-        assert_eq!(open.len(), STRIP_TABS - 3);
-        assert!(open.iter().all(|tab| !tab.pinned));
+    fn a_card_counts_its_tabs_and_previews_their_titles() {
+        let home = space(1, "Home", "Personal");
+        assert_eq!(count_line(&home, true), "2 tabs · Active");
+        assert_eq!(count_line(&home, false), "2 tabs");
+        assert_eq!(preview_line(&home), "Mail · Docs");
+        let empty = Space::named(4, "Empty");
+        assert_eq!(count_line(&empty, false), "0 tabs");
+        assert_eq!(preview_line(&empty), "No open tabs");
     }
 
     #[test]
-    fn the_front_window_is_centred_and_its_neighbours_step_aside() {
-        let front = place(1, 1, FRAME_WIDTH, FRAME_HEIGHT).expect("front shown");
-        assert_eq!(front.rect.x, (FRAME_WIDTH - FRONT_WIDTH) / 2.);
-        assert_eq!((front.rect.y, front.rect.width), (FRONT_TOP, FRONT_WIDTH));
-        assert_eq!(front.rect.height, FRONT_WIDTH * ASPECT);
-        assert!(front.front);
-        let left = place(0, 1, FRAME_WIDTH, FRAME_HEIGHT).expect("left shown");
-        let right = place(2, 1, FRAME_WIDTH, FRAME_HEIGHT).expect("right shown");
-        assert_eq!(left.rect.width, SIDE_WIDTH);
-        assert_eq!(front.rect.x - left.rect.right(), WINDOW_GAP);
-        assert_eq!(right.rect.x - front.rect.right(), WINDOW_GAP);
-        assert_eq!(
-            left.rect.y + left.rect.height / 2.,
-            front.rect.y + front.rect.height / 2.,
-            "neighbours sit on the front window's middle"
-        );
-        assert!(place(3, 1, FRAME_WIDTH, FRAME_HEIGHT).is_none());
-        let half = place(1, 1, FRAME_WIDTH / 2., FRAME_HEIGHT / 2.).expect("front shown");
-        assert_eq!(half.rect.width, FRONT_WIDTH / 2.);
+    fn two_rows_of_cards_fill_the_grid_and_more_scroll() {
+        let grid = 900. - 2. * PAD_Y - HEADER - SECTION_GAP;
+        let card = card_height(grid);
+        assert_eq!(2. * card + GRID_GAP, grid);
+        assert_eq!(card_height(100.), CARD_MIN);
     }
 
-    #[test]
-    fn a_host_is_shown_without_scheme_or_www() {
-        assert_eq!(host_of("https://www.docs.example/a?b"), "docs.example");
-        assert_eq!(host_of("mail.example"), "mail.example");
-        assert_eq!(host_of(""), "");
+    fn drawn(label: &str, view: &gpui::Entity<StageView>, cx: &mut VisualTestContext) -> bool {
+        crate::button::BUILT.take();
+        view.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        crate::button::BUILT
+            .take()
+            .iter()
+            .any(|built| built == label)
     }
 
     #[derive(Default)]
@@ -1204,6 +1214,17 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_grid_draws_every_space_card_under_its_header(cx: &mut TestAppContext) {
+        let (view, _, cx) = open(cx, Vec::new());
+        for label in ["Spaces", "New Space", "Home", "Work", "Research"] {
+            assert!(drawn(label, &view, cx), "no {label}");
+        }
+        cx.simulate_keystrokes("w");
+        assert!(!drawn("Home", &view, cx), "the filter kept Home");
+        assert!(drawn("Work", &view, cx));
+    }
+
+    #[gpui::test]
     fn the_agent_row_renders_while_active_and_opens_its_agent(cx: &mut TestAppContext) {
         let (view, host, cx) = open(cx, vec![agent("claude", AgentState::Handoff)]);
         cx.simulate_keystrokes("up enter");
@@ -1223,6 +1244,7 @@ mod tests {
         let (view, host, cx) = open(cx, Vec::new());
         cx.simulate_keystrokes("cmd-backspace");
         assert_eq!(view.read_with(cx, |view, _| view.stage().spaces().len()), 2);
+        assert!(drawn("Undo", &view, cx));
         cx.simulate_keystrokes("cmd-z");
         assert_eq!(view.read_with(cx, |view, _| view.stage().spaces().len()), 3);
         assert_eq!(

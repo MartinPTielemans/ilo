@@ -1,34 +1,42 @@
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    Animation, AnimationExt, App, Context, FontWeight, MouseButton, MouseMoveEvent, Render,
-    Stateful, Task, Window, WindowAppearance, div, linear_color_stop, linear_gradient, prelude::*,
-    px, rgba,
+    Animation, AnimationExt, App, BoxShadow, Context, FocusHandle, FontWeight, KeyDownEvent,
+    MouseButton, MouseMoveEvent, Render, Stateful, Subscription, Task, Window, WindowAppearance,
+    div, linear_color_stop, linear_gradient, point, prelude::*, px, rgba,
 };
 
 use crate::agents_row::{Answer, Drawer};
-use crate::chrome::{Chrome, Dwell, Mode};
+use crate::chrome::{Chrome, Dwell, Mode, SHEET_RIGHT};
 use crate::corridor::{HoverCorridor, Verdict};
 use crate::drag::{Side, SplitDrag, Zone};
 use crate::glass;
 use crate::handoff::{Handoff, Move};
 use crate::icon::{Icon, icon};
 use crate::layout::{self, Ambient, Pt, Rect, Surface};
-use crate::model::{self, Snapshot};
+use crate::model::{self, AgentState, AgentSummary, Snapshot};
 use crate::sheet::{self, Tray};
-use crate::tokens::{Theme, motion, size, space, text};
+use crate::tokens::{Theme, motion, size, space};
 
 pub const DRAG_SLOP: f32 = 4.;
+pub const CARD_HOLD: Duration = Duration::from_secs(4);
+pub const TOAST_HOLD: Duration = Duration::from_secs(6);
+pub const TOAST_HINT: &str = "Hover edge or click to open";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SheetAction {
     PinTab(u64),
     CloseTab(u64),
+    DuplicateTab(u64),
+    FavoriteTab(u64),
+    MoveTab(u64, u64),
+    SplitTab(u64),
     NewTab,
+    NewSpace,
+    NewAgent,
     SwitchSpace(u64),
-    FindSpace,
     ToggleFolder(u64),
     OpenDownload(u64),
     Downloads,
@@ -37,6 +45,7 @@ pub enum SheetAction {
     PlayPause(u64),
     StageOverview,
     Settings,
+    FocusPage,
     DropZone(Option<Side>),
     Split(u64, Side),
 }
@@ -65,6 +74,45 @@ pub struct OpenTray {
     pub corridor: HoverCorridor,
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Jump {
+    pub query: String,
+    pub at: usize,
+}
+
+impl Jump {
+    pub fn matches<'a>(&self, snapshot: &'a Snapshot) -> Vec<&'a model::SpaceSummary> {
+        let query = self.query.trim().to_lowercase();
+        (snapshot.spaces.iter())
+            .filter(|space| query.is_empty() || space.name.to_lowercase().contains(&query))
+            .collect()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TabMenu {
+    pub tab: u64,
+    pub at: Pt,
+    pub spaces: bool,
+}
+
+pub fn amber_agent(snapshot: &Snapshot) -> Option<&AgentSummary> {
+    (snapshot.agents.iter()).find(|agent| {
+        agent.state.amber() || (agent.state == AgentState::Waiting && agent.ask.is_some())
+    })
+}
+
+pub fn toast_title(agent: &AgentSummary) -> String {
+    let what = match agent.state {
+        AgentState::Handoff => "Needs you",
+        _ => "Approval",
+    };
+    match agent.site.is_empty() {
+        true => format!("Agent paused · {what}"),
+        false => format!("Agent paused · {what} on {}", agent.site),
+    }
+}
+
 pub struct WovenShell {
     pub(crate) host: Rc<dyn Host>,
     snapshot: Snapshot,
@@ -79,15 +127,30 @@ pub struct WovenShell {
     drag: Option<SplitDrag>,
     drag_dwell: Option<Task<()>>,
     viewport_height: f32,
+    jump: Option<Jump>,
+    menu: Option<TabMenu>,
+    card: Option<u64>,
+    card_timer: Option<Task<()>>,
+    toast: bool,
+    toast_timer: Option<Task<()>>,
+    focus: Option<FocusHandle>,
+    wants_key: bool,
+    active: bool,
+    activation: Option<Subscription>,
 }
 
 impl WovenShell {
     pub fn new(host: Rc<dyn Host>, snapshot: Snapshot) -> Self {
         let chrome = Chrome::new();
         let handoff = Handoff::follow(None, &snapshot.agents);
+        let ambient = Ambient {
+            leak: amber_agent(&snapshot).is_some(),
+            toast: None,
+            download: (snapshot.active_download()).map(pill_width),
+        };
         Self {
             host,
-            placed: layout::panel_width(chrome.mode(), ambient(&snapshot)),
+            placed: layout::panel_width(chrome.mode(), ambient),
             chrome,
             snapshot,
             dwell: None,
@@ -99,6 +162,16 @@ impl WovenShell {
             drag: None,
             drag_dwell: None,
             viewport_height: 0.,
+            jump: None,
+            menu: None,
+            card: None,
+            card_timer: None,
+            toast: false,
+            toast_timer: None,
+            focus: None,
+            wants_key: false,
+            active: false,
+            activation: None,
         }
     }
 
@@ -120,6 +193,22 @@ impl WovenShell {
 
     pub fn tray(&self) -> Option<Tray> {
         self.tray.map(|open| open.tray)
+    }
+
+    pub fn jump(&self) -> Option<&Jump> {
+        self.jump.as_ref()
+    }
+
+    pub fn menu(&self) -> Option<TabMenu> {
+        self.menu
+    }
+
+    pub fn card(&self) -> Option<u64> {
+        self.card
+    }
+
+    pub fn toast(&self) -> bool {
+        self.toast
     }
 
     pub fn drop_zone(&self) -> Zone {
@@ -187,12 +276,16 @@ impl WovenShell {
         if matches!(action, SheetAction::Downloads | SheetAction::History) {
             self.tray = None;
         }
+        self.menu = None;
         self.host.sheet(action, cx);
         cx.notify();
     }
 
     pub fn mode(&self) -> Mode {
-        self.chrome.mode()
+        match self.jump.is_some() {
+            true => Mode::Sheet,
+            false => self.chrome.mode(),
+        }
     }
 
     pub fn pinned(&self) -> bool {
@@ -209,10 +302,123 @@ impl WovenShell {
         cx.notify();
     }
 
+    pub fn find_space(&mut self, cx: &mut Context<Self>) {
+        if self.jump.is_some() {
+            return self.close_jump(true, cx);
+        }
+        let at = (self.snapshot.spaces.iter())
+            .position(|space| space.id == self.snapshot.space_id)
+            .unwrap_or(0);
+        self.jump = Some(Jump {
+            query: String::new(),
+            at,
+        });
+        self.menu = None;
+        self.tray = None;
+        self.wants_key = true;
+        self.follow(Dwell::Keep, cx);
+        cx.notify();
+    }
+
+    pub fn close_jump(&mut self, give_back: bool, cx: &mut Context<Self>) {
+        if self.jump.take().is_none() {
+            return;
+        }
+        if give_back {
+            self.host.sheet(SheetAction::FocusPage, cx);
+        }
+        self.follow(Dwell::Keep, cx);
+        cx.notify();
+    }
+
+    pub fn jump_key(&mut self, key: &str, typed: Option<&str>, cx: &mut Context<Self>) {
+        let Some(mut jump) = self.jump.take() else {
+            return;
+        };
+        let count = jump.matches(&self.snapshot).len();
+        match key {
+            "escape" => {
+                self.jump = Some(jump);
+                return self.close_jump(true, cx);
+            }
+            "enter" => {
+                let picked = jump
+                    .matches(&self.snapshot)
+                    .get(jump.at)
+                    .map(|space| space.id);
+                self.jump = Some(jump);
+                self.close_jump(true, cx);
+                if let Some(id) = picked {
+                    self.act(SheetAction::SwitchSpace(id), cx);
+                }
+                return;
+            }
+            "up" => jump.at = jump.at.saturating_sub(1),
+            "down" => jump.at = (jump.at + 1).min(count.saturating_sub(1)),
+            "backspace" => {
+                if jump.query.pop().is_some() {
+                    jump.at = 0;
+                }
+            }
+            _ => {
+                let typed: String = (typed.unwrap_or_default().chars())
+                    .filter(|c| !c.is_control())
+                    .collect();
+                if !typed.is_empty() {
+                    jump.query.push_str(&typed);
+                    jump.at = 0;
+                }
+            }
+        }
+        self.jump = Some(jump);
+        cx.notify();
+    }
+
+    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if self.jump.is_none() {
+            return;
+        }
+        let keystroke = &event.keystroke;
+        if keystroke.modifiers.platform || keystroke.modifiers.control {
+            if keystroke.modifiers.shift && keystroke.key == "s" {
+                self.close_jump(true, cx);
+                cx.stop_propagation();
+            }
+            return;
+        }
+        self.jump_key(&keystroke.key, keystroke.key_char.as_deref(), cx);
+        cx.stop_propagation();
+    }
+
+    pub fn open_menu(&mut self, tab: u64, at: Pt, cx: &mut Context<Self>) {
+        self.menu = Some(TabMenu {
+            tab,
+            at,
+            spaces: false,
+        });
+        self.tray = None;
+        cx.notify();
+    }
+
+    pub fn menu_spaces(&mut self, spaces: bool, cx: &mut Context<Self>) {
+        if let Some(menu) = self.menu.as_mut() {
+            menu.spaces = spaces;
+            cx.notify();
+        }
+    }
+
+    pub fn close_menu(&mut self, cx: &mut Context<Self>) {
+        if self.menu.take().is_some() {
+            cx.notify();
+        }
+    }
+
     pub fn set_snapshot(&mut self, snapshot: Snapshot, cx: &mut Context<Self>) {
         if snapshot == self.snapshot {
             return;
         }
+        let was_amber = amber_agent(&self.snapshot).is_some();
+        let was_active = self.snapshot.active_download().map(|download| download.id);
         self.snapshot = snapshot;
         self.drawer.follow(&self.snapshot.agents);
         self.handoff = Handoff::follow(self.handoff.take(), &self.snapshot.agents);
@@ -224,6 +430,69 @@ impl WovenShell {
         if resting {
             self.set_workspace(None, cx);
         }
+        if (self.menu).is_some_and(|menu| !self.snapshot.tabs.iter().any(|tab| tab.id == menu.tab))
+        {
+            self.menu = None;
+        }
+        self.follow_card(was_active, cx);
+        self.follow_toast(was_amber, cx);
+        self.follow(Dwell::Keep, cx);
+        cx.notify();
+    }
+
+    fn follow_card(&mut self, was_active: Option<u64>, cx: &mut Context<Self>) {
+        let active = self.snapshot.active_download().map(|download| download.id);
+        if active.is_none() {
+            self.card = None;
+            self.card_timer = None;
+            return;
+        }
+        if active == was_active {
+            return;
+        }
+        self.card = active;
+        self.card_timer = Some(cx.spawn(async move |shell, cx| {
+            cx.background_executor().timer(CARD_HOLD).await;
+            shell
+                .update(cx, |shell, cx| {
+                    shell.card = None;
+                    shell.card_timer = None;
+                    shell.follow(Dwell::Keep, cx);
+                    cx.notify();
+                })
+                .ok();
+        }));
+    }
+
+    fn follow_toast(&mut self, was_amber: bool, cx: &mut Context<Self>) {
+        let amber = amber_agent(&self.snapshot).is_some();
+        if !amber {
+            self.toast = false;
+            self.toast_timer = None;
+            return;
+        }
+        if was_amber {
+            return;
+        }
+        self.toast = true;
+        self.toast_timer = Some(cx.spawn(async move |shell, cx| {
+            cx.background_executor().timer(TOAST_HOLD).await;
+            shell
+                .update(cx, |shell, cx| {
+                    shell.toast = false;
+                    shell.toast_timer = None;
+                    shell.follow(Dwell::Keep, cx);
+                    cx.notify();
+                })
+                .ok();
+        }));
+    }
+
+    pub fn open_from_toast(&mut self, cx: &mut Context<Self>) {
+        self.toast = false;
+        self.toast_timer = None;
+        self.chrome.pointer_at(0.);
+        self.chrome.dwell_elapsed();
         self.follow(Dwell::Keep, cx);
         cx.notify();
     }
@@ -231,6 +500,9 @@ impl WovenShell {
     pub fn pointer_at(&mut self, x: f32, cx: &mut Context<Self>) {
         if self.drag.is_some() {
             return;
+        }
+        if self.jump.is_some() && !self.active && x > SHEET_RIGHT {
+            self.close_jump(false, cx);
         }
         let dwell = self.chrome.pointer_at(x);
         self.follow(dwell, cx);
@@ -241,10 +513,25 @@ impl WovenShell {
             return;
         }
         self.chrome.sheet_hovered(hovered);
-        if self.chrome.mode() != Mode::Sheet {
-            self.tray = None;
-        }
         self.follow(Dwell::Keep, cx);
+    }
+
+    fn ambient(&self) -> Ambient {
+        let toast = (amber_agent(&self.snapshot))
+            .filter(|_| self.toast)
+            .map(|agent| layout::toast_width(&toast_title(agent)));
+        let download =
+            self.snapshot
+                .active_download()
+                .map(|download| match self.card == Some(download.id) {
+                    true => layout::DOWNLOAD_CARD,
+                    false => pill_width(download),
+                });
+        Ambient {
+            leak: amber_agent(&self.snapshot).is_some(),
+            toast,
+            download,
+        }
     }
 
     fn follow(&mut self, dwell: Dwell, cx: &mut Context<Self>) {
@@ -264,10 +551,11 @@ impl WovenShell {
             Dwell::Cancel => self.dwell = None,
             Dwell::Keep => {}
         }
-        if self.chrome.mode() != Mode::Sheet {
+        if self.mode() != Mode::Sheet {
             self.tray = None;
+            self.menu = None;
         }
-        let width = layout::panel_width(self.chrome.mode(), ambient(&self.snapshot));
+        let width = layout::panel_width(self.mode(), self.ambient());
         if width != self.placed {
             self.placed = width;
             self.host.place(width, cx);
@@ -405,72 +693,228 @@ impl WovenShell {
 
     fn leak(&self, theme: &'static Theme) -> gpui::Div {
         let strip = layout::leak(self.viewport_height);
+        let amber = theme.signal;
+        let clear = amber & 0xFFFF_FF00;
+        let fade = strip.height * 0.35;
+        sheet::noted("Edge leak");
         div()
             .absolute()
             .left(px(strip.x))
             .top(px(strip.y))
             .w(px(strip.width))
             .h(px(strip.height))
-            .bg(linear_gradient(
-                90.,
-                linear_color_stop(rgba(theme.signal), 0.),
-                linear_color_stop(rgba(theme.signal_halo), 1.),
-            ))
+            .rounded_tr(px(layout::LEAK_RADIUS))
+            .rounded_br(px(layout::LEAK_RADIUS))
+            .shadow(vec![BoxShadow {
+                color: rgba(clear | 0x5C).into(),
+                offset: point(px(0.), px(0.)),
+                blur_radius: px(22.),
+                spread_radius: px(5.),
+                inset: false,
+            }])
+            .flex()
+            .flex_col()
+            .child(div().h(px(fade)).bg(linear_gradient(
+                180.,
+                linear_color_stop(rgba(clear), 0.),
+                linear_color_stop(rgba(amber), 1.),
+            )))
+            .child(div().flex_1().bg(rgba(amber)))
+            .child(div().h(px(fade)).bg(linear_gradient(
+                180.,
+                linear_color_stop(rgba(amber), 0.),
+                linear_color_stop(rgba(clear), 1.),
+            )))
     }
 
-    fn download_pill(
+    fn toast_view(
+        &self,
+        theme: &'static Theme,
+        plate: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::Div> {
+        let agent = amber_agent(&self.snapshot).filter(|_| self.toast)?;
+        let title = toast_title(agent);
+        sheet::noted(&title);
+        let style = self.snapshot.surface;
+        let card = div()
+            .id("woven-agent-toast")
+            .relative()
+            .flex_none()
+            .max_w(px(layout::TOAST_MAX))
+            .px(px(13.))
+            .py(px(10.))
+            .rounded(px(14.))
+            .bg(glass::fill(theme, style))
+            .shadow(glass::shadows(theme))
+            .when(plate && glass::translucent(style), |card| {
+                card.child(glass::plate(14., glass::dark(theme)))
+            })
+            .flex()
+            .items_center()
+            .gap(px(9.))
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(size::STATUS_DOT))
+                    .rounded_full()
+                    .bg(rgba(theme.signal)),
+            )
+            .child(
+                div()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba(theme.ink))
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgba(theme.ink3))
+                            .child(TOAST_HINT),
+                    ),
+            )
+            .on_click(cx.listener(|shell, _, _, cx| shell.open_from_toast(cx)));
+        Some(
+            div()
+                .absolute()
+                .left(px(space::FLOAT))
+                .top_0()
+                .h(px(self.viewport_height))
+                .flex()
+                .items_center()
+                .child(card),
+        )
+    }
+
+    fn download_float(
         &self,
         theme: &'static Theme,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<gpui::Div>> {
-        let download = self.snapshot.active_download()?;
+        let download = self.snapshot.active_download()?.clone();
         let percent = (download.progress.unwrap_or(1.) * 100.).round() as u32;
-        let shown = Surface {
-            rect: layout::download_pill(self.viewport_height),
-            radius: size::CELL / 2.,
+        let style = self.snapshot.surface;
+        let surface = |id: &'static str, corner: f32| {
+            div()
+                .id(id)
+                .absolute()
+                .left(px(space::FLOAT))
+                .bottom(px(space::FLOAT))
+                .rounded(px(corner))
+                .bg(glass::fill(theme, style))
+                .shadow(glass::shadows(theme))
+                .when(glass::translucent(style), |surface| {
+                    surface.child(glass::plate(corner, glass::dark(theme)))
+                })
+                .on_click(cx.listener(|shell, _, _, cx| shell.act(SheetAction::Downloads, cx)))
         };
+        let name = download.name.to_string();
+        if self.card == Some(download.id) {
+            sheet::noted("Download card");
+            let shown = match download.total > 0 {
+                true => format!(
+                    "{} / {}",
+                    sheet::bytes(download.received),
+                    sheet::bytes(download.total)
+                ),
+                false => format!("{percent}%"),
+            };
+            return Some(
+                surface("woven-download-card", 16.)
+                    .w(px(layout::DOWNLOAD_CARD))
+                    .px(px(14.))
+                    .py(px(12.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .text_size(px(12.))
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgba(theme.ink))
+                                    .child("Downloading"),
+                            )
+                            .child(div().text_color(rgba(theme.ink3)).child(shown)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .child(sheet::file_badge(theme, &name, 28., 20., 9.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(13.))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(rgba(theme.ink))
+                                            .child(name),
+                                    )
+                                    .child(sheet::progress(theme, download.progress, 6.)),
+                            ),
+                    ),
+            );
+        }
         sheet::noted("Download pill");
         Some(
-            frosted("woven-download-pill", theme, &shown, &self.snapshot)
+            surface("woven-download-pill", layout::DOWNLOAD_PILL / 2.)
+                .h(px(layout::DOWNLOAD_PILL))
+                .max_w(px(layout::PILL_MAX))
+                .px(px(12.))
                 .flex()
                 .items_center()
-                .gap(px(space::CELL_GAP / 2.))
-                .pl(px(space::SHEET_PAD))
-                .text_size(px(text::CUE))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(rgba(theme.ink2))
-                .child(icon(Icon::Download, size::ICON, theme.ink2))
-                .child(format!("{percent}%"))
-                .on_click(cx.listener(|shell, _, _, cx| shell.act(SheetAction::Downloads, cx))),
+                .gap(px(8.))
+                .text_size(px(12.))
+                .child(icon(Icon::Download, 14., theme.ink2))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgba(theme.ink))
+                        .child(name),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .text_color(rgba(theme.ink3))
+                        .child(format!("{percent}%")),
+                ),
         )
     }
 
     fn hidden(&self, theme: &'static Theme, cx: &mut Context<Self>) -> Stateful<gpui::Div> {
-        let ambient = ambient(&self.snapshot);
+        let ambient = self.ambient();
+        let download = self.download_float(theme, cx);
+        let toast = self.toast_view(theme, download.is_none(), cx);
         div()
             .id("woven-hidden")
             .size_full()
             .when(ambient.leak, |hidden| hidden.child(self.leak(theme)))
-            .children(self.download_pill(theme, cx))
+            .children(toast)
+            .children(download)
     }
 }
 
-fn ambient(snapshot: &Snapshot) -> Ambient {
-    Ambient {
-        leak: (snapshot.agents.iter()).any(|agent| agent.state.amber()),
-        pill: snapshot.active_download().is_some(),
-    }
-}
-
-fn placed(id: &'static str, shown: &Surface) -> Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .absolute()
-        .left(px(shown.rect.x))
-        .top(px(shown.rect.y))
-        .w(px(shown.rect.width))
-        .h(px(shown.rect.height))
-        .rounded(px(shown.radius))
+pub fn pill_width(download: &model::Download) -> f32 {
+    let percent = (download.progress.unwrap_or(1.) * 100.).round() as u32;
+    layout::pill_width(&download.name, &format!("{percent}%"))
 }
 
 pub(crate) fn frosted(
@@ -480,7 +924,14 @@ pub(crate) fn frosted(
     snapshot: &Snapshot,
 ) -> Stateful<gpui::Div> {
     let style = snapshot.surface;
-    placed(id, shown)
+    div()
+        .id(id)
+        .absolute()
+        .left(px(shown.rect.x))
+        .top(px(shown.rect.y))
+        .w(px(shown.rect.width))
+        .h(px(shown.rect.height))
+        .rounded(px(shown.radius))
         .when(glass::translucent(style), |surface| {
             surface.child(glass::plate(shown.radius, glass::dark(theme)))
         })
@@ -492,15 +943,30 @@ impl Render for WovenShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme_of(window);
         self.viewport_height = window.viewport_size().height.into();
-        let mode = self.chrome.mode();
+        let focus = self.focus.get_or_insert_with(|| cx.focus_handle()).clone();
+        if self.activation.is_none() {
+            self.activation = Some(cx.observe_window_activation(window, |shell, window, cx| {
+                shell.active = window.is_window_active();
+                if !shell.active {
+                    shell.close_jump(false, cx);
+                }
+            }));
+        }
+        if std::mem::take(&mut self.wants_key) {
+            window.activate_window();
+            window.focus(&focus, cx);
+        }
+        let mode = self.mode();
         let layer = match mode {
             Mode::Hidden => self.hidden(theme, cx),
             Mode::Sheet => self.sheet(theme, &layout::sheet(self.viewport_height), cx),
         };
         div()
             .id("woven-shell")
+            .track_focus(&focus)
             .size_full()
             .relative()
+            .on_key_down(cx.listener(Self::key_down))
             .on_mouse_move(cx.listener(|shell, event: &MouseMoveEvent, _, cx| {
                 let at = Pt::new(event.position.x.into(), event.position.y.into());
                 match event.pressed_button {
@@ -690,7 +1156,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn an_agent_that_needs_you_lights_only_the_edge_and_a_download_floats_a_pill(
+    fn an_agent_that_needs_you_lights_the_edge_with_a_toast_and_a_download_floats_a_card(
         cx: &mut TestAppContext,
     ) {
         let (shell, host, cx) = open(cx, snapshot());
@@ -698,21 +1164,62 @@ mod tests {
             shell.set_snapshot(with(vec![handing(9)]), cx)
         });
         assert_eq!(mode(&shell, cx), Mode::Hidden);
-        assert_eq!(*host.placed.borrow(), [size::LEAK]);
+        let title = "Agent paused · Needs you";
+        assert!(drawn("Edge leak", &shell, cx));
+        assert!(drawn(title, &shell, cx), "no toast beside the leak");
+        let toast = layout::floating(layout::toast_width(title));
+        assert_eq!(*host.placed.borrow(), [toast]);
+        cx.executor().advance_clock(TOAST_HOLD);
+        cx.run_until_parked();
+        assert!(
+            !drawn(title, &shell, cx),
+            "the toast never folded into the leak"
+        );
+        assert!(drawn("Edge leak", &shell, cx));
         assert!(!drawn("Download pill", &shell, cx));
+        let download = Download {
+            id: 7,
+            name: "statement.pdf".into(),
+            progress: Some(0.4),
+            received: 12_000_000,
+            total: 48_000_000,
+        };
         let downloading = Snapshot {
-            downloads: vec![Download {
-                id: 7,
-                name: "statement.pdf".into(),
-                progress: Some(0.4),
-            }],
+            downloads: vec![download.clone()],
             ..with(vec![handing(9)])
         };
         shell.update(cx, |shell, cx| shell.set_snapshot(downloading, cx));
-        assert!(drawn("Download pill", &shell, cx));
+        assert!(drawn("Download card", &shell, cx));
+        assert!(!drawn("Download pill", &shell, cx));
+        cx.executor().advance_clock(CARD_HOLD);
+        cx.run_until_parked();
+        assert!(
+            drawn("Download pill", &shell, cx),
+            "the card never became a pill"
+        );
         shell.update(cx, |shell, cx| shell.set_snapshot(snapshot(), cx));
         assert!(!drawn("Download pill", &shell, cx));
-        assert_eq!(*host.placed.borrow(), [size::LEAK, layout::PILL_PANEL, 0.]);
+        assert_eq!(
+            *host.placed.borrow(),
+            [
+                toast,
+                size::LEAK + layout::BLOOM,
+                layout::floating(layout::DOWNLOAD_CARD),
+                layout::floating(pill_width(&download)),
+                0.
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn a_guard_approval_lights_the_edge_too_and_the_toast_opens_the_sheet(cx: &mut TestAppContext) {
+        let (shell, _, cx) = open(cx, snapshot());
+        shell.update(cx, |shell, cx| shell.set_snapshot(with(vec![asking()]), cx));
+        assert!(drawn("Edge leak", &shell, cx));
+        assert!(drawn("Agent paused · Approval", &shell, cx));
+        shell.update(cx, |shell, cx| shell.open_from_toast(cx));
+        assert_eq!(mode(&shell, cx), Mode::Sheet);
+        assert!(!shell.read_with(cx, |shell, _| shell.toast()));
     }
 
     #[gpui::test]
@@ -721,8 +1228,8 @@ mod tests {
         open_sheet(&shell, cx);
         let sheet = sheet_of(&shell, cx).rect;
         let pin = point(
-            px(sheet.right() - space::SHEET_PAD - (size::BUTTON - 4.) / 2.),
-            px(sheet.y + space::SHEET_PAD + size::SHEET_TOP / 2.),
+            px(sheet.right() - space::SHEET_PAD - sheet::FOOT_SIDE - sheet::DOCK / 2.),
+            px(sheet.y + sheet::SHEET_TOP_PAD + sheet::TOP_ROW / 2.),
         );
         cx.simulate_click(pin, Modifiers::none());
         assert!(shell.read_with(cx, |shell, _| shell.pinned()));
@@ -742,9 +1249,12 @@ mod tests {
             "Pin Sidebar",
             "New Tab",
             "AGENTS",
+            "New Agent",
             "Step In",
             "Downloads",
             "History",
+            "Stage Overview",
+            "Settings",
         ] {
             assert!(drawn(label, &shell, cx), "no {label}");
         }
@@ -756,11 +1266,9 @@ mod tests {
         let new_tab = point(
             px(sheet.x + sheet.width / 2.),
             px(sheet.y
-                + space::SHEET_PAD
-                + (size::SPACE_HEADER - 8.)
-                + 4.
-                + 0.5
-                + space::FOOT
+                + sheet::SHEET_TOP_PAD
+                + sheet::TOP_ROW
+                + sheet::SPACE_ROW
                 + size::CELL / 2.),
         );
         cx.simulate_click(new_tab, Modifiers::none());
@@ -968,6 +1476,7 @@ mod tests {
                 id: 7,
                 name: "statement.pdf".into(),
                 progress: Some(0.5),
+                ..Default::default()
             }],
             ..snapshot()
         }
@@ -1106,5 +1615,96 @@ mod tests {
                 SheetAction::Split(2, Side::Left)
             ]
         );
+    }
+
+    fn spaced() -> Snapshot {
+        Snapshot {
+            space_id: 2,
+            spaces: vec![
+                model::SpaceSummary::named(1, "Acme Cloud"),
+                model::SpaceSummary::named(2, "Nordic Bank"),
+                model::SpaceSummary::named(3, "Meridian Health"),
+            ],
+            ..snapshot()
+        }
+    }
+
+    #[gpui::test]
+    fn the_space_pill_opens_a_jump_list_that_filters_and_switches(cx: &mut TestAppContext) {
+        let (shell, host, cx) = open(cx, spaced());
+        shell.update(cx, |shell, cx| shell.find_space(cx));
+        assert_eq!(
+            mode(&shell, cx),
+            Mode::Sheet,
+            "the jump list holds the sheet open"
+        );
+        assert!(drawn("Jump to Space", &shell, cx));
+        assert!(drawn("+ New Space", &shell, cx));
+        let at = |cx: &mut VisualTestContext| {
+            shell.read_with(cx, |shell, _| shell.jump().map(|jump| jump.at))
+        };
+        assert_eq!(at(cx), Some(1), "it opens on the current Space");
+        shell.update(cx, |shell, cx| shell.jump_key("m", Some("mer"), cx));
+        assert!(drawn("Meridian Health", &shell, cx));
+        assert!(!drawn("Acme Cloud", &shell, cx), "the filter kept Acme");
+        assert_eq!(at(cx), Some(0));
+        shell.update(cx, |shell, cx| shell.jump_key("enter", None, cx));
+        assert!(shell.read_with(cx, |shell, _| shell.jump().is_none()));
+        assert_eq!(
+            *host.sheet.borrow(),
+            [SheetAction::FocusPage, SheetAction::SwitchSpace(3)]
+        );
+        assert_eq!(
+            mode(&shell, cx),
+            Mode::Hidden,
+            "closing lets the sheet hide"
+        );
+        shell.update(cx, |shell, cx| shell.find_space(cx));
+        shell.update(cx, |shell, cx| shell.jump_key("escape", None, cx));
+        assert!(shell.read_with(cx, |shell, _| shell.jump().is_none()));
+    }
+
+    #[gpui::test]
+    fn a_right_click_on_a_tab_opens_its_menu_and_acts_on_that_tab(cx: &mut TestAppContext) {
+        let (shell, host, cx) = open(cx, spaced());
+        open_sheet(&shell, cx);
+        shell.update(cx, |shell, cx| shell.open_menu(2, Pt::new(80., 200.), cx));
+        for label in [
+            "Pin Tab",
+            "Add to Favorites",
+            "Move to Space ›",
+            "Open in Split View",
+            "Duplicate Tab",
+            "Close Tab",
+        ] {
+            assert!(drawn(label, &shell, cx), "no {label}");
+        }
+        shell.update(cx, |shell, cx| shell.menu_spaces(true, cx));
+        assert!(drawn("Acme Cloud", &shell, cx));
+        shell.update(cx, |shell, cx| shell.act(SheetAction::MoveTab(2, 1), cx));
+        assert_eq!(shell.read_with(cx, |shell, _| shell.menu()), None);
+        assert_eq!(*host.sheet.borrow(), [SheetAction::MoveTab(2, 1)]);
+        shell.update(cx, |shell, cx| shell.open_menu(2, Pt::new(80., 200.), cx));
+        shell.update(cx, |shell, cx| shell.pointer_at(900., cx));
+        assert_eq!(mode(&shell, cx), Mode::Hidden);
+        assert_eq!(
+            shell.read_with(cx, |shell, _| shell.menu()),
+            None,
+            "the menu outlived its sheet"
+        );
+    }
+
+    #[test]
+    fn the_toast_names_what_the_agent_waits_for() {
+        let mut agent = Agent {
+            site: "linear.app".into(),
+            ..Agent::new("a", "Claude", AgentState::Handoff)
+        };
+        assert_eq!(
+            toast_title(&agent),
+            "Agent paused · Needs you on linear.app"
+        );
+        agent.state = AgentState::Waiting;
+        assert_eq!(toast_title(&agent), "Agent paused · Approval on linear.app");
     }
 }

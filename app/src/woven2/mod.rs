@@ -171,13 +171,7 @@ impl woven_ui::Host for Glue {
         let Some(shell) = self.shell.upgrade() else {
             return;
         };
-        let window = self.window;
-        match action {
-            SheetAction::FindSpace | SheetAction::StageOverview => {
-                cx.defer(move |cx| modal::stage(window, cx));
-            }
-            action => live::act(&shell, self.engine.as_ref(), action, cx),
-        }
+        live::act(&shell, self.engine.as_ref(), action, cx);
     }
 
     fn handoff(&self, agent: &str, tab: u64, step: Move, cx: &mut App) {
@@ -402,18 +396,22 @@ fn refresh(window: bc::bc_id, woven: &mut WovenShell, cx: &mut gpui::Context<Wov
         shell.update(cx, |shell, cx| shell.hide_sidebar_now(cx));
         woven.toggle_pinned(cx);
     }
-    if let Some(section) = shell.update(cx, |shell, cx| shell.take_library_section(cx)) {
-        let shell_for = shell.clone();
-        cx.defer(move |cx| match section {
-            "downloads" => live::open_downloads_folder(&shell_for, cx),
-            "agents" => {
-                crate::settings::woven2::open(Some(woven_ui::settings::SettingsRoom::Providers), cx)
-            }
-            "archive" => {
+    match shell.update(cx, |shell, cx| shell.take_library_section(cx)) {
+        Some("downloads") => {
+            let shell_for = shell.clone();
+            cx.defer(move |cx| live::open_downloads_folder(&shell_for, cx));
+        }
+        Some("agents") => cx.defer(|cx| {
+            crate::settings::woven2::open(Some(woven_ui::settings::SettingsRoom::Providers), cx)
+        }),
+        Some("archive") => {
+            let shell_for = shell.clone();
+            cx.defer(move |cx| {
                 shell_for.update(cx, |shell, cx| shell.run(Command::ViewHistory, "ui2", cx))
-            }
-            _ => modal::stage(window, cx),
-        });
+            });
+        }
+        Some(_) => woven.find_space(cx),
+        None => {}
     }
     let next = snapshot(&shell, engine.as_ref(), cx);
     let feed = next.clone();

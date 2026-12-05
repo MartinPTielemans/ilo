@@ -358,11 +358,13 @@ impl Showroom {
                     id: 7,
                     name: "boarding-pass.pdf".into(),
                     progress: Some(0.62),
+                    ..Default::default()
                 },
                 Download {
                     id: 8,
                     name: "itinerary.png".into(),
                     progress: None,
+                    ..Default::default()
                 },
             ],
             media: Some(Media {

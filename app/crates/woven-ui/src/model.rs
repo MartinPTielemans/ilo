@@ -232,11 +232,13 @@ impl FileKind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Download {
     pub id: u64,
     pub name: Arc<str>,
     pub progress: Option<f32>,
+    pub received: u64,
+    pub total: u64,
 }
 
 impl Download {
@@ -527,11 +529,13 @@ mod tests {
                     id: 1,
                     name: "a.pdf".into(),
                     progress: None,
+                    ..Default::default()
                 },
                 Download {
                     id: 2,
                     name: "b.zip".into(),
                     progress: Some(0.4),
+                    ..Default::default()
                 },
             ],
             ..Default::default()
