@@ -36,7 +36,6 @@ ours/chromium-core-open-command-line.patch
 ours/chromium-core-link-target.patch
 ours/chromium-core-hung-page.patch
 ours/chromium-core-error-page.patch
-ours/chromium-core-certificate-page.patch
 ours/chromium-core-offline-game.patch
 ours/chromium-core-native-host-fallback.patch
 ours/chromium-crashpad-start.patch

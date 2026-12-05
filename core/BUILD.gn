@@ -58,10 +58,7 @@ source_set("error_page") {
     "error_page.cc",
     "error_page.h",
   ]
-  deps = [
-    "//base",
-    "//net",
-  ]
+  deps = [ "//base" ]
 }
 
 source_set("search_default") {
