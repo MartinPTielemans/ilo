@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use std::time::Instant;
 
 use super::*;
@@ -18,15 +16,6 @@ fn mine(number: u32) -> LiveItem {
     item(LiveList::Created, "harbor/web", number, PullState::Open)
 }
 
-fn review(number: u32) -> LiveItem {
-    item(
-        LiveList::ReviewRequests,
-        "quill/editor",
-        number,
-        PullState::Open,
-    )
-}
-
 fn shown(rows: &[LiveRow]) -> Vec<String> {
     (rows.iter())
         .map(|row| match row {
@@ -38,39 +27,6 @@ fn shown(rows: &[LiveRow]) -> Vec<String> {
             LiveRow::SignIn => "sign in".into(),
         })
         .collect()
-}
-
-#[test]
-fn an_answer_the_core_kept_reads_as_old_as_the_sites() {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    let now = now.unwrap().as_millis() as i64;
-    let mut folder = LiveFolder::default();
-    folder.answer(LiveAnswer::Items(vec![mine(1)]), answered_at(now - 90_000));
-    assert_eq!(
-        folder.age(Instant::now()).as_deref(),
-        Some("Updated 1 min ago")
-    );
-    folder.answer(LiveAnswer::Items(vec![mine(1)]), answered_at(now));
-    assert_eq!(
-        folder.age(Instant::now()).as_deref(),
-        Some("Updated just now")
-    );
-    assert!(answered_at(now + 60_000) <= Instant::now());
-}
-
-#[test]
-fn review_requests_come_first_each_under_its_heading() {
-    let now = Instant::now();
-    let mut folder = LiveFolder::default();
-    folder.answer(
-        LiveAnswer::Items(vec![mine(7), review(3), mine(8), review(4)]),
-        now,
-    );
-    assert_eq!(
-        shown(&folder.rows(|_| None)),
-        ["R", "3", "4", "C", "7", "8"]
-    );
-    assert_eq!(folder.waiting(), 2);
 }
 
 #[test]
@@ -98,56 +54,6 @@ fn an_item_that_leaves_the_lists_leaves_its_tab_a_plain_one() {
         shown(&folder.rows(|url| (url == gone).then_some(30))),
         ["C", "7"]
     );
-}
-
-#[test]
-fn items_after_the_first_answer_are_new_until_opened() {
-    let start = Instant::now();
-    let mut folder = LiveFolder::default();
-    folder.answer(LiveAnswer::Items(vec![review(3)]), start);
-    assert_eq!(shown(&folder.rows(|_| None)), ["R", "3"]);
-    folder.answer(LiveAnswer::Items(vec![review(4), review(3)]), start);
-    assert_eq!(shown(&folder.rows(|_| None)), ["R", "4*", "3"]);
-    folder.answer(LiveAnswer::Failed, start);
-    assert_eq!(shown(&folder.rows(|_| None)), ["R", "4*", "3"]);
-    folder.opened(&review(4).url());
-    assert_eq!(shown(&folder.rows(|_| None)), ["R", "4", "3"]);
-    folder.answer(LiveAnswer::Items(vec![review(3)]), start);
-    folder.answer(LiveAnswer::Items(vec![review(3), review(4)]), start);
-    assert_eq!(shown(&folder.rows(|_| None)), ["R", "3", "4*"]);
-}
-
-#[test]
-fn signed_out_it_has_the_sign_in_row_alone() {
-    let now = Instant::now();
-    let mut folder = LiveFolder::default();
-    folder.answer(LiveAnswer::Items(vec![review(3)]), now);
-    folder.answer(LiveAnswer::SignedOut, now);
-    assert_eq!(shown(&folder.rows(|_| None)), ["sign in"]);
-    assert_eq!(folder.waiting(), 0);
-    folder.answer(LiveAnswer::Items(vec![review(3), mine(7)]), now);
-    assert_eq!(shown(&folder.rows(|_| None)), ["R", "3", "C", "7"]);
-}
-
-#[test]
-fn the_tooltip_gives_the_rows_age_and_a_failed_try() {
-    let start = Instant::now();
-    let mut folder = LiveFolder::default();
-    assert_eq!(folder.age(start), None);
-    folder.answer(LiveAnswer::Failed, start);
-    assert_eq!(folder.age(start).as_deref(), Some("Couldn't refresh"));
-    folder.answer(LiveAnswer::Items(vec![mine(1)]), start);
-    assert_eq!(folder.age(start).as_deref(), Some("Updated just now"));
-    folder.answer(LiveAnswer::Failed, start + Duration::from_secs(60));
-    let later = start + Duration::from_secs(12 * 60 + 30);
-    assert_eq!(
-        folder.age(later).as_deref(),
-        Some("Couldn't refresh · Updated 12 min ago")
-    );
-    assert!(folder.failed());
-    folder.answer(LiveAnswer::Items(vec![mine(1)]), later);
-    assert_eq!(folder.age(later).as_deref(), Some("Updated just now"));
-    assert!(!folder.failed());
 }
 
 #[test]

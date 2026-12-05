@@ -1,8 +1,9 @@
 use std::cell::Cell;
 
+use crate::tokens::shell::FORM_PLACEHOLDER;
 use gpui::{App, Context, Global, Rgba, canvas, div, point, prelude::*, px, size};
 
-use super::{FORM_PLACEHOLDER, Shell};
+use super::Shell;
 use crate::{
     palette::{self, Palette, Tone},
     text_input::Colors,

@@ -125,12 +125,6 @@ impl Swaps {
         self.0.iter().any(|swap| swap.what == what)
     }
 
-    pub(super) fn toward(&self, what: Swapped, path: &'static str, now: Instant) -> Option<f32> {
-        let swap = self.0.iter().find(|swap| swap.what == what)?;
-        let way = ease(swap.elapsed(now) / lasts(swap.to));
-        Some(if swap.to == path { way } else { 1. - way })
-    }
-
     pub(super) fn step(&mut self, window: &mut Window, now: Instant) {
         if self.0.is_empty() {
             return;
@@ -305,7 +299,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        COME, LEAVE, Page, SHRUNK, SMALL, SWAP, Swapped, Swaps, UNDO, arriving, check_line, coming,
+        COME, LEAVE, Page, SHRUNK, SMALL, SWAP, Swapped, Swaps, arriving, check_line, coming,
         going, grown, leaving,
     };
 
@@ -390,39 +384,6 @@ mod tests {
         );
         swaps.page_changed(3, 1, &audible, &muted, now);
         assert!(swaps.changing(Swapped::Speaker(3)));
-    }
-
-    #[test]
-    fn a_return_mark_comes_and_goes_but_shows_at_once_on_a_new_row() {
-        let now = Instant::now();
-        let home = Page {
-            url: "https://example.com/".into(),
-            ..Page::default()
-        };
-        let away = Page {
-            url: "https://example.com/notes".into(),
-            away_from_pinned_url: true,
-            ..Page::default()
-        };
-        let mut swaps = Swaps::default();
-        swaps.page_changed(4, 1, &Page::default(), &away, now);
-        assert!(
-            !swaps.changing(Swapped::Away(4)),
-            "a new row's mark shows at once"
-        );
-        swaps.page_changed(4, 1, &home, &away, now);
-        assert!(
-            swaps
-                .toward(Swapped::Away(4), UNDO, now)
-                .is_some_and(|way| way < 0.5)
-        );
-        swaps.page_changed(5, 1, &away, &home, now);
-        assert!(
-            swaps
-                .toward(Swapped::Away(5), UNDO, now)
-                .is_some_and(|way| way > 0.5),
-            "going, it starts whole"
-        );
     }
 
     #[test]

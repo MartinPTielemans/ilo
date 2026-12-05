@@ -7,11 +7,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the grain's random seed, not a colour",
     ),
     (
-        "shell/new_space.rs",
-        "hsla(0., 0., 1., 0.)",
-        "the glow's white fading out, not a colour",
-    ),
-    (
         "shell/tab_background_tests.rs",
         "const PAGES",
         "a test's made-up pages' background colours",

@@ -42,7 +42,7 @@ mod tests {
 
     use gpui::{Entity, MouseButton, MouseDownEvent, TestAppContext, VisualTestContext, point, px};
 
-    use super::super::{Folders, SIDEBAR_WIDTH, Shell, Split, recorder::Recorder};
+    use super::super::{Folders, Shell, Split, recorder::Recorder};
 
     fn drawn(
         cx: &mut TestAppContext,
@@ -136,22 +136,6 @@ mod tests {
         age_sidebar_motion(&shell, cx, Duration::from_secs(1));
         draw(&shell, cx);
         assert_eq!(told(&host), ["moving", "still"]);
-    }
-
-    #[gpui::test]
-    fn dragging_the_sidebars_edge_moves_the_page_until_it_is_let_go(cx: &mut TestAppContext) {
-        let (shell, host, cx) = drawn(cx, false);
-        shell.update(cx, |shell, cx| {
-            shell.press_edge(&press_at(shell.width() - 3.), cx);
-            shell.drag_edge(SIDEBAR_WIDTH + 40., cx);
-        });
-        cx.run_until_parked();
-        assert_eq!(told(&host), ["moving"]);
-        shell.update(cx, |shell, cx| shell.let_go_edge(cx));
-        cx.run_until_parked();
-        assert_eq!(told(&host), ["moving", "still"]);
-        let events = host.page_events.borrow().clone();
-        assert_eq!(events.last(), Some(&"still"), "{events:?}");
     }
 
     #[gpui::test]

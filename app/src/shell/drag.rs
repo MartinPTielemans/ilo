@@ -1,15 +1,11 @@
 use std::time::Instant;
 use std::{collections::HashMap, path::PathBuf, time::Duration};
 
-use gpui::{
-    Bounds, Context, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, Point, Window, canvas, point, prelude::*, px,
-};
+use gpui::{Bounds, Context, Pixels, Point, point, px};
 
 use super::{
-    Closing, Curve, DRAG_START, Drag, Edit, FOLDER_INDENT, HeldRow, LIST_GLIDE, LIST_GLIDE_POWER,
-    ListGlide, Opened, PLATE_HEIGHT, PLATE_INSET, PLATE_RADIUS, PRESS_SCALE, PRESS_TIME, Place,
-    ROW_HEIGHT, ROW_PITCH, Shape, Shell, Slot, TILE_HEIGHT, TILE_RADIUS, What, files, slots,
+    Closing, Curve, DRAG_START, Drag, Edit, FOLDER_INDENT, ListGlide, Opened, PLATE_INSET, Place,
+    ROW_HEIGHT, ROW_PITCH, Shape, Shell, Slot, TILE_HEIGHT, What, files, slots,
 };
 
 const INCOMING: u64 = 0;
@@ -54,30 +50,14 @@ impl Shell {
                     }
                 }
             }
-            self.opened = Some(Opened {
-                tabs,
-                whole,
-                start: now,
-                curve: match curve {
-                    Curve::Peek => Curve::Peek,
-                    _ => Curve::Slide,
-                },
-            });
+            self.opened = Some(Opened {});
         }
-        for (&slot, &top) in &before {
+        for (&slot, &_top) in &before {
             let Slot::Tab(tab) = slot else { continue };
             if !after.contains_key(&slot) && !self.favorites.contains(&tab) {
                 let space = self.shown_space();
-                let folder = space.filter(|space| space.is_folder(tab));
-                self.closing.push(Closing {
-                    title: self.label(tab),
-                    favicon: self.tabs.get(&tab).and_then(|tab| tab.favicon.clone()),
-                    icon: self.page(tab).icon.clone(),
-                    folder: folder.map(|space| space.is_open(tab)),
-                    indent: self.listed_depth(tab) as f32 * FOLDER_INDENT,
-                    top: top + self.slide(slot),
-                    start: moved,
-                });
+                let _folder = space.filter(|space| space.is_folder(tab));
+                self.closing.push(Closing {});
             }
         }
         let clock = self.clock.clone();
@@ -103,60 +83,6 @@ impl Shell {
         (self.list_y(drag.pointer.y) - drag.grab.0).clamp(first, last)
     }
 
-    pub(super) fn turning_shape(&self) -> Option<(u64, [f32; 5], f32)> {
-        let drag = self
-            .drag
-            .as_ref()
-            .filter(|drag| drag.moving && drag.shape.start.is_some())?;
-        if drag.incoming || drag.over_page.is_some() {
-            return None;
-        }
-        let indent = drag.depth as f32 * FOLDER_INDENT;
-        let scrolled = f32::from(self.list_scroll.offset().y);
-        let row_top = self.drawn_list_top() + scrolled + self.drag_at(drag);
-        let row = [
-            PLATE_INSET + indent,
-            row_top + (ROW_HEIGHT - PLATE_HEIGHT) / 2.,
-            self.rows_width() - 2. * PLATE_INSET - indent,
-            PLATE_HEIGHT,
-            PLATE_RADIUS,
-        ];
-        let others = self
-            .favorites
-            .iter()
-            .filter(|&&tab| tab != drag.tab)
-            .count();
-        let width = self.tile_places(others + 1)[0][2];
-        let centre = drag.pointer - drag.grab.1;
-        let tile = [
-            centre.x - width / 2.,
-            centre.y - TILE_HEIGHT / 2.,
-            width,
-            TILE_HEIGHT,
-            TILE_RADIUS,
-        ];
-        let turned = drag.shape.at(self.clock.now());
-        let blend = |row: f32, tile: f32| row + (tile - row) * turned;
-        let (width, height) = (blend(row[2], tile[2]), blend(row[3], tile[3]));
-        let pointer = drag.pointer;
-        let held = point(
-            blend(pointer.x - row[0], pointer.x - tile[0]),
-            blend(pointer.y - row[1], pointer.y - tile[1]),
-        );
-        let radius = blend(row[4], tile[4]);
-        Some((
-            drag.tab,
-            [
-                pointer.x - held.x,
-                pointer.y - held.y,
-                width,
-                height,
-                radius,
-            ],
-            turned,
-        ))
-    }
-
     pub(super) fn scroll_to_row(&self, tab: u64) {
         self.scroll_to_slot(Slot::Tab(self.row_of(tab)), &tab.to_string());
     }
@@ -178,42 +104,8 @@ impl Shell {
         };
         if height > 0. {
             log!("browser: list scrolled to {to} for {what}");
-            let glide = ListGlide {
-                start: self.clock.now(),
-                from: offset,
-                to,
-                set: offset,
-            };
+            let glide = ListGlide { to };
             self.list_glide.set(Some(glide));
-        }
-    }
-
-    pub(super) fn step_list_glide(&mut self, window: &mut Window) -> bool {
-        let Some(glide) = self.list_glide.get() else {
-            return false;
-        };
-        let offset = self.list_scroll.offset();
-        if (-f32::from(offset.y) - glide.set).abs() > 0.5 {
-            self.list_glide.set(None);
-            return false;
-        }
-        let t = (self.since(glide.start) / LIST_GLIDE).min(1.);
-        let at = glide.from + (glide.to - glide.from) * (1. - (1. - t).powi(LIST_GLIDE_POWER));
-        self.list_scroll.set_offset(point(offset.x, px(-at)));
-        if t < 1. {
-            self.list_glide.set(Some(ListGlide { set: at, ..glide }));
-            window.request_animation_frame();
-        } else {
-            self.list_glide.set(None);
-        }
-        true
-    }
-
-    #[cfg(test)]
-    pub(super) fn land_list_glide(&self) {
-        if let Some(glide) = self.list_glide.get() {
-            let start = self.clock.now() - Duration::from_secs_f32(LIST_GLIDE);
-            self.list_glide.set(Some(ListGlide { start, ..glide }));
         }
     }
 
@@ -243,61 +135,6 @@ impl Shell {
             .as_ref()
             .filter(|drag| drag.moving)
             .map(|drag| Slot::Tab(drag.tab))
-    }
-
-    pub(super) fn press_row(&mut self, tab: u64, position: Point<Pixels>) {
-        self.remove_held = None;
-        let pinned = self.pinned().contains(&tab);
-        let (pinned_rows, today_rows) = self.rows();
-        let rows = if pinned { pinned_rows } else { today_rows };
-        let Some(index) = rows.iter().position(|&other| other == tab) else {
-            return;
-        };
-        let top = self.layout()[&Slot::Tab(tab)];
-        let pointer = in_sidebar(position, self.sidebar_origin.get());
-        let grab = (self.list_y(pointer.y) - top, point(0., 0.));
-        self.press(tab, position, Place::List(pinned, index), top, grab);
-        self.held_row = Some(HeldRow {
-            tab,
-            pressed: self.clock.now(),
-            let_go: None,
-        });
-    }
-
-    pub(super) fn press_scale(&self, tab: u64) -> f32 {
-        let Some(held) = self.held_row.as_ref().filter(|held| held.tab == tab) else {
-            return 1.;
-        };
-        if self.dragging().is_some() || self.sidebar_scale() != 1. {
-            return 1.;
-        }
-        1. - (1. - PRESS_SCALE) * held.depth(self.clock.now())
-    }
-
-    pub(super) fn step_held_row(&mut self, window: &mut Window) {
-        let Some(held) = &self.held_row else {
-            return;
-        };
-        let depth = held.depth(self.clock.now());
-        match held.let_go {
-            _ if self.dragging().is_some() => self.held_row = None,
-            Some(_) if depth == 0. => self.held_row = None,
-            None if depth == 1. => {}
-            _ => window.request_animation_frame(),
-        }
-    }
-
-    pub(super) fn press_tile(&mut self, tab: u64, position: Point<Pixels>) {
-        let Some(index) = self.favorites.iter().position(|&other| other == tab) else {
-            return;
-        };
-        let Some(&[left, top, width]) = self.drawn_tiles().get(&tab) else {
-            return;
-        };
-        let pointer = in_sidebar(position, self.sidebar_origin.get());
-        let centre = point(left + width / 2., self.tiles_top() + top + TILE_HEIGHT / 2.);
-        let grab = (ROW_HEIGHT / 2., pointer - centre);
-        self.press(tab, position, Place::Favorite(index), 0., grab);
     }
 
     fn press(
@@ -342,29 +179,8 @@ impl Shell {
             space: self.space,
             edge: None,
             paged: None,
-            on_space_button: None,
             space_menu: false,
-            alt_click: false,
         });
-    }
-
-    pub(super) fn alt_press_list_row(
-        &mut self,
-        tab: u64,
-        position: Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        self.end_hovers(cx);
-        self.press_row(tab, position);
-        if let Some(drag) = self
-            .drag
-            .as_mut()
-            .filter(|drag| drag.tab == tab && !drag.moving)
-        {
-            drag.alt_click = true;
-        } else if !self.alt_press_row(tab, cx) {
-            self.show_row(tab, cx);
-        }
     }
 
     pub(super) fn drag_to(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
@@ -697,120 +513,6 @@ impl Shell {
         self.browser.detent(cx);
     }
 
-    pub(super) fn drop_row(&mut self, cx: &mut Context<Self>) {
-        self.drop_row_with(false, cx);
-    }
-
-    pub(super) fn drop_row_with(&mut self, alt: bool, cx: &mut Context<Self>) {
-        if let Some(held) = self.held_row.as_mut().filter(|held| held.let_go.is_none()) {
-            held.let_go = Some(self.clock.now());
-            cx.notify();
-        }
-        if self.drop_on_space_menu(cx) || self.drop_over_page(cx) {
-            return;
-        }
-        let Some(drag) = self.drag.as_mut().filter(|drag| !drag.dropped) else {
-            return;
-        };
-        if !drag.moving {
-            let alt_click = drag.alt_click.then_some(drag.tab);
-            self.drag = None;
-            self.unchoose(cx);
-            if let Some(tab) = alt_click
-                && !self.alt_press_row(tab, cx)
-            {
-                self.show_row(tab, cx);
-            }
-            return;
-        }
-        self.dragged = true;
-        if drag.shape.start.is_some() {
-            drag.held = true;
-            drag.resting = None;
-            return;
-        }
-        let (tab, to, drag_depth) = (drag.tab, drag.to, drag.depth);
-        if drag.space != self.space {
-            let space = self.space;
-            self.drag = None;
-            self.retip = true;
-            if let Place::List(pin, _) = to {
-                let list = if pin { "pinned" } else { "today" };
-                log!("browser: dragged {tab} to space {space} {list}");
-                self.move_to_space(tab, space, pin, cx);
-            }
-            cx.notify();
-            return;
-        }
-        if let Some((with, left)) = drag.onto {
-            log!("browser: dragged {tab} onto {with}");
-            self.settle_drag(cx);
-            self.join_split(tab, with, left, false, cx);
-            cx.notify();
-            return;
-        }
-        let listed = matches!((drag.from, to), (Place::List(..), Place::List(..)));
-        if alt && listed && self.panes(tab).len() == 1 && !self.is_folder(tab) {
-            self.settle_drag(cx);
-            self.putting_back = true;
-            self.drop_copy(tab, to, drag_depth, cx);
-            cx.notify();
-            return;
-        }
-        let kept = match to {
-            Place::List(true, gap) => {
-                let (rows, _) = self.rows();
-                let rows: Vec<u64> = rows.into_iter().filter(|&row| row != tab).collect();
-                let (folder, _) = self.pinned_place(&rows, gap, drag_depth, tab, false);
-                let space = self.shown_space();
-                space.is_some_and(|space| space.listed(tab) && space.folder_of(tab) == folder)
-            }
-            _ => false,
-        };
-        let carried = self.chosen_with(tab);
-        let Some(drag) = self.drag.as_mut() else {
-            return;
-        };
-        let favorite = matches!(to, Place::Favorite(_));
-        let stayed = drag.to == drag.from && (favorite || drag.depth == drag.from_depth);
-        if kept || stayed && carried.is_empty() {
-            self.settle_drag(cx);
-            self.putting_back = true;
-        } else {
-            drag.dropped = true;
-            match to {
-                Place::List(pinned, gap) if !carried.is_empty() => {
-                    self.move_chosen_to(carried, tab, pinned, gap, drag_depth, cx);
-                }
-                Place::Favorite(index) => {
-                    log!("browser: dragged {tab} to favorites {index}");
-                    self.favorite_tab(tab, index, cx);
-                }
-                Place::List(true, gap) => {
-                    let (rows, _) = self.rows();
-                    let rows: Vec<u64> = rows.into_iter().filter(|&row| row != tab).collect();
-                    let (folder, index) = self.pinned_place(&rows, gap, drag_depth, tab, false);
-                    match folder {
-                        0 => log!("browser: dragged {tab} to pinned {gap}"),
-                        _ => log!("browser: dragged {tab} to folder {folder} {index}"),
-                    }
-                    self.move_tab_to(tab, true, folder, index, cx);
-                }
-                Place::List(false, gap) => {
-                    let (_, rows) = self.rows();
-                    let rows: Vec<u64> = rows.into_iter().filter(|&row| row != tab).collect();
-                    let (folder, index) = self.today_place(&rows, gap, drag_depth, tab, false);
-                    match folder {
-                        0 => log!("browser: dragged {tab} to today {gap}"),
-                        _ => log!("browser: dragged {tab} to today folder {folder} {index}"),
-                    }
-                    self.move_tab_to(tab, false, folder, index, cx);
-                }
-            }
-        }
-        cx.notify();
-    }
-
     pub fn drag_in(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) -> bool {
         let busy = self.sidebar_hidden || self.library_open || self.swipe.is_some();
         let other = self
@@ -1136,31 +838,6 @@ impl Shell {
                 }))
     }
 
-    fn drop_copy(&mut self, tab: u64, to: Place, depth: usize, cx: &mut Context<Self>) {
-        let (pinned_rows, today_rows) = self.rows();
-        let (pinned, folder, index) = match to {
-            Place::List(true, gap) => {
-                let rows: Vec<u64> = pinned_rows.into_iter().filter(|&row| row != tab).collect();
-                let (folder, index) = self.pinned_place(&rows, gap, depth, tab, true);
-                (true, folder, index)
-            }
-            Place::List(false, gap) => {
-                let rows: Vec<u64> = today_rows.into_iter().filter(|&row| row != tab).collect();
-                let (folder, index) = self.today_place(&rows, gap, depth, tab, true);
-                (false, folder, index)
-            }
-            Place::Favorite(_) => return,
-        };
-        let copy = self.browser.duplicate(tab, cx);
-        if copy == 0 {
-            return;
-        }
-        let list = if pinned { "pinned" } else { "today" };
-        log!("browser: dragged {tab} copy {copy} to {list} {folder} {index}");
-        self.browser.move_tab(copy, pinned, folder, index, cx);
-        self.keep(What::DUPLICATE, Some(Edit::Close(vec![copy])), cx);
-    }
-
     fn pinned_place(
         &self,
         rows: &[u64],
@@ -1306,52 +983,6 @@ impl Shell {
         let drag = self.drag.as_ref().filter(held)?;
         Some(drag.origin + point(px(drag.pointer.x), px(drag.pointer.y)))
     }
-
-    pub(super) fn press_listener(&self) -> impl IntoElement + use<> {
-        let origin = self.sidebar_origin.clone();
-        canvas(
-            |_, _, _| {},
-            move |bounds, _, window, _| {
-                window.on_mouse_event(move |_: &MouseDownEvent, phase, _, _| {
-                    if phase == DispatchPhase::Capture {
-                        origin.set(bounds.origin);
-                    }
-                });
-            },
-        )
-        .absolute()
-        .size_full()
-    }
-
-    pub(super) fn drag_listeners(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let shell = cx.weak_entity();
-        canvas(
-            |_, _, _| {},
-            move |_, _, window, _| {
-                let moved = shell.clone();
-                window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                    if phase == DispatchPhase::Capture {
-                        moved
-                            .update(cx, |shell, cx| {
-                                shell.drag_to(event.position, cx);
-                                shell.drag_over_space_button(event.position, window, cx);
-                            })
-                            .ok();
-                    }
-                });
-                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                        let alt = event.modifiers.alt;
-                        shell
-                            .update(cx, |shell, cx| shell.drop_row_with(alt, cx))
-                            .ok();
-                    }
-                });
-            },
-        )
-        .absolute()
-        .size_0()
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1398,22 +1029,6 @@ pub fn dropped_urls<'a>(
 pub(super) fn in_sidebar(position: Point<Pixels>, origin: Point<Pixels>) -> Point<f32> {
     let at = position - origin;
     point(f32::from(at.x), f32::from(at.y))
-}
-
-impl HeldRow {
-    fn depth(&self, now: Instant) -> f32 {
-        held_depth(self.pressed, self.let_go, now)
-    }
-}
-
-pub(super) fn held_depth(pressed: Instant, let_go: Option<Instant>, now: Instant) -> f32 {
-    let way = |from: Instant, to: Instant| {
-        (to.saturating_duration_since(from).as_secs_f32() / PRESS_TIME).min(1.)
-    };
-    match let_go {
-        None => way(pressed, now),
-        Some(let_go) => (way(pressed, let_go) - way(let_go, now)).max(0.),
-    }
 }
 
 #[cfg(test)]

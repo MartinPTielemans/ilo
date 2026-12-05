@@ -1,12 +1,12 @@
 use std::time::Instant;
 
 use gpui::{
-    App, Bounds, Context, Div, FontWeight, Hsla, MouseButton, Pixels, Stateful, Window, div,
-    prelude::*, px, rgb, svg,
+    App, Bounds, Context, Div, FontWeight, MouseButton, Pixels, Stateful, Window, div, prelude::*,
+    px,
 };
 
 use super::{
-    SECONDARY, SPEAKER_DRAWN, SPEAKER_GAP, SPEAKER_SIZE, Shell, TITLE, Trouble, fade_at,
+    Shell, TITLE, Trouble, fade_at,
     panes::pane_frames,
     permission::{BUTTONS_TOP, card_button, card_listener},
 };
@@ -17,12 +17,10 @@ pub(super) const STOPPED: &str = "This page stopped";
 pub const RELOAD: &str = "Reload";
 pub const NOT_RESPONDING: &str = "Not responding";
 pub const WAIT: &str = "Wait";
-use crate::tokens::palette::NEEDS_YOU;
 use crate::tokens::shell::trouble::BUTTON_INSET;
 use crate::tokens::shell::trouble::LINE;
 use crate::tokens::shell::trouble::WORDS_SIZE;
 use crate::tokens::text;
-pub(super) const MARK: &str = "icons/circle-alert.svg";
 
 #[derive(Default)]
 pub(super) struct CrashCard {
@@ -155,15 +153,6 @@ impl Shell {
             .collect()
     }
 
-    pub(super) fn trouble_mark(&self, tab: u64) -> Option<Div> {
-        (matches!(self.page(tab).trouble, Trouble::Crashed | Trouble::Hung))
-            .then(|| mark(self.palette.text(SECONDARY)))
-    }
-
-    pub(super) fn waiting_mark(&self, tab: u64) -> Option<Div> {
-        self.waits(tab).then(|| mark(rgb(NEEDS_YOU).into()))
-    }
-
     pub(super) fn waits(&self, tab: u64) -> bool {
         self.questions.contains_key(&tab) || self.page_dialogs.contains_key(&tab)
     }
@@ -171,17 +160,6 @@ impl Shell {
     pub(super) fn note_waits(&self, tab: u64, cx: &mut App) {
         crate::needs_you::tab_waits(tab, self.waits(tab), cx);
     }
-}
-
-fn mark(color: Hsla) -> Div {
-    div()
-        .flex_none()
-        .mr(px(SPEAKER_GAP))
-        .size(px(SPEAKER_SIZE))
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(svg().path(MARK).size(px(SPEAKER_DRAWN)).text_color(color))
 }
 
 fn name(trouble: Trouble) -> String {

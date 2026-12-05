@@ -1,12 +1,13 @@
 use gpui::{Context, FontWeight, SharedString, div, point, prelude::*, px, size, svg};
 
 use super::{
-    Command, HAIRLINE, NAV, PLATE_INSET, PLATE_RADIUS, SECONDARY, Shell, TITLE, URL_BUTTON_GLYPH,
+    Command, HAIRLINE, PLATE_INSET, PLATE_RADIUS, SECONDARY, Shell, TITLE, URL_BUTTON_GLYPH,
     URL_FIELD, URL_FIELD_HEIGHT, URL_FIELD_TEXT_X, URL_FIELD_TOP,
 };
 use crate::elevation::Level;
 use crate::palette::Ground;
 use crate::selectable::Selection;
+use crate::tokens::shell::NAV;
 use crate::tokens::shell::{NAV_SIZE, NAV_TOP, SIDEBAR_BUTTON_X, SIGN_IN_BAR};
 use crate::tokens::text;
 

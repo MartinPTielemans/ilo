@@ -1,16 +1,8 @@
 use std::path::PathBuf;
 
-use gpui::{
-    AnyElement, Context, MouseButton, MouseDownEvent, ObjectFit, Pixels, Point, div, img,
-    prelude::*, px, svg,
-};
+use gpui::{Context, prelude::*};
 
-use super::{
-    ARCHIVED_FAVICON_X, ARCHIVED_LEFT, ARCHIVED_PITCH, ARCHIVED_PLATE, ARCHIVED_RADIUS,
-    ARCHIVED_RIGHT, Edit, FAVICON_SIZE, Item, MenuEntry, POINTED_ROW, SECONDARY, STATE_PRESSED,
-    Section, Shell, What,
-    history_list::{history_text, history_when},
-};
+use super::{Edit, Section, Shell};
 use crate::boards;
 
 impl Shell {
@@ -55,74 +47,6 @@ impl Shell {
             .collect();
         tabs.sort_unstable();
         tabs
-    }
-
-    pub(super) fn board_item(&mut self, index: usize, cx: &mut Context<Self>) -> AnyElement {
-        let (Some(library), Some(board)) = (&self.library, self.board_list.get(index)) else {
-            return div().into_any_element();
-        };
-        let when = history_when(board.changed, library.starts, crate::clock::twelve_hour());
-        let picture = match &board.thumb {
-            Some(thumb) => div()
-                .size(px(FAVICON_SIZE))
-                .bg(gpui::rgb(match self.palette.tone {
-                    crate::palette::Tone::Dark => crate::tokens::board::CANVAS_DARK,
-                    crate::palette::Tone::Light => crate::tokens::board::CANVAS,
-                }))
-                .child(img(thumb.clone()).size_full().object_fit(ObjectFit::Cover))
-                .into_any_element(),
-            None => svg()
-                .path("icons/presentation.svg")
-                .size(px(FAVICON_SIZE))
-                .text_color(self.palette.text(SECONDARY))
-                .into_any_element(),
-        };
-        let (open, menu) = (board.id.clone(), board.id.clone());
-        div()
-            .h(px(ARCHIVED_PITCH))
-            .pl(px(ARCHIVED_LEFT))
-            .pr(px(ARCHIVED_RIGHT))
-            .py(px((ARCHIVED_PITCH - ARCHIVED_PLATE) / 2.))
-            .child(
-                div()
-                    .id(("board", index))
-                    .map(|plate| self.library_row(plate, Item::Board(index), 0, ARCHIVED_RADIUS))
-                    .size_full()
-                    .relative()
-                    .flex()
-                    .items_center()
-                    .rounded(px(ARCHIVED_RADIUS))
-                    .block_mouse_except_scroll()
-                    .group(POINTED_ROW)
-                    .hover(|style| style.bg(self.palette.hovered_plate()))
-                    .active(|style| style.bg(self.palette.plate(STATE_PRESSED)))
-                    .on_click(
-                        cx.listener(move |shell, _, _, cx| shell.open_listed_board(&open, cx)),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |shell, event: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            shell.board_menu(menu.clone(), event.position, cx)
-                        }),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(ARCHIVED_FAVICON_X))
-                            .top_0()
-                            .bottom_0()
-                            .flex()
-                            .items_center()
-                            .child(picture),
-                    )
-                    .child(history_text(
-                        board.name.clone().into(),
-                        format!("Changed {when}").into(),
-                        &self.palette,
-                    )),
-            )
-            .into_any_element()
     }
 
     pub fn open_board(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -178,46 +102,6 @@ impl Shell {
                 .ok();
         })
         .detach();
-    }
-
-    pub(super) fn board_menu(
-        &mut self,
-        id: String,
-        position: Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        let entries = vec![
-            MenuEntry::new("Open", true),
-            MenuEntry::new("Duplicate", true),
-            MenuEntry::line(),
-            MenuEntry::new("Delete", true).destructive(),
-        ];
-        let shell = cx.weak_entity();
-        self.browser.context_menu(
-            entries,
-            position,
-            false,
-            self.menu_look(),
-            Box::new(move |chosen, cx| {
-                shell
-                    .update(cx, |shell, cx| match chosen {
-                        Some(0) => shell.open_listed_board(&id, cx),
-                        Some(1) => shell.duplicate_board(id.clone(), cx),
-                        Some(3) => shell.delete_board(id.clone(), cx),
-                        _ => {}
-                    })
-                    .ok();
-            }),
-            cx,
-        );
-    }
-
-    pub(super) fn delete_board(&mut self, id: String, cx: &mut Context<Self>) {
-        let Some((profile, _)) = self.boards_profile() else {
-            return;
-        };
-        let edit = self.take_board(profile, id, cx);
-        self.keep(What::DELETE_BOARD, edit, cx);
     }
 
     pub(in crate::shell) fn take_board(

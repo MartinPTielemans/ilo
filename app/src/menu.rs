@@ -510,15 +510,7 @@ fn marked(entry: &MenuEntry) -> bool {
     entry.checked || entry.stays.is_some()
 }
 
-pub(crate) fn root_width(entries: &[MenuEntry], window: &Window) -> f32 {
-    let items: Vec<usize> = (0..entries.len())
-        .filter(|&at| entries[at].parent.is_none() && !entries[at].alternate)
-        .collect();
-    let checks = items.iter().any(|&at| marked(&entries[at]));
-    let icons = has_icons(entries, &items);
-    panel_width(entries, &items, checks, icons, &measure(window))
-}
-
+#[cfg(test)]
 pub(crate) fn height(entries: &[MenuEntry]) -> f32 {
     let top = (entries.iter()).filter(|entry| entry.parent.is_none() && !entry.alternate);
     let choices = top.clone().any(marked);

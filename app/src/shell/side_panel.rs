@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::tokens::shell::NAV;
 use gpui::{
     AnyElement, Bounds, Context, CursorStyle, DispatchPhase, Image, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, SharedString, Size, canvas, div, img, point, prelude::*,
@@ -7,7 +8,7 @@ use gpui::{
 };
 
 use super::{
-    CARD_INSET, MenuAction, MenuEntry, NAV, NAV_RADIUS, Shell, TITLE, URL_BUTTON_GLYPH,
+    CARD_INSET, MenuAction, MenuEntry, NAV_RADIUS, Shell, TITLE, URL_BUTTON_GLYPH,
     URL_BUTTON_INSET, URL_BUTTON_SIZE, card, panes::page_frame,
 };
 

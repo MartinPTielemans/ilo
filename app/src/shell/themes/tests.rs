@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui::{Entity, TestAppContext, VisualTestContext, point, px, size};
+use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 
 use super::*;
 use crate::shell::recorder::Recorder;
@@ -83,67 +83,6 @@ fn intensity_washes_the_colours_out(cx: &mut TestAppContext) {
         assert!(alpha(0.) < alpha(0.24) && alpha(0.24) < alpha(DEFAULT_INTENSITY));
         assert!(alpha(DEFAULT_INTENSITY) < alpha(1.));
     });
-}
-
-#[gpui::test]
-fn the_menu_takes_the_windows_look(cx: &mut TestAppContext) {
-    use crate::menu::Highlight;
-    use crate::theme::Appearance;
-    let host = Rc::new(Recorder::default());
-    let browser = host.clone();
-    let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
-    let themed = |appearance| Theme {
-        appearance,
-        ..Theme::at(0.5, 0.)
-    };
-    let shown = [
-        (Appearance::Light, None, Tone::Light),
-        (Appearance::Dark, None, Tone::Dark),
-        (Appearance::Automatic, Some(Tone::Dark), Tone::Dark),
-        (Appearance::Automatic, Some(Tone::Light), Tone::Light),
-    ];
-    for (appearance, system, _) in shown {
-        let theme = themed(appearance);
-        shell.update(cx, |shell, cx| {
-            shell.force_tone(system);
-            shell.set_spaces(vec![entry(Some(theme.main_color()), Some(theme))], cx);
-            shell.set_space(1, cx);
-        });
-        cx.run_until_parked();
-        shell.update(cx, |shell, cx| {
-            shell.space_menu(1, point(px(100.), px(112.)), cx)
-        });
-    }
-    let looks = host.menu_looks.borrow();
-    let tones = shown.map(|(_, _, tone)| tone);
-    assert_eq!(
-        looks.iter().map(|look| look.light).collect::<Vec<_>>(),
-        tones.map(|tone| tone == Tone::Light)
-    );
-    let accents = shown
-        .map(|(appearance, _, tone)| Highlight::of(&Palette::of(Some(&themed(appearance)), tone)));
-    assert_eq!(
-        looks.iter().map(|look| look.accent).collect::<Vec<_>>(),
-        accents
-    );
-    assert_ne!(
-        accents[0].fill, accents[1].fill,
-        "the light look's accent is the dark one's"
-    );
-    assert_ne!(
-        accents[1].fill,
-        Highlight::of(&Palette::default()).fill,
-        "the theme's accent is a Space's with none"
-    );
-    let entries = host.entries.borrow();
-    let [.., line, delete] = &entries[..] else {
-        panic!("no menu")
-    };
-    assert_eq!(
-        (line.title.as_ref(), delete.title.as_ref()),
-        ("", "Delete Space")
-    );
-    assert!(delete.destructive && line.parent.is_none());
 }
 
 #[gpui::test]
@@ -297,61 +236,5 @@ fn the_window_draws_again_at_each_transparency_level(cx: &mut TestAppContext) {
         "{less} {standard} {more}"
     );
     assert_eq!(tint(Transparency::Standard, cx), standard, "and back");
-    _ = std::fs::remove_dir_all(&dir);
-}
-
-#[gpui::test]
-fn developer_mode_leaves_the_shown_tabs_plate_as_it_is(cx: &mut TestAppContext) {
-    use crate::shell::commands::Command;
-    use crate::shell::{Folders, PLATE_RADIUS, Page, SHOWN_FILL, developer_outline};
-    use crate::theme::Appearance;
-    use crate::transparency::{self, Transparency};
-    let dir = std::env::temp_dir().join(format!("ilo-themes-developer-{}", std::process::id()));
-    _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    cx.update(|cx| transparency::kept_in(dir.to_string_lossy().into_owned(), cx));
-    let (shell, cx) = shell(None, None, cx);
-    shell.update(cx, |shell, cx| {
-        shell.set_tabs(1, Vec::new(), vec![1], Vec::new(), Folders::default(), cx);
-        shell.set_selected(1, cx);
-    });
-    let laid = |developer_mode, cx: &mut VisualTestContext| {
-        SHOWN_FILL.set(None);
-        shell.update(cx, |shell, cx| {
-            let page = Page {
-                url: "http://localhost:3000/".into(),
-                developer_mode,
-                ..Page::default()
-            };
-            shell.set_page(1, page, cx);
-            cx.notify();
-        });
-        cx.run_until_parked();
-        SHOWN_FILL.take()
-    };
-    for (appearance, tone) in [
-        (Appearance::Dark, Tone::Dark),
-        (Appearance::Light, Tone::Light),
-    ] {
-        shell.update(cx, |shell, cx| {
-            shell.run(Command::Appearance(appearance), "ui", cx)
-        });
-        for level in Transparency::ALL {
-            cx.update(|_, cx| transparency::set(level, cx));
-            cx.run_until_parked();
-            let (on, off) = (laid(true, cx), laid(false, cx));
-            let palette = shell.update(cx, |shell, _| shell.palette);
-            assert_eq!(palette.tone, tone);
-            assert_eq!(
-                on,
-                Some(palette.shown(0.)),
-                "{tone:?} {level:?}, in the mode"
-            );
-            assert_eq!(off, None, "{tone:?} {level:?}, out of it");
-            let mut outline = developer_outline(&palette, PLATE_RADIUS);
-            assert!(outline.style().background.is_none(), "{tone:?} {level:?}");
-        }
-    }
-    cx.update(|_, cx| transparency::set(Transparency::Standard, cx));
     _ = std::fs::remove_dir_all(&dir);
 }

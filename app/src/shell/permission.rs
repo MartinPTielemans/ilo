@@ -1,13 +1,13 @@
 use std::{cell::Cell, rc::Rc};
 
+use crate::tokens::shell::NAV;
 use gpui::{
     Bounds, Context, Div, FontWeight, Pixels, SharedString, Stateful, canvas, div, prelude::*, px,
     svg,
 };
 
 use super::{
-    CARD_INSET, NAV, NAV_RADIUS, PLATE_INSET, Shell, TITLE, URL_FIELD, URL_FIELD_HEIGHT,
-    URL_FIELD_TOP,
+    CARD_INSET, NAV_RADIUS, PLATE_INSET, Shell, TITLE, URL_FIELD, URL_FIELD_HEIGHT, URL_FIELD_TOP,
 };
 use crate::tokens::shell::LITTLE_BAR;
 use crate::{
@@ -173,7 +173,6 @@ pub(super) fn card_button_wrapping(
 pub(super) enum Look {
     Primary,
     Quiet,
-    Text,
 }
 
 pub(super) fn card_button_as(
@@ -206,10 +205,6 @@ pub(super) fn card_button_as(
             .hover(move |style| style.bg(hovered))
             .active(move |style| style.bg(pressed))
             .text_color(palette.accent_label),
-        Look::Text => button
-            .hover(|style| style.bg(palette.plate(STATE_HOVERED)))
-            .active(|style| style.bg(palette.plate(STATE_PRESSED)))
-            .text_color(palette.text(TITLE)),
     }
     .child(label)
 }
@@ -270,32 +265,6 @@ fn card_place(
     .size_full()
 }
 
-pub(super) fn part_listener(
-    what: String,
-    drawn: &Rc<Cell<Option<Bounds<Pixels>>>>,
-    tab: u64,
-) -> Option<impl IntoElement + use<>> {
-    crate::draws_logged().then(|| part_place(what, drawn, tab))
-}
-
-pub(super) fn part_place(
-    what: String,
-    drawn: &Rc<Cell<Option<Bounds<Pixels>>>>,
-    tab: u64,
-) -> impl IntoElement + use<> {
-    let drawn = drawn.clone();
-    canvas(
-        move |bounds, _, _| {
-            logged_at(&what, &drawn, tab, bounds);
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_full()
-}
-
 pub(super) fn logged_at(
     what: &str,
     drawn: &Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -321,72 +290,12 @@ mod tests {
     use std::{cell::Cell, rc::Rc};
 
     use gpui::{
-        Bounds, Context, IntoElement, Modifiers, ParentElement, Pixels, Point, Render, Styled,
-        TestAppContext, Window, canvas, div, point, px,
+        Bounds, Context, IntoElement, ParentElement, Pixels, Render, Styled, TestAppContext,
+        Window, canvas, div, px,
     };
 
     use super::{BUTTON_HEIGHT, LINE, card_button_wrapping};
-    use crate::{
-        palette::Palette,
-        settling::SETTLING,
-        shell::{Folders, Question, Shell, recorder::Recorder},
-    };
-
-    #[gpui::test]
-    fn the_card_takes_no_answer_for_good_for_its_first_moment(cx: &mut TestAppContext) {
-        let host = Rc::new(Recorder::default());
-        let browser = host.clone();
-        let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
-        let ask = |shell: &mut Shell, cx: &mut gpui::Context<Shell>| {
-            let permissions = vec!["Use your camera".into()];
-            shell.set_question(
-                10,
-                Some(Question {
-                    site: "example.com".into(),
-                    permissions,
-                }),
-                cx,
-            );
-        };
-        shell.update(cx, |shell, cx| {
-            let space = (1, "Space".into(), None, 1, "".into(), "".into(), "".into());
-            shell.set_spaces(vec![space], cx);
-            shell.set_space(1, cx);
-            shell.set_tabs(1, Vec::new(), vec![10], Vec::new(), Folders::default(), cx);
-            shell.set_selected(10, cx);
-            ask(shell, cx);
-        });
-        cx.run_until_parked();
-        let at = |shell: &Shell| -> (Point<Pixels>, Point<Pixels>) {
-            let card = shell
-                .question_drawn
-                .get()
-                .expect("the question wasn't drawn");
-            let (right, bottom) = (
-                card.origin.x + card.size.width,
-                card.origin.y + card.size.height,
-            );
-            let allow = point(card.origin.x + card.size.width * 0.75, bottom - px(26.));
-            (allow, point(right - px(18.), card.origin.y + px(18.)))
-        };
-        let (allow, close) = shell.read_with(cx, |shell, _| at(shell));
-        host.take();
-        cx.simulate_click(allow, Modifiers::none());
-        cx.run_until_parked();
-        assert_eq!(host.take(), Vec::<String>::new());
-        cx.executor().advance_clock(SETTLING);
-        cx.simulate_click(allow, Modifiers::none());
-        cx.run_until_parked();
-        assert_eq!(host.take(), ["answer 10 Allow"]);
-        shell.update(cx, |shell, cx| ask(shell, cx));
-        cx.run_until_parked();
-        cx.simulate_click(allow, Modifiers::none());
-        cx.run_until_parked();
-        assert_eq!(host.take(), Vec::<String>::new());
-        cx.simulate_click(close, Modifiers::none());
-        cx.run_until_parked();
-        assert_eq!(host.take(), ["answer 10 Dismiss"]);
-    }
+    use crate::palette::Palette;
 
     #[gpui::test]
     fn a_buttons_long_label_wraps_inside_its_row(cx: &mut TestAppContext) {

@@ -111,29 +111,6 @@ impl Shell {
         }
     }
 
-    pub(super) fn read_boosts_of(&self, tab: u64, cx: &mut gpui::App) {
-        if let Some((profile, _)) = self.boost_site(tab) {
-            self.read_profile_boosts(profile, cx);
-        }
-    }
-
-    pub(super) fn boost_entry(&self, tab: u64) -> Option<&'static str> {
-        let (profile, site) = self.boost_site(tab)?;
-        boosts::with(|boosts| match boosts.all_off() {
-            true => None,
-            false if boosts.get(profile, &site).is_some() => Some("Edit Boost…"),
-            false => Some("New Boost…"),
-        })
-    }
-
-    pub(super) fn open_boost_for(&mut self, tab: u64, cx: &mut Context<Self>) {
-        if tab == self.field_tab() {
-            return self.open_boost(cx);
-        }
-        self.boost_pending = Some(tab);
-        self.browser.select(tab, cx);
-    }
-
     pub(super) fn open_boost(&mut self, cx: &mut Context<Self>) {
         let tab = self.field_tab();
         if self.shown_boost(cx).is_none() {

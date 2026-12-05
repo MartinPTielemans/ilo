@@ -1,27 +1,16 @@
-use gpui::{
-    Context, Font, FontWeight, MouseButton, SharedString, TextRun, WindowTextSystem, div,
-    prelude::*, px, svg,
-};
+use gpui::{Context, Font, FontWeight, SharedString, TextRun, WindowTextSystem, px};
 
-use super::{
-    FOOTER_HEIGHT, NAV_RADIUS, PRESSED, Palette, Shell, TITLE_END_INSET, access::Accessible,
-    permission::card_listener,
-};
-use crate::palette::FIELD_PLATE as URL_FIELD;
-use crate::palette::{Ground, STATE_HOVERED, STATE_PRESSED};
-use crate::tokens::shell::task::{CHIP_END, CHIP_GAP, CHIP_HEIGHT, CHIP_X, CHIPS_TOP};
+use super::{FOOTER_HEIGHT, Shell, TITLE_END_INSET};
+use crate::tokens::shell::task::{CHIP_GAP, CHIP_HEIGHT, CHIPS_TOP};
 use crate::tokens::shell::{
-    FAVICON_DRAWN, FAVICON_SIZE, FAVICON_X, PLATE_INSET, PLATE_RADIUS, SAFE_START_DETAIL_LINE,
-    SAFE_START_PAD, SAFE_START_TITLE_LINE, SECONDARY, TITLE_GAP, UNSELECTED_TITLE,
-    UPDATE_BANNER_GAP,
+    FAVICON_SIZE, FAVICON_X, PLATE_INSET, SAFE_START_DETAIL_LINE, SAFE_START_PAD,
+    SAFE_START_TITLE_LINE, TITLE_GAP, UPDATE_BANNER_GAP,
 };
 use crate::tokens::text;
 
 pub(super) const TITLE: &str = concat!(env!("PRODUCT_NAME"), " closed unexpectedly");
 const OFF: &str = "Extensions and Boosts are off for now.";
 const OFF_UNBLOCKED: &str = "Extensions and Boosts are off for now, so ads aren’t blocked.";
-pub(super) const TURN_BACK_ON: &str = "Turn Back On";
-pub(super) const EXTENSIONS: &str = "Extensions…";
 
 const DETAIL_TOP: f32 = 2.;
 
@@ -49,14 +38,6 @@ impl Shape {
 
 fn words_x() -> f32 {
     FAVICON_X - PLATE_INSET + FAVICON_SIZE + TITLE_GAP
-}
-
-fn chips_x() -> f32 {
-    words_x() - CHIP_X
-}
-
-fn chips_room(plate: f32) -> f32 {
-    plate - CHIP_END - chips_x()
 }
 
 fn detail(ad_blocking: bool) -> &'static str {
@@ -137,142 +118,6 @@ impl Shell {
         }
         self.safe_start = Some(shape);
     }
-
-    pub(super) fn turn_back_on(&mut self, cx: &mut Context<Self>) {
-        log!("browser: command turn-back-on via sidebar");
-        self.browser.restart(cx);
-    }
-
-    fn manage_from_safe_start(&mut self, cx: &mut Context<Self>) {
-        log!("browser: command manage-extensions via safe start");
-        self.browser.manage_extensions(None, cx);
-    }
-
-    pub(super) fn safe_start_card(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement + use<>> {
-        let shape = self.safe_start.filter(|_| self.safe_start_shown())?;
-        let words = words_x();
-        let glyph = svg()
-            .path("icons/circle-alert.svg")
-            .size(px(FAVICON_DRAWN))
-            .text_color(self.palette.glyph(UNSELECTED_TITLE));
-        let head = div()
-            .relative()
-            .pl(px(words))
-            .pr(px(TITLE_END_INSET))
-            .child(
-                div()
-                    .absolute()
-                    .left(px(FAVICON_X - PLATE_INSET))
-                    .top_0()
-                    .size(px(FAVICON_SIZE))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(glyph),
-            )
-            .child(
-                div()
-                    .text_size(px(text::BODY))
-                    .line_height(px(SAFE_START_TITLE_LINE))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(self.palette.text(1.))
-                    .child(TITLE),
-            )
-            .child(
-                div()
-                    .mt(px(DETAIL_TOP))
-                    .text_size(px(text::SMALL))
-                    .line_height(px(SAFE_START_DETAIL_LINE))
-                    .text_color(self.palette.gray(SECONDARY))
-                    .child(detail(shape.ad_blocking)),
-            );
-        let room = chips_room(self.width() - 2. * PLATE_INSET);
-        let button = card_chip(&self.palette, "safe-start-button", TURN_BACK_ON.into())
-            .when(self.a11y, |button| button.button_named(TURN_BACK_ON))
-            .relative()
-            .max_w(px(room))
-            .children(card_listener(
-                "safe start button",
-                &self.safe_start_button_drawn,
-                0,
-            ))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(|shell, _, _, cx| shell.turn_back_on(cx)));
-        let manage = card_chip(&self.palette, "safe-start-manage", EXTENSIONS.into())
-            .when(self.a11y, |link| link.button_named(EXTENSIONS))
-            .relative()
-            .max_w(px(room))
-            .children(card_listener(
-                "safe start manage",
-                &self.safe_start_manage_drawn,
-                0,
-            ))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(|shell, _, _, cx| shell.manage_from_safe_start(cx)));
-        let chips = div()
-            .mt(px(CHIPS_TOP))
-            .ml(px(chips_x()))
-            .mr(px(CHIP_END))
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(px(CHIP_GAP))
-            .child(button)
-            .child(manage);
-        Some(
-            div()
-                .id("safe-start")
-                .absolute()
-                .left(px(PLATE_INSET))
-                .w(px(self.width() - 2. * PLATE_INSET))
-                .bottom(px(FOOTER_HEIGHT + UPDATE_BANNER_GAP))
-                .h(px(shape.height()))
-                .pt(px(SAFE_START_PAD))
-                .rounded(px(PLATE_RADIUS))
-                .overflow_hidden()
-                .bg(self.window_fill())
-                .child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full()
-                        .rounded(px(PLATE_RADIUS))
-                        .bg(self.palette.plate(PRESSED)),
-                )
-                .children(card_listener("safe start card", &self.safe_start_drawn, 0))
-                .child(head)
-                .child(chips)
-                .block_mouse_except_scroll()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
-        )
-    }
-}
-
-fn card_chip(
-    palette: &Palette,
-    id: impl Into<gpui::ElementId>,
-    label: SharedString,
-) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .flex_none()
-        .min_w_0()
-        .h(px(CHIP_HEIGHT))
-        .px(px(CHIP_X))
-        .flex()
-        .items_center()
-        .rounded(px(NAV_RADIUS))
-        .bg(palette.ground_plate(Ground::Field, URL_FIELD))
-        .hover(|style| style.bg(palette.ground_state(Ground::Field, URL_FIELD, STATE_HOVERED)))
-        .active(|style| style.bg(palette.ground_state(Ground::Field, URL_FIELD, STATE_PRESSED)))
-        .text_size(px(text::SMALL))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(palette.text(crate::tokens::shell::TITLE))
-        .child(div().truncate().child(label))
 }
 
 #[cfg(test)]

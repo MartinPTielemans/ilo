@@ -1,12 +1,11 @@
 use std::path::{Path, PathBuf};
 
-use gpui::{AppContext, Context, PathPromptOptions};
+use gpui::{AppContext, Context};
 
 use super::{Shell, file_url};
 
 pub(super) const FOLDER_ROWS: usize = 100;
 const FOLDER_DEPTH: usize = 8;
-pub(super) const PANEL_PICKS_BOTH: bool = cfg!(target_os = "macos");
 
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Listing {
@@ -154,46 +153,6 @@ impl Shell {
             self.browser.set_folder_open(folder, false, cx);
         }
         folder
-    }
-
-    pub(super) fn add_from_disk(&mut self, files: bool, folders: bool, cx: &mut Context<Self>) {
-        if let Some(paths) = std::env::var_os("BROWSER_ADD_PATHS") {
-            return self.add_paths(std::env::split_paths(&paths).collect(), cx);
-        }
-        let asked = cx.prompt_for_paths(PathPromptOptions {
-            files,
-            directories: folders,
-            multiple: true,
-            prompt: Some("Add".into()),
-        });
-        cx.spawn(async move |shell, cx| {
-            let paths = asked
-                .await
-                .ok()
-                .and_then(Result::ok)
-                .flatten()
-                .unwrap_or_default();
-            shell
-                .update(cx, |shell, cx| shell.add_paths(paths, cx))
-                .ok();
-        })
-        .detach();
-    }
-
-    pub(super) fn add_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
-        let (folders, files): (Vec<PathBuf>, Vec<PathBuf>) =
-            paths.into_iter().partition(|path| path.is_dir());
-        let url = |path: &PathBuf| file_url(&path.to_string_lossy());
-        let urls: Vec<String> = files.iter().map(url).collect();
-        log!(
-            "browser: added {} files {} folders",
-            urls.len(),
-            folders.len()
-        );
-        if !urls.is_empty() {
-            self.browser.open_at(&urls, false, 0, 0, cx);
-        }
-        self.add_folders(folders, 0, usize::MAX, cx);
     }
 
     pub(super) fn file_of_row(&self, tab: u64) -> Option<String> {

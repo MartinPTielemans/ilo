@@ -266,48 +266,6 @@ impl Shell {
         cx.notify();
     }
 
-    pub(super) fn add_split_to(&mut self, tab: u64, cx: &mut Context<Self>) {
-        if self.panes(self.selected).contains(&tab) {
-            return self.add_pane(cx);
-        }
-        self.split_pending = Some(tab);
-        self.select(tab, cx);
-    }
-
-    pub(super) fn duplicate_row(&mut self, tab: u64, cx: &mut Context<Self>) {
-        let Some((panes, look)) = self.split_of(tab) else {
-            self.browser.duplicate(tab, cx);
-            return;
-        };
-        let copies: Vec<u64> = panes
-            .iter()
-            .map(|&pane| self.browser.duplicate(pane, cx))
-            .collect();
-        if !copies.contains(&0) {
-            self.join_again(&copies, &look, cx);
-        }
-    }
-
-    pub(super) fn alt_press_row(&mut self, tab: u64, cx: &mut Context<Self>) -> bool {
-        if self.is_folder(tab) || self.selected == 0 {
-            return false;
-        }
-        log!("browser: command split via sidebar");
-        if self.panes(tab).len() > 1 {
-            self.separate_tab(tab, cx);
-        } else if tab == self.selected {
-            let copy = self.browser.duplicate(tab, cx);
-            if copy != 0 {
-                self.browser.split_with(copy, tab, false, cx);
-                self.split_opened(copy, cx);
-            }
-        } else if !self.split_full(self.selected, cx) {
-            self.join_split(tab, self.selected, false, false, cx);
-        }
-        cx.notify();
-        true
-    }
-
     pub(super) fn split_full(&self, tab: u64, cx: &mut Context<Self>) -> bool {
         let full = self.panes(tab).len() >= MAX_PANES;
         if full {
@@ -496,32 +454,6 @@ mod tests {
         });
         reported(&shell, tabs, &[], expanded, cx);
         (shell, host)
-    }
-
-    #[gpui::test]
-    fn a_full_split_says_it_takes_no_more_pages(cx: &mut TestAppContext) {
-        let (shell, host) = split_of(&[10, 11, 12], 11, 0, 1200., cx);
-        shell.update(cx, |shell, cx| {
-            let split = Split {
-                tabs: vec![10, 11, 12],
-                ..Default::default()
-            };
-            let today = vec![10, 11, 12, 13];
-            shell.set_tabs(1, Vec::new(), today, vec![split], Folders::default(), cx);
-        });
-        host.take_edits();
-        shell.update(cx, |shell, cx| {
-            shell.run(Command::AddSplit, "keys", cx);
-            assert_eq!(shell.adding_pane, None);
-            assert!(
-                shell.alt_press_row(13, cx),
-                "the ⌥-click is taken, not a plain click"
-            );
-            shell.run(Command::NewNoteSplit, "keys", cx);
-        });
-        assert_eq!(host.toasts.take(), ["Cannot Add New Pane"; 3]);
-        assert!(host.take_edits().is_empty());
-        assert!(host.notes.borrow().is_empty());
     }
 
     #[gpui::test]

@@ -9,10 +9,6 @@ use crate::tokens::shell::assets::BAR_LENGTH;
 use crate::tokens::shell::assets::BAR_WIDTH;
 use crate::tokens::shell::assets::BARS_BOX;
 
-pub(super) fn bars_path(angle: f32) -> SharedString {
-    format!("{BARS}{}.svg", angle.round() as i32).into()
-}
-
 fn bars_svg(angle: f32) -> String {
     let (sin, cos) = angle.to_radians().sin_cos();
     let (x, y) = (BAR_LENGTH / 2. * cos, BAR_LENGTH / 2. * sin);
@@ -966,28 +962,8 @@ impl AssetSource for Assets {
 
 #[cfg(test)]
 mod tests {
-    use super::{Assets, bars_path};
+    use super::Assets;
     use gpui::AssetSource;
-
-    #[test]
-    fn the_close_bars_cross_for_x_and_lie_level_for_minus() {
-        let load = |angle: f32| {
-            let svg = Assets.load(&bars_path(angle)).unwrap().unwrap();
-            String::from_utf8(svg.into_owned()).unwrap()
-        };
-        assert_eq!(bars_path(44.6), "bars/45.svg");
-        let cross = load(45.);
-        assert!(
-            cross.contains("d=\"M2.97 2.97 L11.03 11.03 M2.97 11.03"),
-            "{cross}"
-        );
-        assert_eq!(cross.matches("<path").count(), 1);
-        let line = load(0.);
-        assert!(
-            line.contains("M1.30 7.00 L12.70 7.00 M1.30 7.00 L12.70 7.00"),
-            "{line}"
-        );
-    }
 
     fn keeps_its_own_stroke(name: &str) -> bool {
         name.starts_with("nav-")

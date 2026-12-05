@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui::{AppContext, TestAppContext, point, px};
+use gpui::{AppContext, TestAppContext};
 
 use super::file_name;
 use crate::shell::{Command, Folders, Page, Shell, Split, recorder::Recorder};
@@ -66,22 +66,6 @@ fn work(cx: &mut TestAppContext) -> (Rc<Recorder>, gpui::Entity<Shell>) {
         }
     });
     (host, shell)
-}
-
-#[gpui::test]
-fn the_space_menu_exports_its_tabs_as_markdown(cx: &mut TestAppContext) {
-    let (host, shell) = work(cx);
-    shell.update(cx, |shell, cx| {
-        shell.space_menu(1, point(px(100.), px(112.)), cx)
-    });
-    cx.update(|cx| host.choose("Export as Markdown…", cx));
-    let saved = host.saved_markdown.take();
-    let markdown = "# Work\n\n## Pinned\n\n- [Draft](https://docs.example/a%20%28draft%29)\n\
-                    - Q3 \\[plans\\]\n  - [Plan](https://plan.example/)\n  \
-                    - [Notes](https://notes.example/)\n\n## Today\n\n\
-                    - [\\*News\\*](https://news.example/)\n- [A](https://a.example/)\n\
-                    - [B](https://b.example/)\n";
-    assert_eq!(saved, [("Work.md".to_string(), markdown.to_string(), 6)]);
 }
 
 #[gpui::test]

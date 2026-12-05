@@ -207,12 +207,6 @@ pub(crate) struct Recorder {
 }
 
 impl Recorder {
-    pub(super) fn bar_drew(&self, cx: &mut App) {
-        if let Some(then) = self.bar_drawn.take() {
-            then(cx);
-        }
-    }
-
     pub(super) fn reads_shell(&self, shell: WeakEntity<super::Shell>) {
         *self.reads.borrow_mut() = Some(shell);
     }
@@ -263,23 +257,6 @@ impl Recorder {
             items
                 .iter()
                 .position(|(each, enabled)| each.as_ref() == title && *enabled)
-        });
-        let answer = self
-            .answer
-            .borrow_mut()
-            .take()
-            .expect("a menu to choose from");
-        answer(
-            Some(at.unwrap_or_else(|| panic!("no {title} in the menu"))),
-            cx,
-        );
-    }
-
-    pub(super) fn choose_last(&self, title: &str, cx: &mut App) {
-        let at = self.menus.borrow().last().and_then(|items| {
-            items
-                .iter()
-                .rposition(|(each, enabled)| each.as_ref() == title && *enabled)
         });
         let answer = self
             .answer

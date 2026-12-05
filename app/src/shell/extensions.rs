@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use crate::tokens::shell::NAV;
+use crate::tokens::shell::NAV_HOVERED;
 use gpui::{
     Action, AnyElement, App, Bounds, Context, FontWeight, Image, Keystroke, MenuItem, MouseButton,
     MouseDownEvent, Pixels, Point, SharedString, div, img, point, prelude::*, px, rgb, rgba, size,
@@ -9,9 +11,9 @@ use gpui::{
 use crate::site_controls;
 
 use super::{
-    Command, MenuAction, MenuEntry, NAV, NAV_HOVERED, NAV_RADIUS, NAV_SIZE, PLATE_INSET, PRESSED,
-    Shell, URL_BUTTON_GLYPH, URL_BUTTON_INSET, URL_BUTTON_SIZE, URL_FIELD_TEXT_X, UserKeys,
-    user_keys, written_as,
+    Command, MenuAction, MenuEntry, NAV_RADIUS, NAV_SIZE, PLATE_INSET, PRESSED, Shell,
+    URL_BUTTON_GLYPH, URL_BUTTON_INSET, URL_BUTTON_SIZE, URL_FIELD_TEXT_X, UserKeys, user_keys,
+    written_as,
 };
 
 use crate::tokens::shell::extensions::ACTION_DIMMED;

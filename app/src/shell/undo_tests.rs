@@ -1,9 +1,9 @@
 use std::{collections::HashMap, rc::Rc};
 
-use gpui::{App, AppContext, Entity, TestAppContext};
+use gpui::{AppContext, Entity, TestAppContext};
 
 use crate::shell::{
-    Archived, Command, Folders, Page, Shell, Split,
+    Command, Folders, Page, Shell, Split,
     recorder::Recorder,
     undo::{Prop, Value},
 };
@@ -102,21 +102,6 @@ fn a_closed_tab_reopens_and_closes_again_under_its_new_id(cx: &mut TestAppContex
 }
 
 #[gpui::test]
-fn tabs_closed_below_the_tab_shown_come_back_behind_it(cx: &mut TestAppContext) {
-    let (shell, host) = plain(cx, vec![1, 2, 3, 4]);
-    shell.update(cx, |shell, cx| shell.set_selected(2, cx));
-    shell.update(cx, |shell, cx| shell.close_tabs_below(2, cx));
-    report(&shell, cx, Vec::new(), vec![1, 2]);
-    host.take();
-    assert!(undo(&shell, cx));
-    assert!(!host.take().iter().any(|call| call.starts_with("select")));
-    report(&shell, cx, Vec::new(), vec![1, 2, 1001, 1002]);
-    assert!(redo(&shell, cx));
-    assert!(undo(&shell, cx));
-    assert!(!host.take().iter().any(|call| call.starts_with("select")));
-}
-
-#[gpui::test]
 fn the_tab_shown_when_it_closed_is_shown_again_when_it_comes_back(cx: &mut TestAppContext) {
     let (shell, host) = plain(cx, vec![10, 11, 12]);
     shell.update(cx, |shell, cx| shell.set_selected(11, cx));
@@ -148,20 +133,6 @@ fn the_edit_menu_names_what_it_would_undo_and_redo(cx: &mut TestAppContext) {
     report(&shell, cx, Vec::new(), vec![10, 1001]);
     redo(&shell, cx);
     assert_eq!(*host.edit_titles.borrow(), (Some("Close Tab".into()), None));
-}
-
-#[gpui::test]
-fn closing_the_tabs_below_brings_back_the_top_one_first(cx: &mut TestAppContext) {
-    let (shell, host) = plain(cx, vec![1, 2, 3, 4]);
-    shell.update(cx, |shell, cx| shell.close_tabs_below(2, cx));
-    assert_eq!(host.take_edits(), ["close below 2"]);
-    assert_eq!(host.undo_toasts.borrow().as_slice(), ["Tabs Closed"]);
-    report(&shell, cx, Vec::new(), vec![1, 2]);
-    undo(&shell, cx);
-    assert_eq!(host.take_edits(), ["reopen 3 as 1001", "reopen 4 as 1002"]);
-    report(&shell, cx, Vec::new(), vec![1, 2, 1001, 1002]);
-    redo(&shell, cx);
-    assert_eq!(host.take_edits(), ["close 1002", "close 1001"]);
 }
 
 #[gpui::test]
@@ -206,123 +177,6 @@ fn closing_a_split_brings_all_its_tabs_back(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn removing_a_favorite_is_said_in_the_toast_and_undone_to_its_place_and_url(
-    cx: &mut TestAppContext,
-) {
-    let (shell, host) = plain(cx, vec![30]);
-    shell.update(cx, |shell, cx| {
-        shell.set_favorites(vec![(20, 1), (21, 1), (22, 1)], cx)
-    });
-    host.pinned_urls
-        .borrow_mut()
-        .insert(21, "https://a.example/".into());
-    shell.update(cx, |shell, cx| shell.move_tab_to(21, false, 0, 0, cx));
-    assert_eq!(host.take_edits(), ["move 21 false 0 0"]);
-    assert_eq!(
-        host.undo_toasts.borrow().as_slice(),
-        ["Removed from Favorites"]
-    );
-    assert_eq!(titles(&shell, cx).0, Some("Remove from Favorites"));
-
-    shell.update(cx, |shell, cx| {
-        shell.set_favorites(vec![(20, 1), (22, 1)], cx)
-    });
-    report(&shell, cx, Vec::new(), vec![21, 30]);
-    host.pinned_urls.borrow_mut().clear();
-    assert!(undo(&shell, cx));
-    assert_eq!(
-        host.take_edits(),
-        ["favorite 21 1", "pinned url 21 https://a.example/"]
-    );
-
-    shell.update(cx, |shell, cx| {
-        shell.set_favorites(vec![(20, 1), (21, 1), (22, 1)], cx)
-    });
-    report(&shell, cx, Vec::new(), vec![30]);
-    assert!(redo(&shell, cx));
-    assert_eq!(host.take_edits(), ["move 21 false 0 0"]);
-}
-
-#[gpui::test]
-fn an_every_space_favorite_is_put_back_by_its_place_among_the_tiles_its_space_shows(
-    cx: &mut TestAppContext,
-) {
-    let (shell, host) = plain(cx, vec![30]);
-    let both = vec![(20, 1), (40, 2), (21, 1), (41, 2), (22, 1), (42, 2)];
-    shell.update(cx, |shell, cx| shell.set_favorites(both.clone(), cx));
-    assert_eq!(
-        shell.read_with(cx, |shell, _| shell.favorites().to_vec()),
-        [20, 21, 22]
-    );
-    host.pinned_urls
-        .borrow_mut()
-        .insert(21, "https://a.example/".into());
-    shell.update(cx, |shell, cx| shell.move_tab_to(21, false, 0, 0, cx));
-    assert_eq!(host.take_edits(), ["move 21 false 0 0"]);
-
-    shell.update(cx, |shell, cx| {
-        shell.set_favorites(vec![(20, 1), (40, 2), (22, 1), (42, 2)], cx)
-    });
-    report(&shell, cx, Vec::new(), vec![21, 30]);
-    host.pinned_urls.borrow_mut().clear();
-    assert!(undo(&shell, cx));
-    assert_eq!(
-        host.take_edits(),
-        ["favorite 21 1", "pinned url 21 https://a.example/"]
-    );
-
-    shell.update(cx, |shell, cx| {
-        shell.set_favorites(
-            vec![(20, 1), (40, 2), (21, 1), (43, 2), (22, 1), (42, 2)],
-            cx,
-        )
-    });
-    report(&shell, cx, Vec::new(), vec![30]);
-    assert_eq!(
-        shell.read_with(cx, |shell, _| shell.favorites().to_vec()),
-        [20, 21, 22]
-    );
-    assert!(redo(&shell, cx));
-    assert_eq!(host.take_edits(), ["move 21 false 0 0"]);
-}
-
-#[gpui::test]
-fn the_toasts_undo_button_does_what_command_z_does_and_goes(cx: &mut TestAppContext) {
-    let (shell, host) = plain(cx, vec![30]);
-    shell.update(cx, |shell, cx| {
-        shell.set_favorites(vec![(20, 1), (21, 1)], cx)
-    });
-    shell.update(cx, |shell, cx| shell.move_tab_to(21, false, 0, 0, cx));
-    host.take_edits();
-    shell.update(cx, |shell, cx| shell.set_favorites(vec![(20, 1)], cx));
-    report(&shell, cx, Vec::new(), vec![21, 30]);
-
-    let button = host
-        .undo_toast
-        .borrow()
-        .clone()
-        .expect("the toast offers Undo");
-    cx.update(|cx: &mut App| button(cx));
-    assert_eq!(host.take_edits(), ["favorite 21 1"]);
-    assert!(
-        host.undo_toast.borrow().is_none(),
-        "the offer goes once it's taken"
-    );
-}
-
-#[gpui::test]
-fn the_next_thing_the_user_does_takes_the_offer_away(cx: &mut TestAppContext) {
-    let (shell, host) = plain(cx, vec![30, 31]);
-    shell.update(cx, |shell, cx| {
-        shell.set_favorites(vec![(20, 1), (21, 1)], cx)
-    });
-    shell.update(cx, |shell, cx| shell.move_tab_to(21, false, 0, 0, cx));
-    assert!(host.undo_toast.borrow().is_some());
-    shell.update(cx, |shell, cx| shell.close_tab(31, false, cx));
-    assert!(host.undo_toast.borrow().is_none());
-}
-
-#[gpui::test]
 fn pinning_and_unpinning_are_undone_to_the_same_row(cx: &mut TestAppContext) {
     let (shell, host) = plain(cx, vec![9, 10, 11]);
     shell.update(cx, |shell, cx| shell.pin_tab(10, true, cx));
@@ -345,21 +199,6 @@ fn pinning_and_unpinning_are_undone_to_the_same_row(cx: &mut TestAppContext) {
         host.take_edits(),
         ["move 10 true 0 0", "pinned url 10 https://p.example/"]
     );
-}
-
-#[gpui::test]
-fn a_drag_is_undone_to_where_the_tab_was_in_its_folder(cx: &mut TestAppContext) {
-    let folders = Folders {
-        folders: HashMap::from([(5, ("Reading".into(), true))]),
-        parents: HashMap::from([(6, 5), (7, 5), (8, 5)]),
-        ..Default::default()
-    };
-    let (shell, host) = window(cx, vec![4, 5, 6, 7, 8], vec![9], folders, Vec::new());
-    shell.update(cx, |shell, cx| shell.move_tab_to(8, false, 0, 0, cx));
-    host.take_edits();
-    report(&shell, cx, vec![4, 5, 6, 7], vec![8, 9]);
-    undo(&shell, cx);
-    assert_eq!(host.take_edits(), ["move 8 true 5 2"]);
 }
 
 #[gpui::test]
@@ -618,42 +457,6 @@ fn the_command_bar_finds_a_sidebar_item_by_its_number(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_deleted_folder_is_made_again_with_what_it_held_and_deleted_again_by_its_new_id(
-    cx: &mut TestAppContext,
-) {
-    let folders = Folders {
-        folders: HashMap::from([(5, ("Reading".into(), false))]),
-        parents: HashMap::from([(6, 5), (7, 5)]),
-        ..Default::default()
-    };
-    let (shell, host) = window(cx, vec![4, 5, 6, 7], Vec::new(), folders, Vec::new());
-    shell.update(cx, |shell, cx| shell.delete_folder_now(5, cx));
-    assert_eq!(host.take_edits(), ["delete folder 5"]);
-    assert_eq!(host.undo_toasts.borrow().as_slice(), ["Folder Deleted"]);
-    report(&shell, cx, vec![4, 6, 7], Vec::new());
-
-    undo(&shell, cx);
-    assert_eq!(
-        host.take_edits(),
-        [
-            "folder 1001 1 Reading 0 1",
-            "move 6 true 1001 0",
-            "move 7 true 1001 1"
-        ]
-    );
-    let folders = Folders {
-        folders: HashMap::from([(1001, ("Reading".into(), true))]),
-        parents: HashMap::from([(6, 1001), (7, 1001)]),
-        ..Default::default()
-    };
-    shell.update(cx, |shell, cx| {
-        shell.set_tabs(1, vec![4, 1001, 6, 7], Vec::new(), Vec::new(), folders, cx)
-    });
-    redo(&shell, cx);
-    assert_eq!(host.take_edits(), ["delete folder 1001"]);
-}
-
-#[gpui::test]
 fn leaving_a_split_is_undone_by_joining_the_tab_beside_it(cx: &mut TestAppContext) {
     let split = Split {
         tabs: vec![10, 11, 12],
@@ -710,87 +513,6 @@ fn report_split(
 }
 
 #[gpui::test]
-fn joining_a_split_is_undone_to_the_tabs_row_with_the_page_shown_and_done_again(
-    cx: &mut TestAppContext,
-) {
-    let (shell, host) = plain(cx, vec![10, 11, 12]);
-    shell.update(cx, |shell, cx| shell.join_split(12, 10, false, false, cx));
-    assert_eq!(host.take_edits(), ["split 12 10 false"]);
-    assert_eq!(titles(&shell, cx), (Some("Split View"), None));
-    report_split(&shell, cx, vec![10, 12, 11], vec![10, 12], false);
-    shell.update(cx, |shell, cx| shell.set_selected(10, cx));
-    host.take();
-
-    assert!(undo(&shell, cx));
-    assert_eq!(host.take_edits(), ["separate 12", "move 12 false 0 2"]);
-    assert!(host.take().contains(&"select 10".to_string()));
-    assert_eq!(titles(&shell, cx), (None, Some("Split View")));
-
-    report(&shell, cx, Vec::new(), vec![10, 11, 12]);
-    assert!(redo(&shell, cx));
-    assert_eq!(host.take_edits(), ["split 12 10 false"]);
-}
-
-#[gpui::test]
-fn a_tab_that_left_one_split_for_another_goes_back_to_the_first(cx: &mut TestAppContext) {
-    let splits = vec![
-        Split {
-            tabs: vec![10, 11],
-            ..Default::default()
-        },
-        Split {
-            tabs: vec![12, 13],
-            ..Default::default()
-        },
-    ];
-    let (shell, host) = window(
-        cx,
-        Vec::new(),
-        vec![10, 11, 12, 13],
-        Folders::default(),
-        splits,
-    );
-    shell.update(cx, |shell, cx| shell.join_split(11, 12, true, false, cx));
-    assert_eq!(host.take_edits(), ["split 11 12 true"]);
-    report_split(&shell, cx, vec![10, 11, 12, 13], vec![11, 12, 13], false);
-    assert!(undo(&shell, cx));
-    assert_eq!(host.take_edits(), ["split 11 10 false"]);
-}
-
-#[gpui::test]
-fn a_drop_that_stacks_a_new_split_is_one_step(cx: &mut TestAppContext) {
-    let (shell, host) = plain(cx, vec![10, 11]);
-    shell.update(cx, |shell, cx| shell.join_split(11, 10, true, true, cx));
-    assert_eq!(host.take_edits(), ["split 11 10 true"]);
-    assert!(host.take().contains(&"split stacked 10 true".to_string()));
-    report_split(&shell, cx, vec![11, 10], vec![11, 10], true);
-
-    assert!(undo(&shell, cx));
-    assert_eq!(host.take_edits(), ["separate 11", "move 11 false 0 1"]);
-    report(&shell, cx, Vec::new(), vec![10, 11]);
-    host.take();
-    assert!(redo(&shell, cx));
-    assert_eq!(host.take_edits(), ["split 11 10 true"]);
-    assert!(host.take().contains(&"split stacked 10 true".to_string()));
-}
-
-#[gpui::test]
-fn a_split_that_is_full_or_has_the_tab_keeps_nothing(cx: &mut TestAppContext) {
-    let split = Split {
-        tabs: vec![10, 11, 12],
-        ..Default::default()
-    };
-    let today = vec![10, 11, 12, 13];
-    let (shell, host) = window(cx, Vec::new(), today, Folders::default(), vec![split]);
-    shell.update(cx, |shell, cx| {
-        shell.join_split(13, 10, false, false, cx);
-        shell.join_split(12, 10, false, false, cx);
-    });
-    host.take_edits();
-    assert_eq!(titles(&shell, cx), (None, None));
-}
-
-#[gpui::test]
 fn a_tab_opened_for_a_split_is_closed_by_undo(cx: &mut TestAppContext) {
     let (shell, host) = plain(cx, vec![10]);
     shell.update(cx, |shell, cx| shell.split_opened(20, cx));
@@ -825,26 +547,6 @@ fn a_change_of_orientation_is_its_own_step(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_private_window_undoes_a_split(cx: &mut TestAppContext) {
-    let host = Rc::new(Recorder::default());
-    let shell = cx.new(|cx| Shell::private_window(host.clone(), 9, "Private".into(), 1, cx));
-    shell.update(cx, |shell, cx| {
-        shell.set_tabs(
-            9,
-            Vec::new(),
-            vec![10, 11],
-            Vec::new(),
-            Folders::default(),
-            cx,
-        );
-        shell.join_split(11, 10, false, false, cx);
-        shell.split_opened(12, cx);
-    });
-    assert_eq!(host.take_edits(), ["split 11 10 false"]);
-    assert_eq!(titles(&shell, cx).0, Some("Split View"));
-}
-
-#[gpui::test]
 fn back_to_pinned_url_is_undone(cx: &mut TestAppContext) {
     let (shell, host) = window(cx, vec![10], vec![11], Folders::default(), Vec::new());
     shell.update(cx, |shell, cx| {
@@ -867,35 +569,6 @@ fn back_to_pinned_url_is_undone(cx: &mut TestAppContext) {
     );
     assert!(redo(&shell, cx));
     assert!(host.take().contains(&"back to pinned url 10".to_string()));
-}
-
-#[gpui::test]
-fn names_icons_and_colours_go_back_to_what_they_were(cx: &mut TestAppContext) {
-    let (shell, host) = plain(cx, vec![10]);
-    host.names.borrow_mut().insert(10, "Old".into());
-    shell.update(cx, |shell, cx| {
-        shell.change(Prop::TabName(10), Value::Text("New".into()), cx);
-        shell.change(Prop::SpaceName(2), Value::Text("Work".into()), cx);
-        shell.change(Prop::SpaceIcon(2), Value::Text("🌱".into()), cx);
-    });
-    assert_eq!(
-        host.take_edits(),
-        [
-            "rename tab 10 New",
-            "rename space 2 Work",
-            "space icon 2 🌱"
-        ]
-    );
-    host.names.borrow_mut().insert(10, "New".into());
-    for _ in 0..3 {
-        undo(&shell, cx);
-    }
-    assert_eq!(
-        host.take_edits(),
-        ["space icon 2 ", "rename space 2 Two", "rename tab 10 Old"]
-    );
-    redo(&shell, cx);
-    assert_eq!(host.take_edits(), ["rename tab 10 New"]);
 }
 
 #[gpui::test]
@@ -960,88 +633,6 @@ fn a_new_step_ends_what_could_be_done_again(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn clearing_and_deleting_a_space_are_undone_and_done_again(cx: &mut TestAppContext) {
-    let (shell, host) = plain(cx, vec![10, 11, 12]);
-    shell.update(cx, |shell, cx| {
-        shell.set_selected(10, cx);
-        shell.run(Command::Clear, "ui", cx);
-    });
-    assert_eq!(host.take_edits(), ["clear as 9001"]);
-    assert!(
-        host.undo_toasts.borrow().is_empty(),
-        "Clear says nothing (Arc)"
-    );
-    report(&shell, cx, Vec::new(), vec![10]);
-    undo(&shell, cx);
-    assert_eq!(host.take_edits(), ["undo clear 9001"]);
-    report(&shell, cx, Vec::new(), vec![10, 1001, 1002]);
-    assert!(redo(&shell, cx));
-    assert_eq!(host.take_edits(), ["clear as 9002"]);
-    undo(&shell, cx);
-    assert_eq!(host.take_edits(), ["undo clear 9002"]);
-
-    shell.update(cx, |shell, cx| shell.delete_space_now(2, cx));
-    assert_eq!(host.take_edits(), ["delete space 2"]);
-    undo(&shell, cx);
-    assert_eq!(host.take_edits(), ["undo delete space 2"]);
-    redo(&shell, cx);
-    assert_eq!(host.take_edits(), ["delete space 2"]);
-}
-
-#[gpui::test]
-fn delete_space_never_asks_and_its_toast_offers_the_undo(cx: &mut TestAppContext) {
-    let (shell, host) = window(cx, vec![10], vec![11, 12], Folders::default(), Vec::new());
-    shell.update(cx, |shell, cx| shell.delete_space(1, cx));
-    assert!(host.confirming.take().is_none(), "Delete Space asked first");
-    assert_eq!(host.take_edits(), ["delete space 1"]);
-    assert_eq!(host.toasts.borrow().as_slice(), ["Space deleted! Use"]);
-    undo(&shell, cx);
-    assert_eq!(host.take_edits(), ["undo delete space 1"]);
-}
-
-#[gpui::test]
-fn the_space_deleted_toast_goes_with_its_undo(cx: &mut TestAppContext) {
-    let (shell, host) = plain(cx, vec![10, 11]);
-    shell.update(cx, |shell, cx| shell.delete_space_now(2, cx));
-    assert_eq!(host.toasts.borrow().as_slice(), ["Space deleted! Use"]);
-    assert_eq!(host.undo_toasts_hidden.get(), 0);
-    undo(&shell, cx);
-    assert_eq!(host.take_edits(), ["delete space 2", "undo delete space 2"]);
-    assert_eq!(host.undo_toasts_hidden.get(), 1);
-    undo(&shell, cx);
-    assert_eq!(host.undo_toasts_hidden.get(), 1);
-
-    shell.update(cx, |shell, cx| shell.delete_space_now(2, cx));
-    shell.update(cx, |shell, cx| shell.close_tab(11, false, cx));
-    assert_eq!(host.undo_toasts_hidden.get(), 2);
-}
-
-#[gpui::test]
-fn the_archives_delete_and_clear_are_undone_and_done_again(cx: &mut TestAppContext) {
-    let (shell, host) = plain(cx, vec![10]);
-    shell.update(cx, |shell, cx| {
-        shell.set_archive(vec![archived(7), archived(8)], cx)
-    });
-    shell.update(cx, |shell, cx| shell.delete_archived(7, cx));
-    assert_eq!(host.take_edits(), ["archive remove 7 as 9001"]);
-    assert_eq!(
-        host.undo_toasts.borrow().as_slice(),
-        ["Deleted from Archive"]
-    );
-    undo(&shell, cx);
-    assert_eq!(host.take_edits(), ["undo archive remove 9001"]);
-    redo(&shell, cx);
-    assert_eq!(host.take_edits(), ["archive remove 7 as 9002"]);
-
-    shell.update(cx, |shell, cx| shell.empty_archive(cx));
-    assert_eq!(host.take_edits(), ["archive clear as 9003"]);
-    undo(&shell, cx);
-    assert_eq!(host.take_edits(), ["undo archive remove 9003"]);
-    redo(&shell, cx);
-    assert_eq!(host.take_edits(), ["archive clear as 9004"]);
-}
-
-#[gpui::test]
 fn a_removal_from_history_is_undone_and_done_again(cx: &mut TestAppContext) {
     let (shell, host) = plain(cx, vec![10, 11]);
     let in_bar = |shell: &Entity<Shell>, undoing: bool, cx: &mut TestAppContext| {
@@ -1082,58 +673,6 @@ fn a_removal_from_history_is_undone_and_done_again(cx: &mut TestAppContext) {
     );
 }
 
-fn archived(id: u64) -> Archived {
-    Archived {
-        id,
-        url: "https://a.example/".into(),
-        title: "A".into(),
-        archived: 0.,
-        little: false,
-        space: 0,
-    }
-}
-
-#[gpui::test]
-fn two_windows_over_one_core_each_undo_only_their_own_archive_removals(cx: &mut TestAppContext) {
-    let (first, one) = plain(cx, vec![10]);
-    let (second, two) = beside(cx, &one, vec![20]);
-    for shell in [&first, &second] {
-        shell.update(cx, |shell, cx| {
-            shell.set_archive(vec![archived(7), archived(8)], cx)
-        });
-    }
-    first.update(cx, |shell, cx| shell.delete_archived(7, cx));
-    second.update(cx, |shell, cx| shell.delete_archived(8, cx));
-    assert_eq!(one.take_edits(), ["archive remove 7 as 9001"]);
-    assert_eq!(two.take_edits(), ["archive remove 8 as 9002"]);
-
-    assert!(undo(&first, cx));
-    assert_eq!(one.take_edits(), ["undo archive remove 9001"]);
-    assert_eq!(*one.core.removals.borrow(), [(9002, 1)]);
-    assert!(two.take_edits().is_empty());
-
-    assert!(undo(&second, cx));
-    assert_eq!(two.take_edits(), ["undo archive remove 9002"]);
-    assert!(one.core.removals.borrow().is_empty());
-}
-
-#[gpui::test]
-fn two_windows_over_one_core_each_undo_only_the_space_they_deleted(cx: &mut TestAppContext) {
-    let (first, one) = plain(cx, vec![10]);
-    let (second, two) = beside(cx, &one, vec![20]);
-    first.update(cx, |shell, cx| shell.delete_space_now(2, cx));
-    second.update(cx, |shell, cx| shell.delete_space_now(3, cx));
-    one.take_edits();
-    two.take_edits();
-
-    assert!(undo(&first, cx));
-    assert_eq!(one.take_edits(), ["undo delete space 2"]);
-    assert_eq!(*one.core.deleted.borrow(), [3]);
-    assert!(two.take_edits().is_empty());
-    assert!(undo(&second, cx));
-    assert_eq!(two.take_edits(), ["undo delete space 3"]);
-}
-
 #[gpui::test]
 fn two_windows_clear_and_undo_on_their_own(cx: &mut TestAppContext) {
     let (first, one) = plain(cx, vec![10, 11, 12]);
@@ -1153,28 +692,6 @@ fn two_windows_clear_and_undo_on_their_own(cx: &mut TestAppContext) {
     assert!(two.take_edits().is_empty());
     assert!(undo(&second, cx));
     assert_eq!(two.take_edits(), ["undo clear 9002"]);
-}
-
-#[gpui::test]
-fn a_step_the_core_has_dropped_is_dropped_and_the_one_before_it_undone(cx: &mut TestAppContext) {
-    let (first, one) = plain(cx, vec![10, 11]);
-    let (second, _) = beside(cx, &one, vec![20]);
-    let others: Vec<Archived> = (100..126).map(archived).collect();
-    for shell in [&first, &second] {
-        let mut all = others.clone();
-        all.push(archived(7));
-        shell.update(cx, |shell, cx| shell.set_archive(all, cx));
-    }
-    first.update(cx, |shell, cx| shell.close_tab(11, false, cx));
-    first.update(cx, |shell, cx| shell.delete_archived(7, cx));
-    for id in 100..125 {
-        second.update(cx, |shell, cx| shell.delete_archived(id, cx));
-    }
-    assert_eq!(one.core.removals.borrow().len(), 25);
-    one.take_edits();
-
-    assert!(undo(&first, cx));
-    assert_eq!(one.take_edits(), ["reopen 11 as 1001"]);
 }
 
 #[gpui::test]
@@ -1308,24 +825,6 @@ fn command_z_and_the_edit_menu_undo_and_redo_with_the_ui_focused(cx: &mut TestAp
 }
 
 #[gpui::test]
-fn a_folders_icon_goes_back_to_what_it_was(cx: &mut TestAppContext) {
-    let folders = Folders {
-        folders: HashMap::from([(5, ("Reading".into(), true))]),
-        parents: HashMap::from([(6, 5)]),
-        icons: HashMap::from([(5, "📚".into())]),
-        ..Default::default()
-    };
-    let (shell, host) = window(cx, vec![4, 5, 6], Vec::new(), folders, Vec::new());
-    shell.update(cx, |shell, cx| {
-        shell.change(Prop::FolderIcon(5), Value::Text("🌱".into()), cx)
-    });
-    assert_eq!(host.take_edits(), ["folder icon 5 🌱"]);
-    assert_eq!(titles(&shell, cx).0, Some("Change Icon"));
-    undo(&shell, cx);
-    assert_eq!(host.take_edits(), ["folder icon 5 📚"]);
-}
-
-#[gpui::test]
 fn a_folders_icon_taken_away_is_said_as_none(cx: &mut TestAppContext) {
     let folders = |icons: HashMap<u64, gpui::SharedString>| Folders {
         folders: HashMap::from([(5, ("Reading".into(), true))]),
@@ -1435,108 +934,6 @@ fn undoing_a_pinned_panes_close_rejoins_it_once(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_removed_pinned_split_comes_back_split_at_its_place(cx: &mut TestAppContext) {
-    let split = Split {
-        tabs: vec![20, 21],
-        ..Default::default()
-    };
-    let (shell, host) = window(
-        cx,
-        vec![19, 20, 21],
-        vec![10],
-        Folders::default(),
-        vec![split],
-    );
-    shell.update(cx, |shell, cx| shell.set_selected(10, cx));
-    host.pinned_urls.borrow_mut().extend([
-        (20, "https://a.example/".to_string()),
-        (21, "https://b.example/".to_string()),
-    ]);
-    shell.update(cx, |shell, cx| shell.remove_pinned(20, cx));
-    assert_eq!(host.take_edits(), ["pinned 20 false", "close 20"]);
-    report(&shell, cx, vec![19], vec![10]);
-
-    host.pinned_urls.borrow_mut().clear();
-    assert!(undo(&shell, cx));
-    assert_eq!(
-        host.take_edits(),
-        [
-            "reopen 21 as 1001",
-            "reopen 20 as 1002",
-            "move 1002 true 0 1",
-            "pinned url 1001 https://b.example/",
-            "pinned url 1002 https://a.example/",
-        ]
-    );
-    report_lists(&shell, cx, vec![19, 1002, 1001], vec![10], vec![1002, 1001]);
-    assert!(redo(&shell, cx));
-    assert_eq!(host.take_edits(), ["pinned 1002 false", "close 1002"]);
-}
-
-#[gpui::test]
-fn removing_a_pinned_tab_offers_its_undo(cx: &mut TestAppContext) {
-    let (shell, host) = window(cx, vec![19, 20], vec![10], Folders::default(), Vec::new());
-    shell.update(cx, |shell, cx| shell.remove_pinned(20, cx));
-    report(&shell, cx, vec![19], vec![10]);
-    assert_eq!(host.undo_toasts.borrow().as_slice(), ["Tab Removed"]);
-    host.take_edits();
-    let button = host
-        .undo_toast
-        .borrow()
-        .clone()
-        .expect("the toast offers Undo");
-    cx.update(|cx: &mut App| button(cx));
-    assert_eq!(
-        host.take_edits(),
-        ["reopen 20 as 1001", "move 1001 true 0 1"]
-    );
-    assert!(
-        host.undo_toast.borrow().is_none(),
-        "the offer goes once it's taken"
-    );
-}
-
-#[gpui::test]
-fn reopening_a_removed_pinned_tab_pins_it_again(cx: &mut TestAppContext) {
-    let (shell, host) = window(cx, vec![19, 20], vec![10], Folders::default(), Vec::new());
-    shell.update(cx, |shell, cx| shell.remove_pinned(20, cx));
-    report(&shell, cx, vec![19], vec![10]);
-    host.take();
-    host.take_edits();
-    shell.update(cx, |shell, cx| {
-        shell.run(Command::ReopenClosedTab, "ui", cx)
-    });
-    assert_eq!(
-        host.take_edits(),
-        ["reopen 20 as 1001", "move 1001 true 0 1"]
-    );
-    assert!(!host.take().contains(&"reopen closed tab".to_string()));
-    assert_eq!(titles(&shell, cx).0, None);
-    report(&shell, cx, vec![19, 1001], vec![10]);
-    shell.update(cx, |shell, cx| {
-        shell.run(Command::ReopenClosedTab, "ui", cx)
-    });
-    assert!(host.take().contains(&"reopen closed tab".to_string()));
-}
-
-#[gpui::test]
-fn only_a_pinned_tab_is_removed(cx: &mut TestAppContext) {
-    let folders = Folders {
-        folders: HashMap::from([(5, ("Reading".into(), true))]),
-        parents: HashMap::from([(6, 5)]),
-        ..Default::default()
-    };
-    let (shell, host) = window(cx, vec![5, 6], vec![10], folders, Vec::new());
-    host.take_edits();
-    shell.update(cx, |shell, cx| {
-        shell.remove_pinned(10, cx);
-        shell.remove_pinned(5, cx);
-    });
-    assert!(host.take_edits().is_empty());
-    assert_eq!(titles(&shell, cx).0, None);
-}
-
-#[gpui::test]
 fn closing_a_today_tabs_pane_closes_the_tab(cx: &mut TestAppContext) {
     let split = Split {
         tabs: vec![10, 11],
@@ -1562,311 +959,10 @@ fn closing_a_today_tabs_pane_closes_the_tab(cx: &mut TestAppContext) {
     assert!(host.take_edits().is_empty());
 }
 
-#[gpui::test]
-fn a_pinned_tab_joining_a_today_tab_keeps_its_pin(cx: &mut TestAppContext) {
-    let (shell, host) = window(cx, vec![20, 21], vec![10], Folders::default(), Vec::new());
-    shell.update(cx, |shell, cx| shell.set_selected(10, cx));
-    host.take();
-    assert!(shell.update(cx, |shell, cx| shell.alt_press_row(21, cx)));
-    assert_eq!(host.take_edits(), ["move 10 true 0 1", "split 21 10 false"]);
-    assert_eq!(titles(&shell, cx).0, Some("Split View"));
-    report_lists(&shell, cx, vec![20, 10, 21], Vec::new(), vec![10, 21]);
-
-    assert!(undo(&shell, cx));
-    assert_eq!(
-        host.take_edits(),
-        ["separate 21", "move 21 true 0 1", "move 10 false 0 0"]
-    );
-    report(&shell, cx, vec![20, 21], vec![10]);
-    assert!(redo(&shell, cx));
-    assert_eq!(host.take_edits(), ["move 10 true 0 1", "split 21 10 false"]);
-}
-
-#[gpui::test]
-fn only_a_pinned_tab_joining_today_moves_a_row_first(cx: &mut TestAppContext) {
-    let (shell, host) = window(cx, vec![20], vec![10, 11], Folders::default(), Vec::new());
-    shell.update(cx, |shell, cx| shell.join_split(10, 20, false, false, cx));
-    assert_eq!(host.take_edits(), ["split 10 20 false"]);
-    report_lists(&shell, cx, vec![20, 10], vec![11], vec![20, 10]);
-    shell.update(cx, |shell, cx| shell.join_split(11, 10, false, false, cx));
-    assert_eq!(host.take_edits(), ["split 11 10 false"]);
-}
-
-#[gpui::test]
-fn a_tab_joining_a_favorite_joins_its_copy_in_today(cx: &mut TestAppContext) {
-    let (shell, host) = window(cx, vec![20], vec![10, 11], Folders::default(), Vec::new());
-    shell.update(cx, |shell, cx| shell.set_favorites(vec![(30, 1)], cx));
-    let copies = |calls: &[String]| {
-        calls
-            .iter()
-            .filter(|call| call.starts_with("duplicate"))
-            .cloned()
-            .collect::<Vec<_>>()
-    };
-    host.take();
-
-    shell.update(cx, |shell, cx| shell.join_split(20, 30, false, false, cx));
-    assert_eq!(
-        copies(&host.take()),
-        ["duplicate 20", "duplicate 30"],
-        "the favorite's shows last"
-    );
-    assert_eq!(host.take_edits(), ["split 1001 1002 false"]);
-    assert_eq!(titles(&shell, cx), (Some("Split View"), None));
-    report_lists(
-        &shell,
-        cx,
-        vec![20],
-        vec![1002, 1001, 10, 11],
-        vec![1002, 1001],
-    );
-    assert!(undo(&shell, cx));
-    assert_eq!(
-        host.take_edits(),
-        ["close 1001", "close 1002"],
-        "the pinned tab stays"
-    );
-
-    report(&shell, cx, vec![20], vec![10, 11]);
-    shell.update(cx, |shell, cx| shell.join_split(11, 30, true, true, cx));
-    let calls = host.take();
-    assert_eq!(copies(&calls), ["duplicate 30"], "a Today tab moves");
-    assert!(calls.contains(&"split stacked 1003 true".to_string()));
-    assert_eq!(host.take_edits(), ["split 11 1003 true"]);
-    report_lists(&shell, cx, vec![20], vec![11, 1003, 10], vec![11, 1003]);
-    assert!(undo(&shell, cx));
-    assert_eq!(host.take_edits(), ["close 1003", "move 11 false 0 1"]);
-}
-
 fn reading() -> Folders {
     Folders {
         folders: HashMap::from([(5, ("Reading".into(), true)), (7, ("Old".into(), false))]),
         parents: HashMap::from([(6, 5), (7, 5), (8, 7)]),
         ..Default::default()
     }
-}
-
-fn folder_menu(shell: &Entity<Shell>, cx: &mut TestAppContext, folder: u64) {
-    let at = gpui::point(gpui::px(100.), gpui::px(200.));
-    shell.update(cx, |shell, cx| shell.tab_menu(folder, at, cx));
-}
-
-#[gpui::test]
-fn a_folder_moved_to_another_space_is_put_back_by_undo(cx: &mut TestAppContext) {
-    let (shell, host) = window(cx, vec![4, 5, 6, 7, 8], vec![9], reading(), Vec::new());
-    folder_menu(&shell, cx, 5);
-    host.take_edits();
-    cx.update(|cx| host.choose("Two", cx));
-    assert_eq!(host.take_edits(), ["space folder 5 2"]);
-    assert_eq!(
-        host.undo_toasts.borrow().as_slice(),
-        ["Folder Moved to Space"]
-    );
-    assert_eq!(titles(&shell, cx).0, Some("Move to Space"));
-    let two = |shell: &Entity<Shell>, cx: &mut TestAppContext, pinned: Vec<u64>, folders| {
-        shell.update(cx, |shell, cx| {
-            shell.set_tabs(2, pinned, Vec::new(), Vec::new(), folders, cx)
-        })
-    };
-    report(&shell, cx, vec![4], vec![9]);
-    two(&shell, cx, vec![10, 5, 6, 7, 8], reading());
-
-    assert!(undo(&shell, cx));
-    assert_eq!(host.take_edits(), ["space folder 5 1", "move folder 5 0 1"]);
-    shell.update(cx, |shell, cx| {
-        shell.set_tabs(1, vec![4, 5, 6, 7, 8], vec![9], Vec::new(), reading(), cx)
-    });
-    two(&shell, cx, vec![10], Folders::default());
-    assert!(redo(&shell, cx));
-    assert_eq!(host.take_edits(), ["space folder 5 2", "move folder 5 0 1"]);
-}
-
-#[gpui::test]
-fn a_folder_moved_to_another_profile_is_asked_first_and_not_undone(cx: &mut TestAppContext) {
-    let (shell, host) = window(cx, vec![4, 5, 6, 7, 8], vec![9], reading(), Vec::new());
-    host.warn_profiles.set(true);
-    shell.update(cx, |shell, cx| {
-        shell.set_profiles(vec![(1, "Personal".into()), (2, "Work".into())], cx)
-    });
-    folder_menu(&shell, cx, 5);
-    host.take_edits();
-    cx.update(|cx| host.choose("Three", cx));
-    assert!(host.take_edits().is_empty(), "moved before it asked");
-    let (message, detail, moved) = host.confirming.take().expect("an action to confirm");
-    assert_eq!(
-        format!("{message} {detail}"),
-        "Move this folder to the “Work” profile? Its pages load again there, without this \
-         profile's cookies and logins, so a site may ask you to sign in."
-    );
-    cx.update(|cx| moved(cx));
-    assert_eq!(host.take_edits(), ["space folder 5 3"]);
-    assert!(!undo(&shell, cx));
-}
-
-#[gpui::test]
-fn the_command_bar_moves_a_chosen_folder_to_another_space(cx: &mut TestAppContext) {
-    let (shell, host) = window(cx, vec![4, 5, 6, 7, 8], vec![9], reading(), Vec::new());
-    shell.update(cx, |shell, cx| {
-        shell.set_selected(9, cx);
-        shell.choose_row(5, cx);
-        shell.choose_row(6, cx);
-        shell.choose_row(9, cx);
-    });
-    let found = |typed: &str, cx: &mut TestAppContext| {
-        shell.read_with(cx, |shell, _| {
-            let keys = crate::shell::UserKeys::default();
-            let rows = shell.named_bar_rows();
-            let rows = crate::shell::with_named_rows(Vec::new(), typed, &rows, &keys);
-            rows.into_iter()
-                .map(|row| (row.name.to_string(), row.command))
-                .collect::<Vec<_>>()
-        })
-    };
-    assert_eq!(
-        found("two", cx),
-        [
-            ("Focus Two".to_string(), Command::SelectSpace(1)),
-            ("Move to Two".to_string(), Command::MoveToSpace(2)),
-        ]
-    );
-    assert_eq!(
-        found("three", cx),
-        [("Focus Three".to_string(), Command::SelectSpace(2))]
-    );
-    host.take_edits();
-    shell.update(cx, |shell, cx| {
-        shell.run(Command::MoveToSpace(2), "command-bar", cx)
-    });
-    assert_eq!(host.take_edits(), ["space folder 5 2"]);
-    assert!(shell.read_with(cx, |shell, _| shell.chosen.is_empty()));
-    report(&shell, cx, vec![4], vec![9]);
-    shell.update(cx, |shell, cx| {
-        shell.set_tabs(2, vec![5, 6, 7, 8], Vec::new(), Vec::new(), reading(), cx)
-    });
-    assert!(undo(&shell, cx));
-    assert_eq!(host.take_edits(), ["space folder 5 1", "move folder 5 0 1"]);
-}
-
-#[gpui::test]
-fn a_space_exported_into_a_folder_comes_back_whole_with_one_undo(cx: &mut TestAppContext) {
-    let (shell, host) = window(cx, vec![4, 5, 6, 7, 8], vec![9], reading(), Vec::new());
-    let one = |shell: &Entity<Shell>, cx: &mut TestAppContext| {
-        shell.update(cx, |shell, cx| {
-            shell.set_spaces(
-                vec![
-                    (1, "One".into(), None, 1, "🌱".into(), "".into(), "".into()),
-                    (2, "Two".into(), None, 1, "".into(), "".into(), "".into()),
-                    (3, "Three".into(), None, 2, "".into(), "".into(), "".into()),
-                ],
-                cx,
-            );
-            shell.set_tabs(1, vec![4, 5, 6, 7, 8], vec![9], Vec::new(), reading(), cx);
-        })
-    };
-    one(&shell, cx);
-    shell.update(cx, |shell, cx| {
-        shell.set_tabs(2, vec![10], vec![11], Vec::new(), Folders::default(), cx)
-    });
-    let at = gpui::point(gpui::px(100.), gpui::px(40.));
-    shell.update(cx, |shell, cx| shell.space_menu(1, at, cx));
-    let entries = host.entries.borrow().clone();
-    let export = (entries.iter())
-        .position(|entry| entry.title.as_ref() == "Export “One” into Folder")
-        .expect("no Export “One” into Folder in the Space's menu");
-    let targets: Vec<(String, bool)> = (entries.iter())
-        .filter(|entry| entry.parent == Some(export))
-        .map(|entry| (entry.title.to_string(), entry.enabled))
-        .collect();
-    assert_eq!(
-        targets,
-        [
-            ("One".to_string(), false),
-            ("Two".to_string(), true),
-            ("Three".to_string(), false)
-        ]
-    );
-    host.take_edits();
-    cx.update(|cx| host.choose("Two", cx));
-    let max = usize::MAX;
-    let exported = [
-        format!("folder 1001 2 One 0 {max}"),
-        "folder icon 1001 🌱".to_string(),
-        "space folder 5 2".to_string(),
-        "move folder 5 1001 0".to_string(),
-        "space 4 2".to_string(),
-        "move 4 true 1001 0".to_string(),
-        "space 9 2".to_string(),
-        "move 9 false 0 0".to_string(),
-        "delete space 1".to_string(),
-    ];
-    assert_eq!(host.take_edits(), exported);
-    assert_eq!(host.shown.borrow().last(), Some(&2), "Two isn't shown");
-    assert_eq!(
-        host.undo_toasts.borrow().as_slice(),
-        ["Space Exported into Folder"]
-    );
-    assert_eq!(titles(&shell, cx).0, Some("Export into Folder"));
-
-    let mut folders = reading();
-    folders.folders.insert(1001, ("One".into(), true));
-    folders.parents.extend([(4, 1001), (5, 1001)]);
-    shell.update(cx, |shell, cx| {
-        shell.set_spaces(
-            vec![
-                (2, "Two".into(), None, 1, "".into(), "".into(), "".into()),
-                (3, "Three".into(), None, 2, "".into(), "".into(), "".into()),
-            ],
-            cx,
-        );
-        shell.set_space(2, cx);
-        shell.set_tabs(
-            2,
-            vec![10, 1001, 4, 5, 6, 7, 8],
-            vec![9, 11],
-            Vec::new(),
-            folders,
-            cx,
-        );
-    });
-
-    assert!(undo(&shell, cx));
-    assert_eq!(
-        host.take_edits(),
-        [
-            "undo delete space 1",
-            "space 4 1",
-            "move 4 true 0 0",
-            "space 9 1",
-            "move 9 false 0 0",
-            "space folder 5 1",
-            "move folder 5 0 1",
-            "delete folder 1001",
-        ]
-    );
-    assert_eq!(titles(&shell, cx).1, Some("Export into Folder"));
-
-    one(&shell, cx);
-    shell.update(cx, |shell, cx| {
-        shell.set_space(1, cx);
-        shell.set_tabs(2, vec![10], vec![11], Vec::new(), Folders::default(), cx)
-    });
-    assert!(redo(&shell, cx));
-    let again: Vec<String> = (exported.iter())
-        .map(|edit| edit.replace("1001", "1002"))
-        .collect();
-    assert_eq!(host.take_edits(), again);
-}
-
-#[gpui::test]
-fn a_space_with_nowhere_to_go_offers_no_export_into_folder(cx: &mut TestAppContext) {
-    let (shell, host) = plain(cx, vec![9]);
-    let at = gpui::point(gpui::px(100.), gpui::px(40.));
-    shell.update(cx, |shell, cx| shell.space_menu(3, at, cx));
-    let entries = host.entries.borrow().clone();
-    assert!(
-        !entries
-            .iter()
-            .any(|entry| entry.title.starts_with("Export “")),
-        "Three, the only Space of its profile, offered Export into Folder"
-    );
 }

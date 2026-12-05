@@ -81,8 +81,8 @@ mod tests {
     use gpui::TestAppContext;
 
     use super::*;
-    use crate::hover_card;
-    use crate::shell::{Command, Folders, Page, drag::detents::shell_with};
+
+    use crate::shell::{Command, Folders, drag::detents::shell_with};
 
     #[gpui::test]
     fn the_notice_turns_battery_saver_off_for_now(cx: &mut TestAppContext) {
@@ -121,41 +121,6 @@ mod tests {
                 .contains(&"battery saver off for now".to_owned())
         );
         assert_eq!(host.toasts.take(), [TURNED_OFF]);
-    }
-
-    #[gpui::test]
-    fn a_frozen_tabs_card_says_its_paused(cx: &mut TestAppContext) {
-        let (shell, host) = shell_with(cx, &[], &[1, 2], Folders::default());
-        shell.update(cx, |shell, cx| {
-            let page = Page {
-                url: "https://busy.test/".into(),
-                ..Default::default()
-            };
-            shell.set_page(2, page, cx);
-        });
-        let paused = |cx: &mut TestAppContext| {
-            shell.read_with(cx, |shell, _| shell.card(2).map(|card| card.paused))
-        };
-        assert_eq!(paused(cx), Some(false));
-        shell.update(cx, |shell, cx| {
-            shell.card_event(2, hover_card::Event::Shown, cx)
-        });
-        assert!(host.take().contains(&"card picture 2".to_owned()));
-        shell.update(cx, |shell, cx| shell.set_tab_frozen(2, true, cx));
-        assert_eq!(paused(cx), Some(true));
-        host.take();
-        shell.update(cx, |shell, cx| {
-            shell.card_event(2, hover_card::Event::Shown, cx)
-        });
-        assert!(
-            !host
-                .take()
-                .iter()
-                .any(|call| call.starts_with("card picture")),
-            "the frozen page's card took its picture again"
-        );
-        shell.update(cx, |shell, cx| shell.set_tab_frozen(2, false, cx));
-        assert_eq!(paused(cx), Some(false));
     }
 
     #[test]

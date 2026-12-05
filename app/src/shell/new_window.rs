@@ -138,10 +138,6 @@ mod tests {
         (shell, cx, host)
     }
 
-    fn leave(cx: &mut VisualTestContext) {
-        cx.update(|window, cx| window.blur(cx));
-    }
-
     fn frame(cx: &mut VisualTestContext) {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();

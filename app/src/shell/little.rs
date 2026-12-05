@@ -1,13 +1,16 @@
 use std::cell::{Cell, RefCell};
 
+use super::WINDOW_BUTTONS;
+use crate::tokens::shell::NAV;
+use crate::tokens::shell::NAV_HOVERED;
 use gpui::{
     App, Bounds, Context, Entity, FontWeight, MouseButton, Pixels, Point, SharedString, Window,
     div, point, prelude::*, px, relative, size, svg,
 };
 
 use super::{
-    BarSpace, CARD_INSET, Command, DialogKind, MenuEntry, NAV, NAV_HOVERED, NAV_RADIUS, PageDialog,
-    Shell, Space, SpaceEntry, Swapped, TITLE, URL_BUTTON_INSET, URL_BUTTON_SIZE, WINDOW_BUTTONS,
+    BarSpace, CARD_INSET, Command, DialogKind, MenuEntry, NAV_RADIUS, PageDialog, Shell, Space,
+    SpaceEntry, Swapped, TITLE, URL_BUTTON_INSET, URL_BUTTON_SIZE,
     access::Accessible,
     browser::Browser,
     favicon,
@@ -195,34 +198,6 @@ impl Shell {
         }
         log!("browser: little window closed by escape");
         self.browser.close_window(cx);
-        true
-    }
-
-    pub(super) fn little_press_row(
-        &mut self,
-        tab: u64,
-        event: &gpui::MouseDownEvent,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let users = self
-            .shown_space()
-            .is_some_and(|space| space.agent.is_empty());
-        let takes = event.modifiers.alt && event.modifiers.secondary(cx) && !event.modifiers.shift;
-        if !takes
-            || !users
-            || self.one_space()
-            || !self.little_windows
-            || self.little.is_some()
-            || self.is_folder(tab)
-        {
-            return false;
-        }
-        if !self.today().contains(&tab) || self.panes(tab).len() > 1 {
-            return false;
-        }
-        self.end_hovers(cx);
-        log!("browser: command little via sidebar {tab}");
-        self.browser.open_tab_in_little(tab, cx);
         true
     }
 

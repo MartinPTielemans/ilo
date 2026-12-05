@@ -1,3 +1,5 @@
+use crate::tokens::shell::NAV;
+use crate::tokens::shell::NAV_HOVERED;
 use std::time::Instant;
 use std::{
     cell::{Cell, RefCell},
@@ -12,17 +14,15 @@ use std::{
 
 use gpui::{
     AnyElement, App, BackgroundExecutor, Bounds, BoxShadow, Context, CursorStyle, DispatchPhase,
-    Entity, FocusHandle, Focusable, FontWeight, Global, HitboxBehavior, Hsla, Image,
-    ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, ResizeEdge, Rgba, Role, ScrollHandle, SharedString, Size,
-    Subscription, Task, Window, WindowTextSystem, canvas, div, point, prelude::*, px, rgb, rgba,
-    svg,
+    Entity, FocusHandle, Focusable, Global, Hsla, Image, ModifiersChangedEvent, MouseButton,
+    MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ResizeEdge, Rgba,
+    Role, ScrollHandle, SharedString, Size, Subscription, Task, Window, WindowTextSystem, canvas,
+    div, point, prelude::*, px, rgb, rgba, svg,
 };
 
 use crate::{
     palette::{Palette, Tone},
     passwords::Key,
-    space_icon::SpaceIcon,
     text_input::{self, TextInput},
     theme::{Appearance, Theme},
 };
@@ -43,7 +43,6 @@ mod bar_usage;
 #[cfg(test)]
 mod bar_usage_tests;
 mod battery;
-mod beside;
 #[cfg(test)]
 mod blank_tests;
 #[cfg(test)]
@@ -123,7 +122,6 @@ mod page_ends;
 mod page_menu;
 mod page_motion;
 mod pair;
-mod pane;
 mod panes;
 mod permission;
 mod portrait;
@@ -137,7 +135,6 @@ mod side_tests;
 mod sort_folders;
 #[cfg(test)]
 mod space_order_tests;
-mod status_mark;
 mod tab_picks;
 #[cfg(test)]
 mod undo_tests;
@@ -168,9 +165,6 @@ mod sign_in_window;
 #[cfg(test)]
 mod sign_in_window_tests;
 mod space_order;
-mod split_fold;
-#[cfg(test)]
-mod split_fold_tests;
 mod split_targets;
 pub(crate) mod swap;
 mod swipe;
@@ -220,7 +214,7 @@ pub use keys::{
 };
 pub(crate) use library::bytes;
 pub use library::{Archived, Captured, Download, DownloadAction, DownloadState, Visited};
-use library::{MediaVideo, RECEDE_X, Section};
+use library::{MediaVideo, Section};
 pub use live_folders::{LiveAnswer, LiveItem, LiveList, LiveSource, PullState};
 pub use menu_bar::{MenuBar, ProfileChoice, SidebarBackup};
 use menus::MenuAction;
@@ -237,9 +231,8 @@ pub use picture::{PagePicture, picture_answered};
 pub use portrait::PortraitBackground;
 pub use recent_downloads::FilePreview;
 use recent_downloads::RecentDownloads;
+use rows::Breath;
 pub use rows::LoneSpaceHeader;
-use rows::{Breath, UNLOAD};
-use scaled::scaled;
 pub use side_panel::SidePanel;
 pub use sidebar::{SidebarEdge, SidebarRight, edge_reveals, sidebar_right};
 use swap::{Swapped, Swaps};
@@ -266,7 +259,6 @@ const SIDEBAR_HIDE: f32 = 0.11;
 const SIDEBAR_SHOW: f32 = 0.1;
 use crate::tokens::shell::SIDEBAR_MAX;
 use crate::tokens::shell::SIDEBAR_MIN;
-const SIDEBAR_EDGE: f32 = 10.;
 
 pub use crate::tokens::shell::REVEAL_INSET;
 const REVEAL_HOLD: f32 = 24.;
@@ -283,11 +275,6 @@ use crate::tokens::shell::EDGE_STRIP;
 
 const ROW_RESPONSE: f32 = 0.13;
 const ROW_DAMPING: f32 = 0.9;
-const SELECTED_UNHOVER: f32 = 0.17;
-const PRESS_SCALE: f32 = 0.99;
-const PRESS_TIME: f32 = 0.07;
-const NAV_PRESS_SCALE: f32 = (CONTROLS_PLATE - 2.) / CONTROLS_PLATE;
-const CONTROLS_TOP: f32 = WINDOW_BUTTON_Y - CONTROLS_PLATE / 2.;
 const DRAG_START: f32 = 4.;
 
 fn moves_window(press: Option<Point<Pixels>>, at: Point<Pixels>) -> bool {
@@ -297,15 +284,9 @@ fn moves_window(press: Option<Point<Pixels>>, at: Point<Pixels>) -> bool {
     })
 }
 const ROOM_OMEGA: f32 = 25.;
-const TURN_TITLE_FADE: f32 = 0.5;
 const FOLD_OPEN: f32 = 0.2;
 const PEEK_IN: f32 = 0.15;
 const FOLD_CLOSE_OMEGA: f32 = 25.;
-const SCROLL_EDGE_FADE: f32 = 0.25;
-const LIST_GLIDE: f32 = 0.22;
-const LIST_GLIDE_POWER: i32 = 18;
-const TOOLS_FADE: f32 = 0.15;
-const PINNED_TURN: f32 = 0.12;
 const SWIPE_TRACKING: f32 = 0.5;
 const SWIPE_FLICK: f32 = 5.;
 const SWIPE_HISTORY: Duration = Duration::from_millis(100);
@@ -315,12 +296,6 @@ const WHEEL_LINE: f32 = 10.;
 const WHEEL_BURST: Duration = Duration::from_millis(49);
 const WHEEL_REST: Duration = Duration::from_millis(250);
 
-use crate::tokens::shell::CONTROLS_GAP;
-use crate::tokens::shell::CONTROLS_GLYPH;
-use crate::tokens::shell::CONTROLS_INSET;
-use crate::tokens::shell::CONTROLS_PLATE;
-use crate::tokens::shell::CONTROLS_SIDEBAR_GLYPH;
-use crate::tokens::shell::NAV_GLYPH;
 use crate::tokens::shell::NAV_PITCH;
 use crate::tokens::shell::NAV_RADIUS;
 use crate::tokens::shell::NAV_SIZE;
@@ -334,35 +309,18 @@ use crate::tokens::shell::URL_FIELD_TEXT_X;
 use crate::tokens::shell::URL_FIELD_TOP;
 use crate::tokens::shell::{BLOCK_GAP, BLOCK_TOP};
 const LIST_TOP: f32 = URL_FIELD_TOP + URL_FIELD_HEIGHT + BLOCK_TOP;
+use crate::tokens::shell::FOLDER_INDENT;
 use crate::tokens::shell::NAME_HEIGHT;
-use crate::tokens::shell::NAME_X;
+use crate::tokens::shell::PLATE_INSET;
+use crate::tokens::shell::ROW_HEIGHT;
+use crate::tokens::shell::ROW_PITCH;
 use crate::tokens::shell::TALL_FAVORITES;
 use crate::tokens::shell::TILE_COLUMNS;
 use crate::tokens::shell::TILE_GAP;
 use crate::tokens::shell::TILE_HEIGHT;
 use crate::tokens::shell::TILE_MIN;
 use crate::tokens::shell::TILE_RADIUS;
-use crate::tokens::shell::{TILE_MARK, TILE_MARK_INSET};
-const ICONLESS_NAME_X: f32 = FAVICON_X + (FAVICON_SIZE - FAVICON_DRAWN) / 2.;
-use crate::tokens::shell::SPACE_ICON_SLOT;
-const SPACE_ICON_X: f32 = FAVICON_X + FAVICON_SIZE / 2. - SPACE_ICON_SLOT / 2.;
-use crate::tokens::shell::PINNED_CARET;
-use crate::tokens::shell::PINNED_CARET_GAP;
-use crate::tokens::shell::PINNED_CARET_PLATE;
-use crate::tokens::shell::{SPACE_DONE_HEIGHT, SPACE_DONE_WIDTH, SPACE_MORE, SPACE_MORE_INSET};
-const SPACE_ICON_TEXT: f32 = EMOJI_SIZE;
-use crate::tokens::shell::FOLDER_INDENT;
-use crate::tokens::shell::LIST_TRAIL;
-use crate::tokens::shell::PLATE_HEIGHT;
-use crate::tokens::shell::PLATE_INSET;
-use crate::tokens::shell::ROW_HEIGHT;
-use crate::tokens::shell::ROW_PITCH;
-use crate::tokens::shell::SPACE_GLYPH;
 const NEW_FOLDER: &str = "New Folder";
-use crate::tokens::shell::DROP_LINE;
-use crate::tokens::shell::DROP_LINE_END;
-use crate::tokens::shell::DROP_RING;
-use crate::tokens::shell::DROP_RING_X;
 use crate::tokens::shell::FAVICON_SIZE;
 use crate::tokens::shell::FAVICON_X;
 pub use crate::tokens::shell::PLATE_RADIUS;
@@ -370,64 +328,19 @@ const TITLE_END_INSET: f32 = FAVICON_X - PLATE_INSET + (FAVICON_SIZE - FAVICON_D
 use crate::tokens::shell::BREATH_LOW;
 use crate::tokens::shell::EMOJI_SIZE;
 use crate::tokens::shell::FAVICON_DRAWN;
-use crate::tokens::shell::LOADING_SIZE;
-use crate::tokens::shell::STATUS_DOT;
-use crate::tokens::shell::STATUS_LOADING;
 const BREATH: Duration = crate::motion::LOOP_PERIOD;
-use crate::tokens::shell::TITLE_GAP;
-const FOLDER_TITLE_X: f32 = FAVICON_X - PLATE_INSET + FAVICON_SIZE + TITLE_GAP;
-use crate::tokens::shell::CLOSE_GLYPH;
-use crate::tokens::shell::CLOSE_RIGHT;
-use crate::tokens::shell::CLOSE_SIZE;
-use crate::tokens::shell::DIVIDER_HEIGHT;
-use crate::tokens::shell::DIVIDER_X;
 use crate::tokens::shell::HAIRLINE;
-use crate::tokens::shell::REMOVE_GLYPH;
-use crate::tokens::shell::SEGMENT_END;
-use crate::tokens::shell::SEGMENT_FAVICON_X;
-use crate::tokens::shell::SEGMENT_LINE;
-use crate::tokens::shell::SEGMENT_TITLE_GAP;
-use crate::tokens::shell::SPEAKER_DRAWN;
-use crate::tokens::shell::SPEAKER_GAP;
-use crate::tokens::shell::SPEAKER_SIZE;
-const DIVIDER_LINE_Y: f32 = DIVIDER_HEIGHT / 2.;
-use crate::tokens::shell::CLEAR_HEIGHT;
-use crate::tokens::shell::DIVIDER_GAP;
+use crate::tokens::shell::TITLE_GAP;
 use crate::tokens::shell::TODAY_GAP;
-const CLEAR_HIT_OUT: f32 = 5.;
 const COPIED_TIME: Duration = Duration::from_secs(2);
-const DELETED_TIME: Duration = Duration::from_secs(5);
 use crate::tokens::shell::FOOTER_HEIGHT;
-use crate::tokens::shell::PLUS_INSET;
 
 use crate::palette::FIELD_PLATE as URL_FIELD;
-use crate::tokens::shell::CHOSEN;
-use crate::tokens::shell::CLEAR_HOVERED;
-use crate::tokens::shell::CLOSE_HOVERED;
-use crate::tokens::shell::DIVIDER;
 use crate::tokens::shell::HOVERED;
 use crate::tokens::shell::PRESSED;
 use crate::tokens::shell::PRIVATE_SHADE;
-use crate::tokens::shell::SCROLL_EDGE;
 use crate::tokens::shell::SECONDARY;
-use crate::tokens::shell::SLEEPING_FAVICON;
-use crate::tokens::shell::TILE;
 use crate::tokens::shell::TITLE;
-use crate::tokens::shell::UNSELECTED_TITLE;
-pub(crate) const TILE_HOVERED: f32 =
-    crate::palette::state_alpha(TILE, crate::palette::STATE_HOVERED);
-use crate::tokens::shell::DEVELOPER_OUTLINE;
-use crate::tokens::shell::DEVELOPER_OUTLINE_WIDTH;
-use crate::tokens::shell::DEVELOPER_TILE;
-use crate::tokens::shell::FORM_PLACEHOLDER;
-use crate::tokens::shell::FORM_PLATE;
-use crate::tokens::shell::FORM_TEXT;
-use crate::tokens::shell::ICON_INK;
-use crate::tokens::shell::NAV;
-use crate::tokens::shell::NAV_HOVERED;
-use crate::tokens::shell::NAV_INACTIVE;
-use crate::tokens::shell::REVEAL_RADIUS;
-use crate::tokens::shell::SPACE_NAME;
 pub const WINDOW_BUTTONS: [(f32, u32); 3] = [
     (20., WINDOW_BUTTON_CLOSE),
     (43., WINDOW_BUTTON_MINIMIZE),
@@ -447,7 +360,6 @@ use crate::tokens::shell::WINDOWS_BUTTON_GLYPH;
 use crate::tokens::shell::WINDOWS_BUTTON_PLATE;
 use crate::tokens::shell::WINDOWS_CLOSE_GLYPH;
 use crate::tokens::shell::WINDOWS_CLOSE_HOVERED;
-use crate::tokens::text;
 
 #[derive(Clone, Copy)]
 pub struct NewNoteOn(pub bool);
@@ -525,14 +437,7 @@ pub type SpaceEntry = (
     SharedString,
 );
 
-struct BlankTarget {
-    id: u64,
-    name: SharedString,
-    profile: u64,
-    icon: SharedString,
-    color: Option<u32>,
-    theme: Option<Theme>,
-}
+struct BlankTarget {}
 
 #[derive(Clone)]
 struct Space {
@@ -687,10 +592,6 @@ impl Space {
             })
     }
 
-    fn elides(&self, folder: u64) -> bool {
-        self.dotted().any(|(dotted, _)| dotted == folder)
-    }
-
     fn outer_closed(&self, row: u64) -> Option<u64> {
         self.holders(row)
             .filter(|&folder| !self.is_open(folder))
@@ -723,21 +624,6 @@ impl Space {
         !self.today.is_empty() && self.today.iter().all(|tab| shown.contains(tab))
     }
 
-    fn outline(&self, folder: u64) -> String {
-        let rows = self
-            .pinned
-            .iter()
-            .filter(|&&row| self.folder_of(row) == folder);
-        let rows = rows.map(|&row| match self.is_folder(row) {
-            true => {
-                let open = if self.is_open(row) { '+' } else { '-' };
-                format!("{row}{open}[{}]", self.outline(row))
-            }
-            false => row.to_string(),
-        });
-        rows.collect::<Vec<_>>().join(" ")
-    }
-
     fn panes(&self, tab: u64) -> PaneList<u64> {
         let split = self.splits.iter().find(|split| split.tabs.contains(&tab));
         split.map_or_else(|| PaneList::one(tab), |split| PaneList::of(&split.tabs))
@@ -757,10 +643,6 @@ impl Space {
     fn expanded(&self, tab: u64) -> u64 {
         let split = self.splits.iter().find(|split| split.tabs.contains(&tab));
         split.map_or(0, |split| split.expanded)
-    }
-
-    fn has_today(&self) -> bool {
-        !self.today.is_empty()
     }
 
     fn slots(&self, head: f32) -> HashMap<Slot, f32> {
@@ -799,14 +681,13 @@ enum Naming {
     Space(u64),
     Tab(u64),
     Split(u64),
-    PinnedUrl(u64),
     Folder(u64),
 }
 
 impl Naming {
     fn tab(self) -> Option<u64> {
         match self {
-            Naming::Tab(tab) | Naming::Split(tab) | Naming::PinnedUrl(tab) => Some(tab),
+            Naming::Tab(tab) | Naming::Split(tab) => Some(tab),
             Naming::Space(_) | Naming::Folder(_) => None,
         }
     }
@@ -846,34 +727,12 @@ enum Slot {
 
 #[derive(Clone, Copy)]
 struct ListGlide {
-    start: Instant,
-    from: f32,
     to: f32,
-    set: f32,
 }
 
-struct Opened {
-    tabs: Vec<u64>,
-    whole: bool,
-    start: Instant,
-    curve: Curve,
-}
+struct Opened {}
 
-impl Opened {
-    fn done(&self, t: f32) -> Option<f32> {
-        self.curve.at(t)
-    }
-}
-
-struct Closing {
-    title: SharedString,
-    favicon: Option<Arc<Image>>,
-    icon: SharedString,
-    folder: Option<bool>,
-    indent: f32,
-    top: f32,
-    start: Instant,
-}
+struct Closing {}
 
 #[derive(Clone, Copy)]
 enum Curve {
@@ -903,20 +762,6 @@ enum Place {
     List(bool, usize),
 }
 
-struct HeldRow {
-    tab: u64,
-    pressed: Instant,
-    let_go: Option<Instant>,
-}
-
-struct HeldNav {
-    x: f32,
-    command: Command,
-    pressed: Instant,
-    let_go: Option<Instant>,
-    drawn_in: bool,
-}
-
 struct Drag {
     tab: u64,
     incoming: bool,
@@ -941,9 +786,7 @@ struct Drag {
     space: u64,
     edge: Option<(bool, Instant)>,
     paged: Option<u64>,
-    on_space_button: Option<Instant>,
     space_menu: bool,
-    alt_click: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -978,14 +821,6 @@ impl Shape {
                 start: Some(now),
             };
         }
-    }
-
-    fn turning(&self, now: Instant) -> bool {
-        self.start.is_some_and(|start| {
-            Curve::Room
-                .at(now.duration_since(start).as_secs_f32())
-                .is_some()
-        })
     }
 }
 
@@ -1051,13 +886,11 @@ enum Switch {
 pub struct Shell {
     browser: Rc<dyn Browser>,
     focus_handle: FocusHandle,
-    reveal_focus: FocusHandle,
     spaces: Vec<Space>,
     space: u64,
     renaming: Option<Renaming>,
     focus_renaming: bool,
     outline_changed: bool,
-    dots_drawn: Vec<(u64, u64)>,
     favorites: Vec<u64>,
     all_favorites: Vec<u64>,
     favorite_holders: HashMap<u64, u64>,
@@ -1071,7 +904,6 @@ pub struct Shell {
     walked: Option<u64>,
     held: Option<recent_tabs::Held>,
     hovered: Option<Row>,
-    remove_held: Option<u64>,
     on_split_close: Option<(u64, bool)>,
     page_keyed: bool,
     retip: bool,
@@ -1080,57 +912,30 @@ pub struct Shell {
     chosen_from: u64,
     menu_open: bool,
     unhovered: Vec<(Row, Instant)>,
-    held_row: Option<HeldRow>,
-    held_nav: Option<HeldNav>,
     clock: BackgroundExecutor,
     slides: HashMap<Slot, (f32, Instant, Curve)>,
-    drawn_rows: RefCell<Vec<(u64, f32)>>,
-    drawn_top: RefCell<(f32, HashMap<u64, [f32; 3]>)>,
-    rest_press: Option<beside::AtRest>,
     folding: Option<bool>,
     tile_slides: HashMap<u64, ([f32; 3], Instant, Curve)>,
     list_slide: Option<(f32, Instant, Curve)>,
     list_scroll: ScrollHandle,
     sidebar_origin: Rc<Cell<Point<Pixels>>>,
-    tip_frames: Rc<RefCell<HashMap<u64, Bounds<Pixels>>>>,
-    preview_row: Option<u64>,
-    pointer_at: Point<Pixels>,
-    paging_frames: Rc<RefCell<Vec<f32>>>,
     #[cfg(test)]
     beside_frames: Rc<RefCell<HashMap<u64, Bounds<Pixels>>>>,
     button_frames: Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>,
     tip_pressed: Cell<Option<&'static str>>,
-    fields_drawn: Rc<RefCell<HashMap<u64, bool>>>,
-    card_places: library::Places,
-    empty_drawn: Rc<RefCell<String>>,
-    buttons_drawn: Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>,
-    top_edge: swipe::EdgeLine,
-    foot_edge: swipe::EdgeLine,
-    list_measured: (Size<Pixels>, f32, f32),
     list_glide: Cell<Option<ListGlide>>,
-    marker_drawn: Cell<Option<(bool, Bounds<Pixels>)>>,
-    caret_drawn: Rc<Cell<Option<(bool, Bounds<Pixels>)>>>,
-    name_hovered: bool,
     name_menu: bool,
     menu_control: bool,
     app_menu: bool,
     space_switcher_up: bool,
-    pinned_seen: Option<(u64, bool)>,
-    pinned_turn: Option<Instant>,
-    split_folds: HashMap<u64, split_fold::Fold>,
     keyed: Option<u64>,
-    keyed_rows: Vec<u64>,
-    sidebar_keys: FocusHandle,
     focus_keys: bool,
-    keyed_drawn: Rc<Cell<Option<(u64, Bounds<Pixels>)>>>,
     keyed_menu: Option<bool>,
     menu_ring_drawn: Rc<Cell<bool>>,
     page_ends: page_ends::PageEnds,
     attention: Option<(u64, Task<()>)>,
     tools_on: bool,
     tools_fade: Option<(Instant, f32)>,
-    drawn_tools: bool,
-    tiles_scrolled_last: bool,
     opened: Option<Opened>,
     closing: Vec<Closing>,
     clearing: Vec<u64>,
@@ -1145,7 +950,6 @@ pub struct Shell {
     space_drag: Option<space_order::SpaceDrag>,
     space_sent: crate::sortable::Sent<u64>,
     space_lifted: Option<u64>,
-    space_press: Option<f32>,
     putting_back: bool,
     swipe: Option<Swipe>,
     settle: Option<Settle>,
@@ -1156,9 +960,7 @@ pub struct Shell {
     swept_to: Option<u64>,
     wheel: Option<(f32, Instant)>,
     wheel_paged: Option<Instant>,
-    hovered_favicon: Option<u64>,
     a11y: bool,
-    drawn_hover: (Option<Row>, Option<u64>, &'static str),
     history: undo::History,
     undo_offered: bool,
     closed_preview: Option<crate::link_preview::Closed>,
@@ -1198,21 +1000,13 @@ pub struct Shell {
     reveal_left: Option<Instant>,
     reveal_heard: Option<(f32, bool)>,
     legacy_scroller: bool,
-    scroller: scroller::Scroller,
     pointer_on_card: bool,
     url_copied: Option<Task<()>>,
     history_asked: Option<(u64, bool, Point<Pixels>)>,
-    nav_hold: Option<Task<()>>,
-    nav_held: bool,
     card_hidden: Vec<u64>,
     card_wait: Option<Task<()>>,
     drawn_copied: &'static str,
-    clear_hovered: bool,
-    clear_on: bool,
-    clear_fade: Option<(Instant, f32)>,
-    broom_hovered: bool,
     swaps: Swaps,
-    speakers_drawn: crate::settings_rows::Drawn,
     viewport: Size<Pixels>,
     scale: f32,
     page_laid: Option<(Bounds<Pixels>, f32)>,
@@ -1233,8 +1027,6 @@ pub struct Shell {
     page_favicons: HashMap<SharedString, Option<Arc<Image>>>,
     downloads: Vec<Download>,
     download_icons: HashMap<u64, Option<Arc<Image>>>,
-    download_press: Option<(u64, Point<Pixels>, bool)>,
-    download_pointed: Option<u64>,
     library_dragged: bool,
     captures: Vec<Captured>,
     download_previews: HashMap<u64, Option<FilePreview>>,
@@ -1256,10 +1048,6 @@ pub struct Shell {
     window_title: SharedString,
     root_name: SharedString,
     root_name_due: bool,
-    url_field_drawn: RefCell<SharedString>,
-    reload_drawn: Cell<Option<Command>>,
-    back_drawn: Cell<Option<bool>>,
-    developer_outline_drawn: Rc<Cell<Option<(u64, Bounds<Pixels>)>>>,
     extension_actions: Vec<ExtensionAction>,
     unpinned_actions: Vec<ExtensionAction>,
     side_panel: Option<SidePanel>,
@@ -1279,13 +1067,9 @@ pub struct Shell {
     question_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
     question_settling: RefCell<Option<(u64, crate::settling::Settling)>>,
     choosers: HashMap<u64, chooser::Asked>,
-    chooser_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
-    chooser_settling: RefCell<Option<(u64, crate::settling::Settling)>>,
     pairs: HashMap<u64, pair::Pairing>,
-    pair_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
     pair_wants_keyboard: bool,
     cast: Option<(u64, Cast)>,
-    cast_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
     waiting_homes: Vec<u64>,
     thread_waits: bool,
     edge_knot_since: Option<Instant>,
@@ -1299,9 +1083,7 @@ pub struct Shell {
     task_core: u64,
     own_plane_at: Cell<Option<Bounds<Pixels>>>,
     media_dismissed: HashSet<u64>,
-    media_logged: RefCell<Vec<u64>>,
     media_stack: media_player::MediaStack,
-    media_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
     update_banner: Option<update_banner::Waiting>,
     update_open: bool,
     update_restarting: bool,
@@ -1313,16 +1095,11 @@ pub struct Shell {
     _update_watch: Subscription,
     _transparency_watch: Subscription,
     safe_start: Option<safe_start::Shape>,
-    safe_start_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
-    safe_start_button_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
-    safe_start_manage_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
     drm_notes: HashMap<u64, SharedString>,
     keys: HashMap<u64, Key>,
     page_languages: HashMap<u64, SharedString>,
     translations: HashMap<u64, Translation>,
     translate_card: Option<u64>,
-    translate_card_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
-    translate_mark_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
     boost_card: Option<u64>,
     boost_pending: Option<u64>,
     zapping: Option<u64>,
@@ -1336,8 +1113,6 @@ pub struct Shell {
     boards_asked: u64,
     board_named: Option<u64>,
     portrait_card: Option<(u64, crate::capture::portrait::Background)>,
-    portrait_card_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
-    portrait_swatches_drawn: [Rc<Cell<Option<Bounds<Pixels>>>>; portrait::SWATCHES],
     battery_saver: Option<i32>,
     battery_leaf_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
     frozen: HashSet<u64>,
@@ -1367,13 +1142,8 @@ pub struct Shell {
     window_active: bool,
     window_watches: Vec<Subscription>,
     window_main: bool,
-    nav_dimmed_drawn: Cell<Option<bool>>,
     window_light: Option<bool>,
     capture_look: Option<crate::menu::Look>,
-    name_row_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
-    tile_icons_drawn: Rc<RefCell<HashMap<u64, SharedString>>>,
-    space_button_drawn: Rc<Cell<Option<(i32, i32)>>>,
-    space_menu_targets: Vec<Option<u64>>,
     space_button_switch: Option<footer::ButtonSwitch>,
     private: bool,
     blank: bool,
@@ -1400,13 +1170,11 @@ impl Shell {
         Self {
             browser,
             focus_handle: cx.focus_handle(),
-            reveal_focus: cx.focus_handle(),
             spaces: Vec::new(),
             space: 0,
             renaming: None,
             focus_renaming: false,
             outline_changed: false,
-            dots_drawn: Vec::new(),
             favorites: Vec::new(),
             all_favorites: Vec::new(),
             favorite_splits: Vec::new(),
@@ -1420,7 +1188,6 @@ impl Shell {
             held: None,
             selected: 0,
             hovered: None,
-            remove_held: None,
             on_split_close: None,
             page_keyed: false,
             retip: false,
@@ -1429,57 +1196,30 @@ impl Shell {
             chosen_from: 0,
             menu_open: false,
             unhovered: Vec::new(),
-            held_row: None,
-            held_nav: None,
             clock: cx.background_executor().clone(),
             slides: HashMap::new(),
-            drawn_rows: RefCell::default(),
-            drawn_top: RefCell::default(),
-            rest_press: None,
             folding: None,
             tile_slides: HashMap::new(),
             list_slide: None,
             list_scroll: ScrollHandle::new(),
             sidebar_origin: Rc::default(),
-            tip_frames: Rc::default(),
-            preview_row: None,
-            pointer_at: Point::default(),
-            paging_frames: Rc::default(),
             #[cfg(test)]
             beside_frames: Rc::default(),
             button_frames: Rc::default(),
             tip_pressed: Cell::default(),
-            fields_drawn: Rc::default(),
-            card_places: Rc::default(),
-            empty_drawn: Rc::default(),
-            buttons_drawn: Rc::default(),
-            top_edge: Default::default(),
-            foot_edge: Default::default(),
-            list_measured: Default::default(),
             list_glide: Cell::new(None),
-            marker_drawn: Cell::new(None),
-            caret_drawn: Rc::default(),
-            name_hovered: false,
             name_menu: false,
             menu_control: OFF_THE_MAC,
             app_menu: false,
             space_switcher_up: false,
-            pinned_seen: None,
-            pinned_turn: None,
-            split_folds: HashMap::new(),
             keyed: None,
-            keyed_rows: Vec::new(),
-            sidebar_keys: cx.focus_handle(),
             focus_keys: false,
-            keyed_drawn: Rc::default(),
             keyed_menu: None,
             menu_ring_drawn: Rc::default(),
             page_ends: Default::default(),
             attention: None,
             tools_on: false,
             tools_fade: None,
-            drawn_tools: false,
-            tiles_scrolled_last: false,
             opened: None,
             closing: Vec::new(),
             clearing: Vec::new(),
@@ -1494,7 +1234,6 @@ impl Shell {
             space_drag: None,
             space_sent: Default::default(),
             space_lifted: None,
-            space_press: None,
             putting_back: false,
             swipe: None,
             settle: None,
@@ -1505,9 +1244,7 @@ impl Shell {
             swept_to: None,
             wheel: None,
             wheel_paged: None,
-            hovered_favicon: None,
             a11y: false,
-            drawn_hover: (None, None, "0"),
             history: undo::History::default(),
             undo_offered: false,
             closed_preview: None,
@@ -1547,21 +1284,13 @@ impl Shell {
             reveal_left: None,
             reveal_heard: None,
             legacy_scroller: false,
-            scroller: Default::default(),
             pointer_on_card: false,
             url_copied: None,
             history_asked: None,
-            nav_hold: None,
-            nav_held: false,
             card_hidden: Vec::new(),
             card_wait: None,
             drawn_copied: "shows link",
-            clear_hovered: false,
-            clear_on: false,
-            clear_fade: None,
-            broom_hovered: false,
             swaps: Swaps::default(),
-            speakers_drawn: Rc::default(),
             viewport: Size::default(),
             scale: 1.,
             page_laid: None,
@@ -1582,8 +1311,6 @@ impl Shell {
             page_favicons: HashMap::new(),
             downloads: Vec::new(),
             download_icons: HashMap::new(),
-            download_press: None,
-            download_pointed: None,
             library_dragged: false,
             captures: Vec::new(),
             download_previews: HashMap::new(),
@@ -1605,10 +1332,6 @@ impl Shell {
             window_title: SharedString::default(),
             root_name: SharedString::default(),
             root_name_due: false,
-            url_field_drawn: RefCell::default(),
-            reload_drawn: Cell::default(),
-            back_drawn: Cell::default(),
-            developer_outline_drawn: Rc::default(),
             extension_actions: Vec::new(),
             unpinned_actions: Vec::new(),
             side_panel: None,
@@ -1627,13 +1350,9 @@ impl Shell {
             questions: HashMap::new(),
             question_drawn: Rc::default(),
             choosers: HashMap::new(),
-            chooser_drawn: Rc::default(),
-            chooser_settling: RefCell::default(),
             pairs: HashMap::new(),
-            pair_drawn: Rc::default(),
             pair_wants_keyboard: false,
             cast: None,
-            cast_drawn: Rc::default(),
             question_settling: RefCell::default(),
             waiting_homes: Vec::new(),
             thread_waits: false,
@@ -1648,9 +1367,7 @@ impl Shell {
             task_core: 0,
             own_plane_at: Cell::default(),
             media_dismissed: HashSet::new(),
-            media_logged: RefCell::default(),
             media_stack: Default::default(),
-            media_drawn: Rc::default(),
             update_banner: update_banner::Waiting::of(crate::updates::stage(cx)),
             update_open: false,
             update_restarting: false,
@@ -1662,19 +1379,12 @@ impl Shell {
             _update_watch: crate::updates::observe_view(cx, Self::update_changed),
             _transparency_watch: crate::transparency::observe_picked(cx, Self::transparency_picked),
             safe_start: None,
-            safe_start_drawn: Rc::default(),
-            safe_start_button_drawn: Rc::default(),
-            safe_start_manage_drawn: Rc::default(),
             drm_notes: HashMap::new(),
             keys: HashMap::new(),
             page_languages: HashMap::new(),
             translations: HashMap::new(),
             translate_card: None,
-            translate_card_drawn: Rc::default(),
             portrait_card: None,
-            portrait_card_drawn: Rc::default(),
-            portrait_swatches_drawn: Default::default(),
-            translate_mark_drawn: Rc::default(),
             boost_card: None,
             boost_pending: None,
             zapping: None,
@@ -1700,10 +1410,6 @@ impl Shell {
             page_dialog_up: None,
             page_dialog_waits: None,
             page_keyboard: None,
-            name_row_drawn: Rc::default(),
-            tile_icons_drawn: Rc::default(),
-            space_button_drawn: Rc::default(),
-            space_menu_targets: Vec::new(),
             space_button_switch: None,
             switching: None,
             background_pressed: None,
@@ -1720,7 +1426,6 @@ impl Shell {
             blurred: crate::palette::window_material(),
             window_active: true,
             window_main: true,
-            nav_dimmed_drawn: Cell::new(None),
             window_watches: Vec::new(),
             window_light: None,
             capture_look: None,
@@ -1780,14 +1485,7 @@ impl Shell {
         if let Some(from) = from {
             shell.blank_targets = (from.read(cx).spaces.iter())
                 .filter(|each| each.agent.is_empty())
-                .map(|each| BlankTarget {
-                    id: each.id,
-                    name: each.name.clone(),
-                    profile: each.profile,
-                    icon: each.icon.clone(),
-                    color: each.color,
-                    theme: each.theme,
-                })
+                .map(|_each| BlankTarget {})
                 .collect();
         }
         shell.space = space;
@@ -1967,30 +1665,13 @@ impl Shell {
         self.shown_space().is_some_and(|space| space.is_folder(row))
     }
 
-    fn folder_open(&self, folder: u64) -> bool {
-        self.spaces
-            .iter()
-            .any(|space| space.is_folder(folder) && space.is_open(folder))
-    }
-
     fn depth(&self, row: u64) -> usize {
         self.shown_space().map_or(0, |space| space.depth(row))
-    }
-
-    fn elides(&self, folder: u64) -> bool {
-        self.dots_drawn.iter().any(|&(dotted, _)| dotted == folder)
     }
 
     fn listed_depth(&self, row: u64) -> usize {
         self.shown_space()
             .map_or(0, |space| space.listed_depth(row))
-    }
-
-    fn label(&self, row: u64) -> SharedString {
-        match self.is_folder(row) {
-            true => self.folder_name(row),
-            false => self.title(row),
-        }
     }
 
     pub fn folders(&self) -> Folders {
@@ -2009,10 +1690,6 @@ impl Shell {
             .copied()
             .find(|tab| panes.contains(tab))
             .unwrap_or(row)
-    }
-
-    pub(super) fn hairline(&self) -> Pixels {
-        px(1. / self.scale)
     }
 
     pub fn space(&self) -> u64 {
@@ -2197,14 +1874,7 @@ impl Shell {
         if self.blank {
             self.blank_targets = (spaces.into_iter())
                 .filter(|(.., agent, _theme)| agent.is_empty())
-                .map(|(id, name, color, profile, icon, _, theme)| BlankTarget {
-                    id,
-                    name,
-                    profile,
-                    icon,
-                    color,
-                    theme: Theme::parse(&theme),
-                })
+                .map(|(_id, _name, _color, _profile, _icon, _, _theme)| BlankTarget {})
                 .collect();
             return;
         }
@@ -2898,18 +2568,6 @@ impl Shell {
         self.tab_changed(tab, changed, cx);
     }
 
-    pub(super) fn icon_colour(&self, tab: u64) -> Option<[f32; 3]> {
-        let each = self.tabs.get(&tab).filter(|_| self.panes(tab).len() == 1)?;
-        each.colour
-            .filter(|_| !crate::space_icon::has_icon(&each.page.icon))
-    }
-
-    pub(super) fn site_colour(&self, tab: u64) -> Option<[f32; 3]> {
-        let each = self.tabs.get(&tab).filter(|_| self.panes(tab).len() == 1)?;
-        each.site_colour?
-            .filter(|_| !crate::space_icon::has_icon(&each.page.icon))
-    }
-
     fn sync_site(&mut self, tab: u64) -> bool {
         if !self.all_favorites.contains(&tab) {
             return false;
@@ -3210,26 +2868,6 @@ impl Shell {
         }
     }
 
-    fn delete_space(&mut self, space: u64, cx: &mut Context<Self>) {
-        if self.spaces.iter().any(|each| each.id == space) {
-            self.delete_space_now(space, cx);
-        }
-    }
-
-    fn delete_space_now(&mut self, space: u64, cx: &mut Context<Self>) {
-        if self.browser.delete_space(space, cx) {
-            self.keep(What::DELETE_SPACE, Some(Edit::UndoDeleteSpace(space)), cx);
-            let undo = keystroke_label("cmd-z");
-            self.browser.toast(
-                "Space deleted! Use",
-                Some((&undo, "to undo.")),
-                DELETED_TIME,
-                cx,
-            );
-            self.undo_offered = true;
-        }
-    }
-
     fn shown_space(&self) -> Option<&Space> {
         self.spaces.iter().find(|space| space.id == self.space)
     }
@@ -3304,40 +2942,8 @@ impl Shell {
         }
     }
 
-    fn hover(&mut self, row: Row, hovered: bool, cx: &mut Context<Self>) {
-        let left = if hovered {
-            self.unhovered.retain(|&(old, _)| old != row);
-            self.hovered.replace(row).filter(|&old| old != row)
-        } else if self.hovered == Some(row) {
-            self.hovered.take()
-        } else {
-            None
-        };
-        if let Some(left) = left {
-            self.unhovered.retain(|&(old, _)| old != left);
-            self.unhover(left);
-        }
-        if self
-            .remove_held
-            .is_some_and(|held| self.hovered != Some(Row::Tab(held)))
-        {
-            self.remove_held = None;
-        }
-        if self
-            .on_split_close
-            .is_some_and(|(on, _)| self.hovered != Some(Row::Tab(on)))
-        {
-            self.on_split_close = None;
-        }
-        cx.notify();
-    }
-
     fn pointer_row(&self) -> Option<Row> {
         self.hovered.filter(|_| !self.page_keyed)
-    }
-
-    fn pointer_favicon(&self) -> Option<u64> {
-        self.hovered_favicon.filter(|_| !self.page_keyed)
     }
 
     fn hide_hover(&mut self, cx: &mut Context<Self>) {
@@ -3348,76 +2954,10 @@ impl Shell {
         self.page_keyed = true;
     }
 
-    fn pointer_moved(&mut self, cx: &mut Context<Self>) {
-        if std::mem::take(&mut self.page_keyed) {
-            cx.notify();
-        }
-    }
-
     fn unhover(&mut self, row: Row) {
         if Some(row) == self.selected_row() {
             self.unhovered.push((row, self.clock.now()));
         }
-    }
-
-    fn hover_listener(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let shell = cx.weak_entity();
-        canvas(
-            |_, _, _| {},
-            move |bounds, _, window, _| {
-                let moved = shell.clone();
-                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture {
-                        let over = bounds.contains(&event.position);
-                        moved
-                            .update(cx, |shell, cx| {
-                                shell.pointer_moved(cx);
-                                shell.pointer_to(event.position, cx);
-                                shell.sidebar_hover(over, cx)
-                            })
-                            .ok();
-                    }
-                });
-                let pressed = shell.clone();
-                window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture {
-                        let over = bounds.contains(&event.position);
-                        pressed
-                            .update(cx, |shell, cx| {
-                                shell.pointer_moved(cx);
-                                shell.pointer_to(event.position, cx);
-                                shell.sidebar_hover(over, cx)
-                            })
-                            .ok();
-                    }
-                });
-            },
-        )
-        .absolute()
-        .size_full()
-    }
-
-    fn reveal_listener(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let shell = cx.weak_entity();
-        canvas(
-            |_, _, _| {},
-            move |_, _, window, _| {
-                let moved = shell.clone();
-                window.on_mouse_event(move |_: &MouseMoveEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture {
-                        moved.update(cx, |shell, cx| shell.pointer_moved(cx)).ok();
-                    }
-                });
-                let pressed = shell.clone();
-                window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Capture {
-                        pressed.update(cx, |shell, cx| shell.pointer_moved(cx)).ok();
-                    }
-                });
-            },
-        )
-        .absolute()
-        .size_full()
     }
 
     fn ui_press_listener(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -3520,82 +3060,12 @@ impl Shell {
             .collect()
     }
 
-    fn step_retip(&mut self, cx: &mut Context<Self>) {
-        if !self.retip || !self.slides.is_empty() || !self.tile_slides.is_empty() {
-            return;
-        }
-        self.retip = false;
-        if let Some(row) = self.hovered {
-            self.hover_tooltip(row, true, cx);
-            self.hover_card(row, true, cx);
-        }
-    }
-
     pub(super) fn since(&self, start: Instant) -> f32 {
         Self::since_on(&self.clock, start)
     }
 
     fn since_on(clock: &BackgroundExecutor, start: Instant) -> f32 {
         clock.now().saturating_duration_since(start).as_secs_f32()
-    }
-
-    fn list_moving(&mut self) -> bool {
-        let clock = self.clock.clone();
-        let since = |start: Instant| Self::since_on(&clock, start);
-        let sliding = !self.slides.is_empty();
-        self.slides
-            .retain(|_, (_, start, curve)| curve.at(since(*start)).is_some());
-        if sliding && self.slides.is_empty() {
-            log!("browser: rows settled");
-        }
-        let tiling = !self.tile_slides.is_empty();
-        self.tile_slides
-            .retain(|_, (_, start, curve)| curve.at(since(*start)).is_some());
-        if tiling && self.tile_slides.is_empty() {
-            log!("browser: tiles settled");
-        }
-        self.list_slide
-            .take_if(|(_, start, curve)| curve.at(since(*start)).is_none());
-        self.closing
-            .retain(|row| row_spring(since(row.start)).is_some());
-        self.unhovered
-            .retain(|&(_, start)| since(start) < SELECTED_UNHOVER);
-        if self.slides.is_empty() {
-            self.opened
-                .take_if(|opened| opened.done(since(opened.start)).is_none());
-        }
-        if let Some(settle) = self.settle.take_if(|settle| settle.offset().is_none()) {
-            log!("browser: settled space {}", settle.space);
-            self.log_paging_frames();
-        }
-        let moving =
-            !(self.slides.is_empty() && self.closing.is_empty() && self.unhovered.is_empty())
-                || !self.tile_slides.is_empty()
-                || self.list_slide.is_some()
-                || self.opened.is_some()
-                || self.settle.is_some();
-        if !moving && std::mem::take(&mut self.putting_back) {
-            log!("browser: drag put back");
-        }
-        moving
-    }
-
-    fn step_drag_shape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(drag) = self.drag.as_mut().filter(|drag| drag.shape.start.is_some()) else {
-            return;
-        };
-        if drag.shape.turning(self.clock.now()) {
-            window.request_animation_frame();
-            return;
-        }
-        drag.shape.start = None;
-        log!(
-            "browser: drag shape {}",
-            if drag.shape.tile { "tile" } else { "row" }
-        );
-        if std::mem::take(&mut drag.held) {
-            cx.defer_in(window, |shell, _, cx| shell.drop_row(cx));
-        }
     }
 }
 
@@ -3638,46 +3108,6 @@ impl Render for Shell {
         self.shape_safe_start(cx);
         self.step_opening(window, cx);
         self.stop_videos(window, cx);
-        if std::mem::take(&mut self.outline_changed) {
-            let outline = self.shown_space().map_or_else(String::new, |space| {
-                match space.folders.pinned_shut {
-                    true => format!("-[{}]", space.outline(0)),
-                    false => space.outline(0),
-                }
-            });
-            log!("browser: outline {outline}");
-        }
-        let dots: Vec<_> = self
-            .shown_space()
-            .map_or_else(Vec::new, |space| space.dotted().collect());
-        if dots != self.dots_drawn {
-            for (folder, tab) in dots.iter().filter(|dot| !self.dots_drawn.contains(dot)) {
-                log!("browser: folder {folder} dots over {tab}");
-            }
-            self.dots_drawn = dots;
-        }
-        if std::mem::take(&mut self.hover_changed) {
-            log!("browser: sidebar hovered {}", self.sidebar_hovered as u8);
-        }
-        let close = match self.pointer_row() {
-            Some(Row::Tab(tab)) if self.closable(tab) => match self.close_glyph(tab) {
-                UNLOAD => "−",
-                _ => "1",
-            },
-            Some(Row::Tab(tab)) if self.removable(tab) => "remove",
-            _ => "0",
-        };
-        let hover = (self.pointer_row(), self.pointer_favicon(), close);
-        if hover != self.drawn_hover {
-            self.drawn_hover = hover;
-            let row = match hover.0 {
-                Some(Row::Tab(tab)) => format!("tab {tab}"),
-                Some(Row::NewTab) => "new".into(),
-                None => "none".into(),
-            };
-            let favicon = hover.1.map_or("none".into(), |tab| tab.to_string());
-            log!("browser: hover {row} close {close} favicon {favicon}");
-        }
         let now = self.clock.now();
         self.swaps.step(window, now);
         let copied = match (
@@ -3693,8 +3123,6 @@ impl Render for Shell {
             self.drawn_copied = copied;
             log!("browser: copy url {copied}");
         }
-        self.step_keys(window, cx);
-        self.step_keyed_drawn();
         self.focus_pair(window, cx);
         let drawn = self
             .renaming
@@ -3752,28 +3180,9 @@ impl Render for Shell {
             }
         }
         self.step_library(window, cx);
-        self.step_new_space(window);
-        self.step_flight(window, cx);
         self.step_picture(window, cx);
-        self.step_recent_downloads(window, cx);
         self.step_media_stack(window, cx);
         self.step_update_banner(window);
-        if self.list_moving() {
-            window.request_animation_frame();
-        }
-        self.step_retip(cx);
-        self.step_drag_shape(window, cx);
-        self.step_held_row(window);
-        self.step_held_nav(window, cx);
-        self.step_space_slides(window, cx);
-        self.step_space_button(window);
-        if !self.sidebar_hidden || self.sidebar_motion.is_some() {
-            self.step_scroll_edge(window, cx);
-        }
-        self.step_tools(window);
-        self.step_clear(window, cx);
-        self.step_pinned_turn(window);
-        self.step_split_folds(window, cx);
         self.step_crash_cards(window);
         self.step_little(window, cx);
         self.step_content_scale(window, cx);
@@ -3794,13 +3203,6 @@ impl Render for Shell {
         }
         self.viewport = viewport;
         self.scale = window.scale_factor();
-        if self.tiles_scroll() != self.tiles_scrolled_last {
-            self.tiles_scrolled_last = !self.tiles_scrolled_last;
-            match self.tiles_scrolled_last {
-                true => log!("browser: tiles scroll with the list"),
-                false => log!("browser: tiles stay put"),
-            }
-        }
         self.lay_out_moving_page(cx);
         for line in self.logged_once_laid.drain(..) {
             log!("{line}");
@@ -3812,7 +3214,7 @@ impl Render for Shell {
         }
         self.show_mini_bar(cx);
         self.show_foot_bar(cx);
-        let card_left = self.card_left();
+        let _card_left = self.card_left();
         self.update_palette(cx);
         let focus_color = packed(self.palette.accent.into());
         if self.focus_color != Some(focus_color) {
@@ -3914,6 +3316,7 @@ impl Render for Shell {
                     .children(self.pane_gaps(cx))
                     .children(self.pane_handles(cx))
                     .children(self.side_panel(cx))
+                    .children(self.kept_cards(cx))
                     .children(own_buttons)
                     .child(self.navigate_listener(cx))
                     .children(self.resize_bands(cx)),
@@ -3993,457 +3396,20 @@ impl Shell {
         .into()
     }
 
-    fn sidebar(&self, cx: &mut Context<Self>) -> gpui::Div {
-        let started = Instant::now();
-        let sidebar = div()
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .w(px(self.width()))
-            .children(self.nav_buttons(cx));
-        self.drawn_top
-            .replace((self.top_offset(), self.drawn_tiles()));
-        let rest = self.rest_press_listener(Self::press_top_at_rest, cx);
-        let rest = rest
-            .absolute()
-            .top(px(URL_FIELD_TOP))
-            .left_0()
-            .w(px(self.width()));
-        let page = div()
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .left_0()
-            .w(px(self.width()));
-        let page = page
-            .child(self.with_page(self.url_field(cx)))
-            .children(self.scroll_edge_line().map(|line| self.with_page(line)))
-            .children(self.foot_edge_line().map(|line| self.with_page(line)))
-            .child(self.space_pages(cx))
-            .children(self.tiles(cx).map(|tiles| self.with_page(tiles)))
-            .children(self.beside_pages(cx))
-            .child(rest.h(px(self.under_tiles() - URL_FIELD_TOP)))
-            .children(self.dragged_tile(cx))
-            .children(self.turning_drag())
-            .children(self.question_card(cx))
-            .children(self.translate_card(cx))
-            .children(self.boost_card(cx))
-            .children(self.portrait_card(cx))
-            .children(self.chooser_card(cx))
-            .children(self.pair_card(cx))
-            .children(self.cast_card(cx))
-            .children(self.media_player_cards(cx))
-            .children(self.update_banner(cx))
-            .children(self.safe_start_card(cx))
-            .children(self.drm_note_card(cx));
-        sidebar
-            .child(page)
-            .children(self.new_space_circle(cx))
-            .children(self.recent_download_rows(cx))
-            .children((!self.blank).then(|| self.library_button(cx)))
-            .children(self.download_bin(cx))
-            .children((!self.one_space()).then(|| self.space_button(cx)).flatten())
-            .children((!self.one_space()).then(|| self.space_pill()).flatten())
-            .children(self.menu_control.then(|| self.menu_button(cx)))
-            .child(self.press_listener())
-            .children(self.paging_frame(started))
-    }
-
-    fn space_pages(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let width = self.width();
-        let mut pages = Vec::new();
-        for (space, x) in self.pages() {
-            let page = match self.spaces.iter().find(|other| other.id == space) {
-                _ if space == self.space => self.list(cx).into_any_element(),
-                Some(_) => div().into_any_element(),
-                None => continue,
-            };
-            let menu = space == self.space || self.swipe.is_some();
-            pages.push(
-                div()
-                    .id(("page", space))
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .left(px(x))
-                    .w(px(width))
-                    .when(menu, |page| {
-                        page.on_mouse_down(
-                            MouseButton::Right,
-                            cx.listener(move |shell, event: &MouseDownEvent, _, cx| {
-                                if shell.drag.is_none() && shell.renaming.is_none() {
-                                    shell.empty_space_menu(space, event.position, cx)
-                                }
-                            }),
-                        )
-                    })
-                    .child(page)
-                    .when(space == self.space, |page| {
-                        page.children(self.shown_marker(cx))
-                    }),
-            );
-        }
-        div()
-            .absolute()
-            .top(px(self.pages_top()))
-            .left_0()
-            .w(px(self.width()))
-            .bottom(px(self.list_bottom()))
-            .overflow_hidden()
-            .children(pages)
-            .child(
-                self.rest_press_listener(Self::press_at_rest, cx)
-                    .absolute()
-                    .size_full(),
-            )
-    }
-
-    fn rest_press_listener(
-        &self,
-        press: fn(&mut Self, &MouseDownEvent, &mut Context<Self>) -> bool,
-        cx: &mut Context<Self>,
-    ) -> gpui::Canvas<gpui::Hitbox> {
-        let shell = cx.weak_entity();
-        canvas(
-            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-            move |_, hitbox, window, _| {
-                let pressed = shell.clone();
-                window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-                    if phase != DispatchPhase::Bubble || !hitbox.is_hovered(window) {
-                        return;
-                    }
-                    let took = pressed.update(cx, |shell, cx| press(shell, event, cx));
-                    if took.unwrap_or(false) {
-                        cx.stop_propagation();
-                    }
-                });
-                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Bubble {
-                        _ = shell.update(cx, |shell, cx| shell.release_at_rest(event, cx));
-                    }
-                });
-            },
-        )
-    }
-
-    fn still_page(&self, space: &Space, room: f32, cx: &App) -> impl IntoElement + use<> {
-        let selected = self.browser.space_tab(space.id);
-        let row = |tab: u64| {
-            let depth = space.listed_depth(tab);
-            let row = row_box().pl(px(PLATE_INSET + depth as f32 * FOLDER_INDENT));
-            if let Some((name, open)) = space.folders.folders.get(&tab) {
-                let name = title(&self.palette, name.clone(), false).pr(px(TITLE_END_INSET));
-                let elided = space.elides(tab);
-                return row.child(plate(folder_icon(&self.palette, *open, elided), name));
-            }
-            let panes = space.panes(tab);
-            if panes.len() > 1 {
-                let weights = self.rest_weights(&panes, selected);
-                let segments = panes.iter().zip(weights).map(|(&pane, weight)| {
-                    let speaker = self.still_speaker(&self.palette, pane);
-                    let fold = (weight, 0.);
-                    self.segment(
-                        &self.palette,
-                        pane,
-                        fold,
-                        pane == tab,
-                        pane == selected,
-                        speaker,
-                        cx,
-                    )
-                });
-                let developer = panes.contains(&selected) && self.page(selected).developer_mode;
-                return row.child(
-                    split_plate(segments)
-                        .when(panes.contains(&selected), |plate| {
-                            selected_plate(&self.palette, plate, 1., 0.)
-                        })
-                        .when(developer, |plate| {
-                            plate.child(developer_outline(&self.palette, PLATE_RADIUS))
-                        }),
-                );
-            }
-            let page = self.page(tab);
-            let icon = div()
-                .when(page.unloaded, |icon| icon.opacity(SLEEPING_FAVICON))
-                .child(self.with_return_mark(
-                    &self.palette,
-                    tab,
-                    FAVICON_SIZE,
-                    self.tab_bitmap_in(&self.palette, tab),
-                    || self.tab_icon(tab),
-                    cx,
-                ));
-            let bright = tab == selected || page.developer_mode;
-            let developer = tab == selected && page.developer_mode;
-            row.child(
-                plate(
-                    icon,
-                    title(&self.palette, self.title(tab), bright).pr(px(TITLE_END_INSET)),
-                )
-                .when(tab == selected, |plate| {
-                    selected_plate(&self.palette, plate, 1., 0.)
-                })
-                .when(developer, |plate| {
-                    plate.child(developer_outline(&self.palette, PLATE_RADIUS))
-                }),
-            )
-        };
-        let (plus, new_tab) = new_tab_label(&self.palette);
-        let icon = space_icon(&self.palette, &space.icon);
-        let (pinned, today) = space.rows();
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .when(room > 0., |page| page.child(div().flex_none().h(px(room))))
-            .child(
-                name_box(&self.palette, icon.is_some(), false)
-                    .children(icon)
-                    .child(div().truncate().child(space.name.clone())),
-            )
-            .children(pinned.into_iter().map(row))
-            .when(space.has_today(), |page| {
-                page.child(div().flex_none().h(px(TODAY_GAP)))
-            })
-            .child(
-                row_box().child(plate(plus, new_tab).when(space.has_today(), |plate| {
-                    let clear = clear_label(&self.palette, self.palette.tertiary()).opacity(0.);
-                    plate.child(today_line(
-                        &self.palette,
-                        self.hairline(),
-                        None::<gpui::Div>,
-                        clear,
-                    ))
-                })),
-            )
-            .children(today.into_iter().map(row))
-    }
-
-    fn list(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let room = self.tiles_room();
-        let head = self.fixed_head();
-        let name = self.name_row(cx).into_any_element();
-        let (name, mut rows) = match head > 0. {
-            true => (Some(name), Vec::new()),
-            false => (None, vec![(None, name)]),
-        };
-        let (pinned, today) = self.rows();
-        let blocks = self
-            .shown_space()
-            .map(|space| space.live_blocks(&pinned))
-            .unwrap_or_default();
-        let drawn = slots(self.list_head(), &pinned, &blocks, &today)
-            .into_iter()
-            .filter_map(|(slot, top)| match slot {
-                Slot::Tab(tab) => Some((tab, top + self.slide(slot))),
-                _ => None,
-            });
-        self.drawn_rows.replace(drawn.collect());
-        for (at, tab) in pinned.into_iter().enumerate() {
-            rows.push((Some(tab), self.list_row(tab, cx)));
-            for &(_, folder, run, _) in blocks.iter().filter(|block| block.0 == at) {
-                rows.push((None, self.live_block(folder, run, cx)));
-            }
-        }
-        if self.shown_space().is_some_and(Space::has_today) {
-            rows.push((None, self.today_gap(cx).into_any_element()));
-        }
-        rows.push((None, self.new_tab_row(cx).into_any_element()));
-        for &tab in &today {
-            rows.push((Some(tab), self.list_row(tab, cx)));
-        }
-        let over_list = self.drag.as_ref().filter(|drag| {
-            drag.moving && drag.over_page.is_none() && matches!(drag.to, Place::List(..))
-        });
-        let line =
-            over_list.and_then(|drag| Some(self.drop_line(drag.line?, drag.depth, room - head)));
-        let dragged = over_list.filter(|drag| !drag.incoming);
-        let dragged = dragged.filter(|drag| drag.shape.start.is_none() && drag.onto.is_none());
-        let dragged = dragged.map(|drag| {
-            let row = self.tab_row(drag.tab, true, cx);
-            let top = room - head + self.drag_at(drag);
-            let ghost = div().id("ghost").absolute().top(px(top)).left_0();
-            ghost.w(px(self.rows_width())).child(row)
-        });
-        let under = self
-            .opened
-            .as_ref()
-            .and_then(|opened| {
-                rows.iter()
-                    .position(|&(tab, _)| tab.is_some_and(|tab| opened.tabs.contains(&tab)))
-            })
-            .map_or(rows.len(), |row| row + 1);
-        let under = rows
-            .split_off(under)
-            .into_iter()
-            .map(|(_, row)| row)
-            .collect::<Vec<_>>();
-        let list = div()
-            .id("today")
-            .when(self.a11y, |list| {
-                list.role(Role::List)
-                    .a11y_synthetic_children(access::group_rows)
-            })
-            .w_full()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .overflow_y_scroll()
-            .track_scroll(&self.list_scroll)
-            .restrict_scroll_to_axis()
-            .pr(px(self.scroller_gutter()))
-            .when(room > 0., |list| list.child(div().flex_none().h(px(room))))
-            .children(
-                self.closing
-                    .iter()
-                    .map(|row| self.closing_row(row, room - head)),
-            )
-            .children(rows.into_iter().map(|(_, row)| row))
-            .when(!under.is_empty(), |list| {
-                list.child(
-                    div()
-                        .flex_none()
-                        .flex()
-                        .flex_col()
-                        .overflow_hidden()
-                        .children(under),
-                )
-            })
-            .child(div().flex_none().h(px(LIST_TRAIL)))
-            .children(line)
-            .children(dragged)
-            .child(self.drag_listeners(cx));
-        let knob = self.scroller_knob(head);
-        div()
-            .relative()
-            .size_full()
-            .flex()
-            .flex_col()
-            .children(name)
-            .child(list)
-            .children(knob)
-    }
-
-    fn list_row(&self, tab: u64, cx: &mut Context<Self>) -> AnyElement {
-        self.tab_row(tab, false, cx)
-    }
-
-    fn drop_line(&self, y: f32, depth: usize, room: f32) -> impl IntoElement + use<> {
-        let left = PLATE_INSET + depth as f32 * FOLDER_INDENT + DROP_RING_X;
-        let colour = self.palette.drop_line();
-        let ring = div()
-            .flex_none()
-            .size(px(DROP_RING))
-            .rounded_full()
-            .border(px(DROP_LINE))
-            .border_color(colour);
-        div()
-            .absolute()
-            .top(px(room + y - DROP_RING / 2.))
-            .left(px(left))
-            .w(px(self.rows_width() - PLATE_INSET - DROP_LINE_END - left))
-            .h(px(DROP_RING))
-            .flex()
-            .items_center()
-            .child(ring)
-            .child(div().flex_1().h(px(DROP_LINE)).bg(colour))
-    }
-
-    pub fn render_reveal(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        self.a11y = window.is_a11y_active();
-        if self.reveal_motion.is_some() {
-            if self.reveal_step().is_some() {
-                window.request_animation_frame();
-            } else {
-                self.reveal_motion = None;
-                if self.revealed {
-                    log!("browser: reveal shown");
-                    self.size_reveal(cx);
-                } else {
-                    log!("browser: reveal hidden");
-                    self.browser.hide_reveal(cx);
-                    self.place_edge_knot(cx);
-                }
-            }
-        }
-        if !self.reveal_shown() {
-            return div().into_any_element();
-        }
-        if self.list_moving() {
-            window.request_animation_frame();
-        }
-        if self.reveal_motion.is_none() {
-            self.size_reveal(cx);
-        }
-        if self.width_motion.is_some() {
-            window.request_animation_frame();
-        }
-        self.step_retip(cx);
-        self.step_drag_shape(window, cx);
-        self.step_held_row(window);
-        self.step_held_nav(window, cx);
-        self.step_space_slides(window, cx);
-        self.step_space_button(window);
-        self.step_scroll_edge(window, cx);
-        self.step_tools(window);
-        self.step_clear(window, cx);
-        self.step_pinned_turn(window);
-        self.step_split_folds(window, cx);
-        let left = REVEAL_INSET - (REVEAL_INSET + self.width()) * (1. - self.reveal_out());
-        let span = f32::from(window.viewport_size().width);
-        let left = match self.right {
-            true => span - left - self.width(),
-            false => left,
-        };
-        let dragging = self.drag.is_some() || cx.has_active_drag();
-        let edge = (self.revealed && self.reveal_motion.is_none() && !dragging)
-            .then(|| self.sidebar_edge(true, cx));
-        if !self.reveal_focus.contains_focused(window, cx) {
-            window.focus(&self.reveal_focus, cx);
-        }
-        let panel = div()
-            .key_context(KEY_CONTEXT)
-            .track_focus(&self.reveal_focus)
-            .on_action(cx.listener(|shell, _: &crate::text_input::Undo, _, cx| {
-                shell.undo(cx);
-            }))
-            .on_action(cx.listener(|shell, _: &crate::text_input::Redo, _, cx| {
-                shell.redo(cx);
-            }))
-            .size_full()
-            .font_family(crate::face::UI)
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|shell, event: &MouseUpEvent, _, cx| {
-                    let below_rows = event.position.y >= px(REVEAL_INSET + shell.under_tiles());
-                    if event.click_count == 2 && below_rows {
-                        shell.run(Command::NewTab, "sidebar", cx);
-                    }
-                }),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .left(px(left))
-                    .top(px(REVEAL_INSET))
-                    .bottom(px(REVEAL_INSET))
-                    .w(px(self.width()))
-                    .rounded(px(REVEAL_RADIUS))
-                    .border(px(HAIRLINE))
-                    .border_color(crate::elevation::Level::Popover.rim_in(&self.palette))
-                    .bg(self.window_fill())
-                    .child(self.window_buttons(px(self.width()), cx))
-                    .child(self.sidebar(cx).left_0())
-                    .children(edge)
-                    .child(self.scroll_listener(false, cx)),
-            )
-            .child(self.reveal_listener(cx))
-            .child(self.navigate_listener(cx))
-            .into_any_element();
-        self.breath.arm(cx);
-        panel
+    fn kept_cards(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        let shown =
+            !self.page_fullscreen && (!self.sidebar_hidden || self.sidebar_motion.is_some());
+        shown.then(|| {
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left_0()
+                .w(px(self.width()))
+                .children(self.boost_card(cx))
+                .children(self.update_banner(cx))
+                .children(self.drm_note_card(cx))
+        })
     }
 
     pub fn draws_own_window_buttons(&self) -> bool {
@@ -4707,143 +3673,10 @@ fn slots(
     .collect()
 }
 
-fn row_box() -> gpui::Div {
-    div()
-        .flex_none()
-        .h(px(ROW_HEIGHT))
-        .mb(px(ROW_PITCH - ROW_HEIGHT))
-        .px(px(PLATE_INSET))
-        .py(px((ROW_HEIGHT - PLATE_HEIGHT) / 2.))
-}
-
-fn name_box(palette: &Palette, icon: bool, on_titles: bool) -> gpui::Div {
-    let x = match (on_titles, icon) {
-        (true, _) => FAVICON_X + FAVICON_SIZE + TITLE_GAP,
-        (false, true) => NAME_X,
-        (false, false) => ICONLESS_NAME_X,
-    };
-    div()
-        .flex_none()
-        .h(px(NAME_HEIGHT))
-        .flex()
-        .items_center()
-        .pl(px(x))
-        .pr(px(FAVICON_X))
-        .text_size(px(text::BODY))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(palette.text(SPACE_NAME))
-}
-
-pub(super) fn space_icon(palette: &Palette, icon: &str) -> Option<gpui::Div> {
-    space_icon_drawn(palette, icon).map(icon_slot)
-}
-
-pub(super) fn space_icon_drawn(palette: &Palette, icon: &str) -> Option<gpui::AnyElement> {
-    let ink = palette.text(SPACE_NAME);
-    (SpaceIcon::parse(icon).glyph_path())
-        .map(|_| crate::space_icon::mark(icon, "", SPACE_GLYPH, ink))
-}
-
-pub(super) fn icon_slot(drawn: impl IntoElement) -> gpui::Div {
-    div()
-        .absolute()
-        .left(px(SPACE_ICON_X))
-        .top_0()
-        .h_full()
-        .w(px(SPACE_ICON_SLOT))
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_size(px(SPACE_ICON_TEXT))
-        .child(drawn)
-}
-
 #[cfg(test)]
 thread_local! {
     static TODAY_HAIRLINE: std::cell::Cell<Option<(Pixels, bool)>> =
         const { std::cell::Cell::new(None) };
-}
-
-fn today_hairline(color: Hsla, line: Pixels) -> impl IntoElement {
-    canvas(
-        |_, _, _| {},
-        move |room, _, window, _| {
-            let drawn = room.size.width >= px(DIVIDER_GAP);
-            #[cfg(test)]
-            TODAY_HAIRLINE.set(Some((room.size.width, drawn)));
-            if drawn {
-                window.paint_quad(gpui::fill(room, color));
-            }
-        },
-    )
-    .flex_1()
-    .h(line)
-}
-
-fn today_line(
-    palette: &Palette,
-    line: Pixels,
-    broom: Option<impl IntoElement>,
-    clear: impl IntoElement,
-) -> gpui::Div {
-    div()
-        .flex_1()
-        .min_w_0()
-        .h(px(CLEAR_HEIGHT))
-        .ml(px(DIVIDER_GAP))
-        .mr(px(TITLE_END_INSET))
-        .flex()
-        .items_center()
-        .child(today_hairline(palette.faint(DIVIDER), line))
-        .children(broom)
-        .child(clear)
-}
-
-fn divider_box(palette: &Palette, line: Pixels, clear: Option<impl IntoElement>) -> gpui::Div {
-    let right = if clear.is_some() {
-        FAVICON_X
-    } else {
-        DIVIDER_X
-    };
-    div().flex_none().h(px(DIVIDER_HEIGHT)).child(
-        div()
-            .absolute()
-            .top(px(DIVIDER_LINE_Y - CLEAR_HEIGHT / 2.))
-            .left(px(DIVIDER_X))
-            .right(px(right))
-            .h(px(CLEAR_HEIGHT))
-            .flex()
-            .items_center()
-            .child(div().flex_1().h(line).bg(palette.faint(DIVIDER)))
-            .children(clear),
-    )
-}
-
-fn clear_label(palette: &Palette, color: f32) -> gpui::Div {
-    div()
-        .flex_none()
-        .ml(px(DIVIDER_GAP - CLEAR_HIT_OUT))
-        .mr(px(-CLEAR_HIT_OUT))
-        .px(px(CLEAR_HIT_OUT))
-        .h_full()
-        .flex()
-        .items_center()
-        .text_size(px(text::SMALL))
-        .text_color(palette.text(color))
-        .child("Clear")
-}
-
-fn new_tab_label(palette: &Palette) -> (gpui::Svg, gpui::Div) {
-    let plus = svg()
-        .path("icons/plus.svg")
-        .size(px(FAVICON_DRAWN))
-        .text_color(palette.glyph(palette.secondary()));
-    let label = div()
-        .flex_none()
-        .text_size(px(text::BODY))
-        .text_color(palette.text(palette.secondary()))
-        .child("New Tab");
-    (plus, label)
 }
 
 fn plate(icon: impl IntoElement, label: impl IntoElement) -> gpui::Div {
@@ -4866,14 +3699,6 @@ fn plate(icon: impl IntoElement, label: impl IntoElement) -> gpui::Div {
         .child(label)
 }
 
-fn folder_icon(palette: &Palette, open: bool, elided: bool) -> AnyElement {
-    svg()
-        .path(swap::folder_glyph(open, elided))
-        .size(px(FAVICON_DRAWN))
-        .text_color(palette.glyph(ICON_INK))
-        .into_any_element()
-}
-
 fn favicon_source(palette: &Palette, favicon: Option<Arc<Image>>) -> Option<return_mark::Source> {
     let favicon = favicon?;
     Some(match tile_theme::ink_copy(&favicon, palette.tone) {
@@ -4893,50 +3718,9 @@ fn favicon(palette: &Palette, favicon: Option<Arc<Image>>) -> AnyElement {
     }
 }
 
-fn split_plate(segments: impl IntoIterator<Item = impl IntoElement>) -> gpui::Div {
-    div()
-        .size_full()
-        .flex()
-        .items_center()
-        .rounded(px(PLATE_RADIUS))
-        .pl(px(FAVICON_X - PLATE_INSET - SEGMENT_FAVICON_X))
-        .children(segments)
-}
-
-fn selected_plate(palette: &Palette, plate: gpui::Div, opacity: f32, hover: f32) -> gpui::Div {
-    let fill = palette.shown(hover).opacity(opacity);
-    #[cfg(test)]
-    SHOWN_FILL.set(Some(fill));
-    plate.bg(fill)
-}
-
 #[cfg(test)]
 thread_local! {
     static SHOWN_FILL: Cell<Option<Hsla>> = const { Cell::new(None) };
-}
-
-fn developer_outline(palette: &Palette, radius: f32) -> gpui::Div {
-    div()
-        .absolute()
-        .inset_0()
-        .rounded(px(radius))
-        .border(px(DEVELOPER_OUTLINE_WIDTH))
-        .border_dashed()
-        .border_color(palette.text(DEVELOPER_OUTLINE))
-}
-
-fn title(palette: &Palette, title: SharedString, selected: bool) -> gpui::Div {
-    div()
-        .flex_1()
-        .min_w_0()
-        .truncate()
-        .text_size(px(text::BODY))
-        .text_color(title_ink(palette, selected))
-        .child(title)
-}
-
-fn title_ink(palette: &Palette, selected: bool) -> gpui::Hsla {
-    palette.text(if selected { TITLE } else { UNSELECTED_TITLE })
 }
 
 pub(crate) fn fade_at(from: f32, to: f32, elapsed: f32, duration: f32) -> f32 {
@@ -5169,21 +3953,6 @@ mod tests {
         assert!(drawn(4, true), "the Library lists the tabs of every Space");
         assert!(tab_drawn(5, 5, &[], Some(&shown), false));
         assert!(!tab_drawn(5, 3, &[], None, false));
-    }
-
-    #[test]
-    fn a_dragged_row_turns_into_a_tile() {
-        let start = Instant::now();
-        let mut shape = Shape::new(false);
-        shape.turn(true, start);
-        let partway = shape.at(start + Duration::from_millis(60));
-        assert!(
-            partway > 0.3 && partway < 0.8,
-            "60 ms in it's {partway} of the way"
-        );
-        assert!(shape.turning(start + Duration::from_millis(60)));
-        assert!(!shape.turning(start + Duration::from_millis(400)));
-        assert_eq!(shape.at(start + Duration::from_millis(400)), 1.);
     }
 
     #[test]

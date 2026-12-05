@@ -2998,114 +2998,6 @@ mod tests {
         );
     }
 
-    #[gpui::test]
-    fn new_board_names_its_row_and_a_private_window_makes_none(cx: &mut gpui::TestAppContext) {
-        use std::rc::Rc;
-
-        use gpui::{AppContext as _, point, px};
-
-        use crate::shell::{Browser, Naming};
-
-        assert_eq!(
-            UserKeys::default().command_for("ctrl-shift-e", false),
-            Some(Command::NewBoard)
-        );
-        let (shell, host) = shell_with_today(cx, vec![10]);
-        shell.update(cx, |shell, cx| {
-            assert!(shell.offers(Command::NewBoard));
-            shell.run(Command::NewBoard, "keys", cx);
-        });
-        cx.run_until_parked();
-        shell.update(cx, |shell, cx| {
-            let renaming = shell
-                .renaming
-                .as_ref()
-                .expect("no field for the Board's name");
-            assert!(matches!(renaming.naming, Naming::Tab(900)));
-            let field = renaming.name.read(cx);
-            assert_eq!((field.text(), field.selection()), ("Board", 0..5));
-            {
-                let items = shell.space_switcher_items(cx);
-                shell.show_space_switcher(items, point(px(100.), px(700.)), cx)
-            };
-        });
-        let titles: Vec<String> = host
-            .menus
-            .borrow()
-            .last()
-            .unwrap()
-            .iter()
-            .map(|(title, _)| title.to_string())
-            .collect();
-        let split = titles.iter().position(|title| title == "New Split View");
-        assert_eq!(
-            titles.iter().position(|title| title == "New Board"),
-            split.map(|at| at + 1),
-            "New Board isn't after New Split View: {titles:?}"
-        );
-        assert_eq!(host.boards.borrow().len(), 1);
-
-        let browser: Rc<dyn Browser> = host.clone();
-        let private = cx.new(|cx| Shell::private_window(browser, 1, "Incognito".into(), 1, cx));
-        private.update(cx, |shell, cx| {
-            assert!(!shell.offers(Command::NewBoard));
-            assert_eq!(shell.bar_name("New Board", Command::NewBoard, cx), None);
-            shell.run(Command::NewBoard, "keys", cx);
-        });
-        assert_eq!(
-            host.boards.borrow().len(),
-            1,
-            "a private window made a Board"
-        );
-    }
-
-    #[gpui::test]
-    fn new_note_off_is_in_no_menu_bar_or_key(cx: &mut gpui::TestAppContext) {
-        use gpui::{point, px};
-
-        let (shell, host) = shell_with_today(cx, vec![10]);
-        shell.update(cx, |shell, cx| {
-            shell.set_selected(10, cx);
-            shell.set_new_note(false, cx);
-            {
-                let items = shell.space_switcher_items(cx);
-                shell.show_space_switcher(items, point(px(100.), px(700.)), cx)
-            };
-        });
-        let titles: Vec<String> = host
-            .menus
-            .borrow()
-            .last()
-            .unwrap()
-            .iter()
-            .map(|(title, _)| title.to_string())
-            .collect();
-        assert!(titles.contains(&"New Split View".to_string()), "{titles:?}");
-        assert!(!titles.contains(&"New Note".to_string()), "{titles:?}");
-        shell.read_with(cx, |shell, cx| {
-            assert!(!shell.offers(Command::NewNote));
-            assert!(!shell.offers(Command::NewNoteSplit));
-            assert_eq!(shell.bar_name("New Note", Command::NewNote, cx), None);
-        });
-        shell.update(cx, |shell, cx| {
-            shell.run(Command::NewNote, "keys", cx);
-            shell.run(Command::NewNoteSplit, "command bar", cx);
-        });
-        assert!(
-            host.notes.borrow().is_empty(),
-            "New Note ran while it's off"
-        );
-        shell.update(cx, |shell, cx| {
-            shell.set_new_note(true, cx);
-            shell.run(Command::NewNote, "keys", cx);
-        });
-        assert_eq!(
-            host.notes.borrow().len(),
-            1,
-            "New Note didn't run once on again"
-        );
-    }
-
     fn shell_with_today(
         cx: &mut gpui::TestAppContext,
         tabs: Vec<u64>,
@@ -3191,5 +3083,79 @@ mod tests {
             "and still does once the window opened has heard"
         );
         assert!(!closed(&behind_host), "the one behind still isn't closed");
+    }
+
+    #[gpui::test]
+    fn new_board_names_its_row_and_a_private_window_makes_none(cx: &mut gpui::TestAppContext) {
+        use std::rc::Rc;
+
+        use gpui::AppContext as _;
+
+        use crate::shell::{Browser, Naming};
+
+        assert_eq!(
+            UserKeys::default().command_for("ctrl-shift-e", false),
+            Some(Command::NewBoard)
+        );
+        let (shell, host) = shell_with_today(cx, vec![10]);
+        shell.update(cx, |shell, cx| {
+            assert!(shell.offers(Command::NewBoard));
+            shell.run(Command::NewBoard, "keys", cx);
+        });
+        cx.run_until_parked();
+        shell.update(cx, |shell, cx| {
+            let renaming = shell
+                .renaming
+                .as_ref()
+                .expect("no field for the Board's name");
+            assert!(matches!(renaming.naming, Naming::Tab(900)));
+            let field = renaming.name.read(cx);
+            assert_eq!((field.text(), field.selection()), ("Board", 0..5));
+        });
+        assert_eq!(host.boards.borrow().len(), 1);
+
+        let browser: Rc<dyn Browser> = host.clone();
+        let private = cx.new(|cx| Shell::private_window(browser, 1, "Incognito".into(), 1, cx));
+        private.update(cx, |shell, cx| {
+            assert!(!shell.offers(Command::NewBoard));
+            assert_eq!(shell.bar_name("New Board", Command::NewBoard, cx), None);
+            shell.run(Command::NewBoard, "keys", cx);
+        });
+        assert_eq!(
+            host.boards.borrow().len(),
+            1,
+            "a private window made a Board"
+        );
+    }
+
+    #[gpui::test]
+    fn new_note_off_is_in_no_menu_bar_or_key(cx: &mut gpui::TestAppContext) {
+        let (shell, host) = shell_with_today(cx, vec![10]);
+        shell.update(cx, |shell, cx| {
+            shell.set_selected(10, cx);
+            shell.set_new_note(false, cx);
+        });
+        shell.read_with(cx, |shell, cx| {
+            assert!(!shell.offers(Command::NewNote));
+            assert!(!shell.offers(Command::NewNoteSplit));
+            assert_eq!(shell.bar_name("New Note", Command::NewNote, cx), None);
+        });
+        shell.update(cx, |shell, cx| {
+            shell.run(Command::NewNote, "keys", cx);
+            shell.run(Command::NewNoteSplit, "command bar", cx);
+        });
+        assert!(
+            host.notes.borrow().is_empty(),
+            "New Note ran while it's off"
+        );
+        shell.update(cx, |shell, cx| {
+            shell.set_new_note(true, cx);
+            shell.run(Command::NewNote, "keys", cx);
+        });
+        assert_eq!(
+            host.notes.borrow().len(),
+            1,
+            "New Note didn't run once on again"
+        );
     }
 }

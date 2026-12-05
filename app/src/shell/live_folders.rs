@@ -1,17 +1,11 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use gpui::{
-    AnyElement, Context, FontWeight, MouseButton, Role, SharedString, div, prelude::*, px, svg,
-};
+use gpui::{Context, SharedString};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use super::{
-    FAVICON_DRAWN, FOLDER_INDENT, PLATE_INSET, ROW_PITCH, SECONDARY, Shell, Slot, Space,
-    TITLE_END_INSET, plate, row_box, rows::with_host, title,
-};
-use crate::tokens::shell::live_folder::{DRAFT, FAILED_MARK, HEADING_HEIGHT, HEADING_X};
-use crate::tokens::text;
+use super::{ROW_PITCH, Shell, Space};
+use crate::tokens::shell::live_folder::HEADING_HEIGHT;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LiveSource {
@@ -196,23 +190,6 @@ impl LiveFolder {
         }
     }
 
-    pub fn opened(&mut self, url: &str) {
-        let item = self.items.iter().find(|item| item.url() == url);
-        if let Some(key) = item.map(LiveItem::key) {
-            self.new.remove(&key);
-        }
-    }
-
-    pub fn failed(&self) -> bool {
-        self.failed
-    }
-
-    pub fn waiting(&self) -> usize {
-        (self.items.iter())
-            .filter(|item| item.list == LiveList::ReviewRequests)
-            .count()
-    }
-
     pub fn rows(&self, opened: impl Fn(&str) -> Option<u64>) -> Vec<LiveRow> {
         if self.signed_out {
             return vec![LiveRow::SignIn];
@@ -238,24 +215,6 @@ impl LiveFolder {
 
     pub fn item_at(&self, url: &str) -> Option<&LiveItem> {
         self.items.iter().find(|item| item.url() == url)
-    }
-
-    pub fn age(&self, now: Instant) -> Option<String> {
-        let Some(updated) = self.updated else {
-            return self.failed.then(|| "Couldn't refresh".to_string());
-        };
-        let minutes = now.saturating_duration_since(updated).as_secs() / 60;
-        let age = match minutes {
-            0 => "Updated just now".to_string(),
-            1 => "Updated 1 min ago".to_string(),
-            minutes if minutes < 60 => format!("Updated {minutes} min ago"),
-            minutes if minutes < 120 => "Updated 1 hr ago".to_string(),
-            minutes => format!("Updated {} hr ago", minutes / 60),
-        };
-        Some(match self.failed {
-            true => format!("Couldn't refresh · {age}"),
-            false => age,
-        })
     }
 }
 
@@ -306,16 +265,6 @@ pub(super) fn rooms(
 impl Shell {
     pub(super) fn live_source(&self, folder: u64) -> Option<LiveSource> {
         (self.spaces.iter()).find_map(|space| space.folders.live.get(&folder).copied())
-    }
-
-    pub(super) fn live_folder_of(&self, space: u64, source: LiveSource) -> Option<u64> {
-        let space = self.spaces.iter().find(|each| each.id == space)?;
-        (space.folders.live.iter()).find_map(|(&folder, &each)| (each == source).then_some(folder))
-    }
-
-    pub(super) fn offers_live_folders(&self, space: u64) -> bool {
-        !self.private()
-            && (self.spaces.iter()).any(|each| each.id == space && each.agent.is_empty())
     }
 
     pub(super) fn shows_live(&self) -> bool {
@@ -479,34 +428,6 @@ impl Shell {
         }
     }
 
-    pub(super) fn toggle_live_folder(
-        &mut self,
-        space: u64,
-        source: LiveSource,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.offers_live_folders(space) {
-            return;
-        }
-        match self.live_folder_of(space, source) {
-            Some(folder) => self.delete_folder_now(folder, cx),
-            None => {
-                self.show_space(space, cx);
-                self.browser
-                    .create_live_folder(space, source, source.folder_name(), cx);
-            }
-        }
-    }
-
-    pub(super) fn refresh_live_folder(&mut self, folder: u64, cx: &mut Context<Self>) {
-        self.ask_live(LiveEvent::Refresh, vec![folder], cx);
-    }
-
-    pub(super) fn convert_live_folder(&mut self, folder: u64, cx: &mut Context<Self>) {
-        let relive = self.convert_live_folder_now(folder, cx);
-        self.keep(super::undo::What::CONVERT_TO_FOLDER, relive, cx);
-    }
-
     pub(super) fn convert_live_folder_now(
         &mut self,
         folder: u64,
@@ -527,172 +448,6 @@ impl Shell {
         }
         self.browser.end_live_folder(folder, cx);
         Some(super::undo::Edit::Relive { folder, source })
-    }
-
-    fn open_live_item(&mut self, folder: u64, url: String, cx: &mut Context<Self>) {
-        let Some(space) = self.shown_space() else {
-            return;
-        };
-        let index = (space.pinned.iter())
-            .filter(|&&row| space.folder_of(row) == folder && !space.later(row))
-            .count();
-        log!("browser: command open-live-item via sidebar");
-        if let Some(kept) = self.live.get_mut(&folder) {
-            kept.opened(&url);
-        }
-        self.browser.open_at(&[url], true, folder, index, cx);
-    }
-
-    pub(super) fn live_item_of(&self, tab: u64) -> Option<&LiveItem> {
-        (self.spaces.iter())
-            .flat_map(|space| space.live_rooms.values())
-            .find_map(|layout| layout.items.get(&tab))
-    }
-
-    pub(super) fn live_glyph(&self, folder: u64, source: LiveSource) -> AnyElement {
-        let failed = self.live.get(&folder).is_some_and(LiveFolder::failed);
-        let glyph = svg()
-            .path(source.glyph())
-            .size(px(FAVICON_DRAWN))
-            .text_color(self.palette.text(SECONDARY));
-        let mark = failed.then(|| {
-            div()
-                .absolute()
-                .right(px(-FAILED_MARK / 3.))
-                .bottom(px(-FAILED_MARK / 3.))
-                .size(px(FAILED_MARK))
-                .rounded_full()
-                .bg(self.window_fill())
-                .child(
-                    svg()
-                        .path("icons/circle-alert.svg")
-                        .size(px(FAILED_MARK))
-                        .text_color(self.palette.text(SECONDARY)),
-                )
-        });
-        div()
-            .relative()
-            .size(px(FAVICON_DRAWN))
-            .child(glyph)
-            .children(mark)
-            .into_any_element()
-    }
-
-    pub(super) fn live_waiting(&self, folder: u64) -> usize {
-        self.live.get(&folder).map_or(0, LiveFolder::waiting)
-    }
-
-    pub(super) fn live_age(&self, folder: u64) -> Option<String> {
-        self.live.get(&folder)?.age(Instant::now())
-    }
-
-    pub(super) fn live_block(&self, folder: u64, run: usize, cx: &mut Context<Self>) -> AnyElement {
-        let Some(space) = self.shown_space() else {
-            return div().into_any_element();
-        };
-        let source = self.live_source(folder).unwrap_or(LiveSource::PullRequests);
-        let depth = space.listed_depth(folder) + 1;
-        let layout = space.live_rooms.get(&folder);
-        let room = (layout.and_then(|layout| layout.runs.get(run).copied())).unwrap_or_default();
-        let inset = PLATE_INSET + depth as f32 * FOLDER_INDENT;
-        let mut runs = (layout.map_or(&[][..], |layout| &layout.rows[..]))
-            .split(|row| matches!(row, LiveRow::Tab(_)));
-        let rows = runs.nth(run).unwrap_or_default();
-        let rows = rows.iter().map(|row| match row {
-            LiveRow::Heading(list) => div()
-                .flex_none()
-                .h(px(HEADING_HEIGHT))
-                .pl(px(inset + HEADING_X))
-                .flex()
-                .items_center()
-                .text_size(px(text::SMALL))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(self.palette.gray(SECONDARY))
-                .child(list.heading())
-                .into_any_element(),
-            LiveRow::Item { item, new } => self.live_row(folder, inset, item, *new, cx),
-            LiveRow::SignIn => self.sign_in_row(source, inset, cx),
-            LiveRow::Tab(_) => div().into_any_element(),
-        });
-        div()
-            .id(SharedString::from(format!("live-{folder}-{run}")))
-            .flex_none()
-            .h(px(room))
-            .overflow_hidden()
-            .top(px(self.slide(Slot::Live(folder, run))))
-            .flex()
-            .flex_col()
-            .when(self.a11y, |block| {
-                block.role(Role::List).aria_label(source.folder_name())
-            })
-            .children(rows)
-            .into_any_element()
-    }
-
-    fn live_row(
-        &self,
-        folder: u64,
-        inset: f32,
-        item: &LiveItem,
-        new: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let draft = item.state == PullState::Draft;
-        let glyph = svg()
-            .path(item.state.glyph())
-            .size(px(FAVICON_DRAWN))
-            .text_color(self.palette.text(SECONDARY));
-        let name = title(&self.palette, item.title.clone(), false)
-            .when(new, |name| name.font_weight(FontWeight::SEMIBOLD));
-        let label = with_host(&self.palette, name, item.place()).pr(px(TITLE_END_INSET));
-        let plate = plate(glyph, label)
-            .when(draft, |plate| plate.opacity(DRAFT))
-            .id("plate")
-            .hover(|plate| plate.bg(self.palette.hovered_row()));
-        row_box()
-            .pl(px(inset))
-            .id(SharedString::from(format!(
-                "live-row-{:?}-{}",
-                item.list,
-                item.url()
-            )))
-            .when(self.a11y, |row| {
-                row.role(Role::Link)
-                    .aria_label(format!("{}, {}", item.title, item.place()))
-            })
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click({
-                let item = item.clone();
-                cx.listener(move |shell, _, _, cx| shell.open_live_item(folder, item.url(), cx))
-            })
-            .child(plate)
-            .into_any_element()
-    }
-
-    fn sign_in_row(&self, source: LiveSource, inset: f32, cx: &mut Context<Self>) -> AnyElement {
-        let glyph = svg()
-            .path("icons/log-in.svg")
-            .size(px(FAVICON_DRAWN))
-            .text_color(self.palette.text(SECONDARY));
-        let label = title(&self.palette, "Sign in to GitHub".into(), false).pr(px(TITLE_END_INSET));
-        let plate = plate(glyph, label)
-            .id("plate")
-            .hover(|plate| plate.bg(self.palette.hovered_row()));
-        row_box()
-            .pl(px(inset))
-            .id("live-sign-in")
-            .when(self.a11y, |row| {
-                row.role(Role::Link).aria_label("Sign in to GitHub")
-            })
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(move |shell, _, _, cx| {
-                log!("browser: command live-folder-sign-in via sidebar");
-                shell
-                    .browser
-                    .open_at(&[source.sign_in_url().to_string()], false, 0, 0, cx);
-            }))
-            .child(plate)
-            .into_any_element()
     }
 }
 

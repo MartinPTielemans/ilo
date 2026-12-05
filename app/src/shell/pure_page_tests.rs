@@ -9,7 +9,7 @@ use gpui::{
 use super::drag::detents::shell_with;
 use super::panes::pane_frames;
 use super::{
-    CARD_INSET, CARD_RADIUS, Folders, Page, REVEAL_WAIT, SIDEBAR_HIDE, SPLIT_GAP, Shell, SidePanel,
+    CARD_INSET, CARD_RADIUS, Folders, REVEAL_WAIT, SIDEBAR_HIDE, SPLIT_GAP, Shell, SidePanel,
     Split, recorder::Recorder,
 };
 
@@ -230,45 +230,6 @@ fn the_reveal_strip_is_the_resize_edge(cx: &mut TestAppContext) {
     assert!(!to(&shell, 400., 300., cx));
     assert!(!to(&shell, 2., 300., cx));
     assert!(to(&shell, 2., 304., cx), "2 points in didn't bring it out");
-}
-
-fn developer_window(
-    hidden: bool,
-    cx: &mut TestAppContext,
-) -> (Entity<Shell>, &mut VisualTestContext) {
-    let host = Rc::new(Recorder::default());
-    let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(host, cx));
-    shell.update(cx, |shell, cx| {
-        let space = (1, "Space".into(), None, 1, "".into(), "".into(), "".into());
-        shell.set_spaces(vec![space], cx);
-        shell.set_space(1, cx);
-        shell.set_tabs(1, Vec::new(), vec![1], Vec::new(), Folders::default(), cx);
-        let page = Page {
-            url: "http://localhost:3000/".into(),
-            developer_mode: true,
-            ..Page::default()
-        };
-        shell.set_page(1, page, cx);
-        shell.set_selected(1, cx);
-        shell.sidebar_hidden = hidden;
-        cx.notify();
-    });
-    cx.run_until_parked();
-    (shell, cx)
-}
-
-#[gpui::test]
-fn developer_mode_outlines_nothing_with_the_sidebar_hidden(cx: &mut TestAppContext) {
-    let (docked, cx) = developer_window(false, cx);
-    let drawn = docked.read_with(cx, |shell, _| shell.developer_outline_drawn.get());
-    assert_eq!(
-        drawn.map(|(tab, _)| tab),
-        Some(1),
-        "the docked row had none"
-    );
-    let (hidden, cx) = developer_window(true, cx);
-    let drawn = hidden.read_with(cx, |shell, _| shell.developer_outline_drawn.get());
-    assert_eq!(drawn, None, "an outline drew with the sidebar hidden");
 }
 
 #[gpui::test]

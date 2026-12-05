@@ -394,34 +394,6 @@ impl Shell {
         true
     }
 
-    pub(super) fn drop_over_page(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(drag) = &self.drag else {
-            return false;
-        };
-        let Some(over) = &drag.over_page else {
-            return false;
-        };
-        let (tab, with, edge, back) = (drag.tab, over.with, over.edge(), over.back());
-        let pointer = point(f32::from(over.pointer.x), f32::from(over.pointer.y));
-        let alone = self.panes(with).len() == 1;
-        let own = self.private || self.little.is_some();
-        self.dragged = true;
-        self.settle_drag(cx);
-        match edge {
-            Some(edge) => self.join_split(tab, with, edge.first(), alone && edge.stacked(), cx),
-            None if own => self.show_back(back, cx),
-            None => {
-                let at = self.browser.screen_point(pointer);
-                let size = self.viewport;
-                let middle = point(f32::from(size.width) / 2., f32::from(size.height) / 2.);
-                log!("browser: tab {tab} let go off the targets");
-                self.browser.tab_to_new_window(tab, at, middle, cx);
-            }
-        }
-        cx.notify();
-        true
-    }
-
     pub(super) fn show_back(&mut self, back: Option<u64>, cx: &mut Context<Self>) {
         if let Some(tab) = back {
             self.select(tab, cx);
@@ -777,12 +749,12 @@ fn picture(
 
 #[cfg(test)]
 mod tests {
-    use std::{rc::Rc, time::Duration};
+    use std::rc::Rc;
 
     use gpui::{Bounds, Entity, Pixels, Point, TestAppContext, point, px, size};
 
     use super::{Edge, grown_at, target_bounds};
-    use crate::shell::drag::detents::{X, drag_to, press, shell_with};
+    use crate::shell::drag::detents::shell_with;
     use crate::shell::{Folders, Shell, Split, recorder::Recorder};
 
     fn shown_alone(cx: &mut TestAppContext) -> (Entity<Shell>, Rc<Recorder>, Bounds<Pixels>) {
@@ -904,188 +876,5 @@ mod tests {
             ("top", Some("top")),
             "out of the left target, into the top one"
         );
-    }
-
-    #[gpui::test]
-    fn a_links_targets_wait_for_the_pages_edge_and_a_tabs_come_at_once(cx: &mut TestAppContext) {
-        use crate::tokens::shell::split_targets::LINK_EDGE_ZONE;
-        let (shell, host, card) = shown_alone(cx);
-        let url = "https://example.org/";
-        let at = |x: f32, y: f32| point(card.size.width * x, card.size.height * y);
-        let mut over = |x: f32, y: f32, cx: &mut TestAppContext| {
-            shell.update(cx, |shell, cx| {
-                shell.link_over_page(10, at(x, y), url, cx);
-                (shell.link_over.as_ref()).map(|link| link.over.shown.0.name())
-            })
-        };
-        let inside = LINK_EDGE_ZONE + 0.02;
-        for (x, y) in [(0.5, 0.5), (inside, 0.5), (1. - inside, 0.5), (0.5, inside)] {
-            assert_eq!(over(x, y, cx), None, "targets for a link at {x}, {y}");
-        }
-        assert_eq!(over(0.5, 1. - inside, cx), None);
-        let edge = LINK_EDGE_ZONE - 0.02;
-        for (x, y, name) in [
-            (edge, 0.5, "left"),
-            (1. - edge, 0.5, "right"),
-            (0.5, edge, "top"),
-            (0.5, 1. - edge, "bottom"),
-        ] {
-            shell.update(cx, |shell, cx| shell.link_left_page(cx));
-            assert_eq!(over(0.5, 0.5, cx), None);
-            assert_eq!(over(x, y, cx), Some(name), "at {x}, {y}");
-            assert!(over(0.5, 0.5, cx).is_some(), "they went in the middle");
-        }
-        let middle = at(0.5, 0.5);
-        assert!(!shell.update(cx, |shell, cx| shell.link_dropped(10, middle, cx)));
-        assert!(
-            host.take().is_empty(),
-            "a drop in the middle wasn't the page's"
-        );
-
-        let (shell, _host, card) = shown_alone(cx);
-        press_to_drag(&shell, cx, 11, true);
-        let middle = card.center();
-        drag_to(&shell, cx, f32::from(middle.x), f32::from(middle.y));
-        let shown = shell.read_with(cx, |shell, _| {
-            (shell.drag.as_ref()).is_some_and(|drag| drag.over_page.is_some())
-        });
-        assert!(shown, "a tab in the page's middle has no targets");
-    }
-
-    fn press_to_drag(
-        shell: &Entity<Shell>,
-        cx: &mut TestAppContext,
-        tab: u64,
-        reported: bool,
-    ) -> f32 {
-        shell.update(cx, |shell, cx| shell.show_row(tab, cx));
-        if reported {
-            shell.update(cx, |shell, cx| shell.set_selected(tab, cx));
-        }
-        let y = press(shell, cx, tab);
-        drag_to(shell, cx, X, y + 10.);
-        y
-    }
-
-    #[gpui::test]
-    fn the_page_under_the_targets_is_the_one_the_tab_joins(cx: &mut TestAppContext) {
-        let (shell, host, card) = shown_alone(cx);
-        let right = target_bounds(card, Edge::Right, grown_at(Edge::Right)).center();
-        let to = |cx: &mut TestAppContext, at: Point<Pixels>| {
-            drag_to(&shell, cx, f32::from(at.x), f32::from(at.y))
-        };
-        let y = press_to_drag(&shell, cx, 11, true);
-        host.take();
-        to(cx, right);
-        assert_eq!(
-            host.take(),
-            ["select 10"],
-            "the page it joins didn't show under the targets"
-        );
-        shell.update(cx, |shell, cx| shell.set_selected(10, cx));
-        drag_to(&shell, cx, X, y);
-        assert_eq!(
-            host.take(),
-            ["select 11", "focus page"],
-            "back over the sidebar"
-        );
-        shell.update(cx, |shell, cx| shell.set_selected(11, cx));
-        to(cx, right);
-        assert_eq!(host.take(), ["select 10"]);
-        shell.update(cx, |shell, cx| shell.set_selected(10, cx));
-        host.take_edits();
-        shell.update(cx, |shell, cx| shell.drop_row(cx));
-        assert_eq!(host.take_edits(), ["split 11 10 false"]);
-        assert!(
-            host.take().is_empty(),
-            "the tab let go on a target showed alone"
-        );
-
-        let (shell, host, card) = shown_alone(cx);
-        press_to_drag(&shell, cx, 12, false);
-        host.take();
-        let middle = card.center();
-        drag_to(&shell, cx, f32::from(middle.x), f32::from(middle.y));
-        assert_eq!(
-            host.take(),
-            ["select 10"],
-            "the press's switch under way showed the tab"
-        );
-        shell.update(cx, |shell, cx| shell.drop_row(cx));
-        let (x, y) = (f32::from(middle.x) + 100., f32::from(middle.y) + 50.);
-        assert_eq!(
-            host.take(),
-            [format!("new window for 12 at {x} {y}, held at 600 400")],
-            "let go off the targets"
-        );
-        assert!(host.take_edits().is_empty());
-        press_to_drag(&shell, cx, 11, true);
-        drag_to(&shell, cx, f32::from(middle.x), f32::from(middle.y));
-        host.take();
-        assert!(shell.update(cx, |shell, cx| shell.cancel_drag(cx)));
-        assert_eq!(
-            host.take(),
-            ["select 11", "focus page"],
-            "escape over the targets"
-        );
-    }
-
-    #[gpui::test]
-    fn a_private_windows_tab_let_go_off_the_targets_stays(cx: &mut TestAppContext) {
-        let (shell, host, card) = shown_alone(cx);
-        shell.update(cx, |shell, _| shell.private = true);
-        press_to_drag(&shell, cx, 11, true);
-        let middle = card.center();
-        drag_to(&shell, cx, f32::from(middle.x), f32::from(middle.y));
-        host.take();
-        shell.update(cx, |shell, cx| shell.drop_row(cx));
-        assert_eq!(host.take(), ["select 11", "focus page"]);
-    }
-
-    #[gpui::test]
-    fn a_tab_over_the_page_draws_the_pages_smaller(cx: &mut TestAppContext) {
-        let (shell, host, card) = shown_alone(cx);
-        let settled = |cx: &mut TestAppContext| {
-            shell.update(cx, |shell, cx| {
-                shell.scale_content(cx);
-                shell.content_scale.since -= Duration::from_secs(1);
-                assert!(!shell.scale_content(cx), "the pages are still on their way");
-                (
-                    *host.page_scales.borrow().last().unwrap(),
-                    shell.scaled_card(),
-                )
-            })
-        };
-        let y = press_to_drag(&shell, cx, 11, true);
-        let middle = card.center();
-        drag_to(&shell, cx, f32::from(middle.x), f32::from(middle.y));
-        let (scale, drawn) = settled(cx);
-        assert_eq!(scale, 0.92);
-        assert_eq!(drawn.center(), card.center());
-        assert!((drawn.size.width - card.size.width * 0.92).abs() < px(0.01));
-        assert!((drawn.size.height - card.size.height * 0.92).abs() < px(0.01));
-
-        drag_to(&shell, cx, X, y);
-        let (scale, drawn) = settled(cx);
-        assert_eq!(scale, 1., "back over the sidebar");
-        assert_eq!(drawn, card);
-    }
-
-    #[gpui::test]
-    fn the_tab_shown_dragged_over_its_page_shows_the_one_before_it(cx: &mut TestAppContext) {
-        let (shell, host, card) = shown_alone(cx);
-        shell.update(cx, |shell, cx| {
-            shell.set_selected(12, cx);
-            shell.set_selected(10, cx);
-        });
-        press_to_drag(&shell, cx, 10, true);
-        host.take();
-        let left = target_bounds(card, Edge::Left, grown_at(Edge::Left)).center();
-        drag_to(&shell, cx, f32::from(left.x), f32::from(left.y));
-        assert_eq!(host.take(), ["select 12"]);
-        shell.update(cx, |shell, cx| shell.set_selected(12, cx));
-        host.take_edits();
-        shell.update(cx, |shell, cx| shell.drop_row(cx));
-        assert_eq!(host.take_edits(), ["split 10 12 true"]);
     }
 }

@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use gpui::{TestAppContext, point, px};
+use gpui::TestAppContext;
 
-use super::{FOLDER_ROWS, Listing, PANEL_PICKS_BOTH, file_path, list};
+use super::{FOLDER_ROWS, Listing, file_path, list};
 use crate::shell::{Folders, Page, drag::detents::shell_with, file_url};
 
 fn scratch(name: &str) -> PathBuf {
@@ -135,29 +135,6 @@ fn a_folder_from_the_desktop_becomes_a_folder_of_its_files(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-fn picked_files_open_and_picked_folders_come_in(cx: &mut TestAppContext) {
-    let dir = scratch("pick");
-    let notes = notes(&dir);
-    let (shell, host) = shell_with(cx, &[1], &[10], Folders::default());
-    host.take();
-    let picked = vec![notes.join("A.txt"), notes.clone()];
-    shell.update(cx, |shell, cx| shell.add_paths(picked, cx));
-    cx.run_until_parked();
-    let calls = host.take();
-    assert!(
-        calls.contains(&format!("open {} false 0 0", url(&notes.join("A.txt")))),
-        "{calls:?}"
-    );
-    let edits = host.take_edits();
-    assert!(
-        edits
-            .iter()
-            .any(|edit| edit.ends_with(&format!(" 1 Notes 0 {}", usize::MAX)))
-    );
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[gpui::test]
 fn a_file_tab_is_a_file_row(cx: &mut TestAppContext) {
     let dir = scratch("row");
     let notes = notes(&dir);
@@ -182,42 +159,6 @@ fn a_file_tab_is_a_file_row(cx: &mut TestAppContext) {
     assert_eq!(
         rows,
         [Some(file.to_string_lossy().into_owned()), None, None, None]
-    );
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[gpui::test]
-fn the_plus_menu_adds_files_and_folders(cx: &mut TestAppContext) {
-    let (shell, host) = shell_with(cx, &[1], &[10], Folders::default());
-    shell.update(cx, |shell, cx| {
-        let items = shell.space_switcher_items(cx);
-        shell.show_space_switcher(items, point(px(200.), px(700.)), cx)
-    });
-    let menu: Vec<String> = host
-        .menus
-        .borrow()
-        .last()
-        .unwrap()
-        .iter()
-        .map(|(title, _)| title.to_string())
-        .collect();
-    let disk: &[&str] = match PANEL_PICKS_BOTH {
-        true => &["", "Add File or Folder…"],
-        false => &["", "Add Files…", "Add Folder…"],
-    };
-    assert_eq!(menu[menu.len() - disk.len()..], *disk);
-    host.take();
-    let dir = scratch("plus");
-    let notes = notes(&dir);
-    // SAFETY: the tests that read it are this one alone.
-    unsafe { std::env::set_var("BROWSER_ADD_PATHS", notes.join("b.txt")) };
-    cx.update(|cx| host.choose(disk[1], cx));
-    unsafe { std::env::remove_var("BROWSER_ADD_PATHS") };
-    cx.run_until_parked();
-    let calls = host.take();
-    assert!(
-        calls.contains(&format!("open {} false 0 0", url(&notes.join("b.txt")))),
-        "{calls:?}"
     );
     std::fs::remove_dir_all(dir).unwrap();
 }

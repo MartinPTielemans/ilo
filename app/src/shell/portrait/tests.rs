@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px};
+use gpui::{Entity, TestAppContext, VisualTestContext};
 
 use super::PortraitBackground;
 use crate::capture::portrait::Background;
@@ -46,50 +46,6 @@ fn captured(host: &Recorder) -> Vec<String> {
 
 fn chosen(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Background> {
     shell.read_with(cx, |shell, _| shell.portrait_card.map(|(_, chosen)| chosen))
-}
-
-#[gpui::test]
-fn the_card_chooses_the_background_and_captures_on_it(cx: &mut TestAppContext) {
-    let (shell, host, cx) = window(false, cx);
-    shell.update(cx, |shell, cx| {
-        shell.run(Command::CapturePortrait, "ui", cx)
-    });
-    cx.run_until_parked();
-    assert_eq!(chosen(&shell, cx), Some(Background::White));
-    assert_eq!(
-        captured(&host),
-        Vec::<String>::new(),
-        "it captured before asking"
-    );
-
-    let colour = crate::tokens::theme_picker::SWATCHES[3];
-    let swatch = shell.read_with(cx, |shell, _| shell.portrait_swatches_drawn[4].get());
-    let swatch = swatch.expect("the card drew no swatch for the theme's fourth colour");
-    cx.simulate_click(swatch.center(), Modifiers::none());
-    cx.run_until_parked();
-    assert_eq!(chosen(&shell, cx), Some(Background::Colour(colour)));
-
-    let card = shell.read_with(cx, |shell, _| shell.portrait_card_drawn.get());
-    let card = card.expect("Capture in Portrait Mode opened no card");
-    let bottom = card.origin.y + card.size.height;
-    let capture = point(card.origin.x + card.size.width * 0.75, bottom - px(26.));
-    cx.simulate_click(capture, Modifiers::none());
-    cx.run_until_parked();
-    assert_eq!(captured(&host), [Background::Colour(colour).name()]);
-    assert_eq!(chosen(&shell, cx), None, "Capture left the card open");
-    let kept = cx.update(|_, cx| cx.try_global::<PortraitBackground>().copied());
-    assert_eq!(kept, Some(PortraitBackground(Background::Colour(colour))));
-
-    shell.update(cx, |shell, cx| {
-        shell.run(Command::CapturePortrait, "ui", cx)
-    });
-    cx.run_until_parked();
-    assert_eq!(chosen(&shell, cx), Some(Background::Colour(colour)));
-    cx.update(|window, cx| window.focus(&shell.read(cx).focus_handle.clone(), cx));
-    cx.simulate_keystrokes("escape");
-    cx.run_until_parked();
-    assert_eq!(chosen(&shell, cx), None, "escape left the card open");
-    assert_eq!(captured(&host), Vec::<String>::new());
 }
 
 #[gpui::test]

@@ -4,7 +4,6 @@ use gpui::{App, Hsla, Styled as _, Svg, Window};
 
 use crate::palette::Palette;
 use crate::tokens::mark::INK;
-use crate::tokens::shell::FAVICON_DRAWN;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Knot {
@@ -34,10 +33,6 @@ pub(crate) fn knot(size: f32, palette: &Palette, says: Option<Knot>, strength: O
         None => palette.text(INK),
     };
     inked(size, palette, ink, strength)
-}
-
-pub(crate) fn listed(palette: &Palette, ink: Hsla, strength: Option<f32>) -> Svg {
-    inked(FAVICON_DRAWN, palette, ink, strength)
 }
 
 fn inked(size: f32, palette: &Palette, ink: Hsla, strength: Option<f32>) -> Svg {

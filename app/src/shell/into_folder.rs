@@ -1,9 +1,6 @@
 use gpui::{Context, SharedString};
 
-use super::{
-    Shell,
-    undo::{Edit, What},
-};
+use super::{Shell, undo::Edit};
 
 impl Shell {
     pub(super) fn folder_targets(&self, space: u64) -> Vec<(u64, SharedString, bool)> {
@@ -16,11 +13,6 @@ impl Shell {
                 (each.id, each.name.clone(), can)
             })
             .collect()
-    }
-
-    pub(super) fn export_into_folder(&mut self, space: u64, into: u64, cx: &mut Context<Self>) {
-        let edit = Edit::Export { space, into }.apply(self, cx);
-        self.keep(What::EXPORT_INTO_FOLDER, edit, cx);
     }
 
     pub(super) fn export_now(

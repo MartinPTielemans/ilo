@@ -116,24 +116,6 @@ fn in_a_split_view_the_card_is_in_its_own_pane(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_row_is_marked_while_its_page_died_or_hung(cx: &mut TestAppContext) {
-    let (shell, cx, _) = window_with_tabs(cx, false);
-    let marked = |cx: &mut VisualTestContext| {
-        shell.read_with(cx, |shell, _| shell.trouble_mark(12).is_some())
-    };
-    assert!(!marked(cx));
-    for (trouble, expected) in [
-        (Trouble::Crashed, true),
-        (Trouble::Hung, true),
-        (Trouble::NetworkError(-105), false),
-        (Trouble::Fine, false),
-    ] {
-        report(&shell, cx, 12, trouble);
-        assert_eq!(marked(cx), expected, "{trouble:?}");
-    }
-}
-
-#[gpui::test]
 fn the_hang_note_follows_the_tab_shown(cx: &mut TestAppContext) {
     let (shell, cx, host) = window_with_tabs(cx, false);
     report(&shell, cx, 12, Trouble::Hung);

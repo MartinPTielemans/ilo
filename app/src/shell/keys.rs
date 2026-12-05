@@ -897,10 +897,7 @@ mod tests {
         Context, FocusHandle, Modifiers, TestAppContext, VisualTestContext, Window, div, prelude::*,
     };
 
-    use super::{
-        super::commands::{ShellHandle, keystroke_label},
-        *,
-    };
+    use super::{super::commands::keystroke_label, *};
 
     #[test]
     fn a_commands_key_shows_as_its_platform_has_it() {
@@ -1226,46 +1223,6 @@ mod tests {
         cx.update(|_, cx| change_keys(cx, UserKeys::reset_all));
         cx.simulate_keystrokes("cmd-1 cmd-2");
         assert_eq!(ran.take(), [Command::SelectTab(0), Command::SelectTab(1)]);
-    }
-
-    #[gpui::test]
-    fn cmd_s_toggles_the_sidebar_from_the_reveal_panel(cx: &mut TestAppContext) {
-        use crate::shell::{Shell, drag::detents::shell_with};
-
-        struct Reveal(gpui::Entity<Shell>);
-
-        impl Render for Reveal {
-            fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-                self.0
-                    .update(cx, |shell, cx| shell.render_reveal(window, cx))
-            }
-        }
-
-        cx.update(|cx| {
-            cx.bind_keys(key_bindings(cx));
-            cx.on_action(|run: &Run, cx| {
-                let shell = cx.global::<ShellHandle>().0.clone();
-                shell
-                    .update(cx, |shell, cx| shell.run(run.0, "ui", cx))
-                    .ok();
-            });
-        });
-        let (shell, _) = shell_with(cx, &[], &[1], Default::default());
-        cx.update(|cx| cx.set_global(ShellHandle(shell.downgrade())));
-        let window = cx.update(|cx| {
-            cx.open_window(Default::default(), |_, cx| {
-                cx.new(|_| Reveal(shell.clone()))
-            })
-        });
-        let mut cx = VisualTestContext::from_window(window.unwrap().into(), cx);
-        shell.update(&mut cx, |shell, cx| {
-            shell.sidebar_hidden = true;
-            shell.set_revealed(true, cx);
-        });
-        cx.simulate_resize(gpui::size(gpui::px(800.), gpui::px(600.)));
-        cx.run_until_parked();
-        cx.simulate_keystrokes("cmd-s");
-        assert!(!shell.read_with(&cx, |shell, _| shell.sidebar_hidden));
     }
 
     #[gpui::test]

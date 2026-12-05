@@ -1,18 +1,10 @@
 use std::rc::Rc;
 
-use gpui::{
-    Bounds, Entity, Modifiers, MouseButton, MouseDownEvent, Pixels, TestAppContext,
-    VisualTestContext, point, px, size,
-};
+use gpui::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, point, px, size};
 
 use super::commands::{ShellHandle, bar_commands};
-use super::header::nav_places;
-use super::{
-    CONTROLS_PLATE, Command, Folders, Page, REVEAL_WAIT, SIDEBAR_MAX, Section, Shell, SidebarRight,
-    recorder::Recorder,
-};
+use super::{Command, Folders, Page, REVEAL_WAIT, Shell, SidebarRight, recorder::Recorder};
 use crate::tokens::shell::EDGE_STRIP;
-use crate::tokens::shell::library::{COLUMN_WIDTH, SEARCH_HEIGHT, SEARCH_TOP, SEARCH_X};
 
 const WIDTH: f32 = 1000.;
 
@@ -91,22 +83,6 @@ fn on_the_right_the_page_is_the_left_mirrored(cx: &mut TestAppContext) {
             .iter()
             .any(|call| call.starts_with("sidebar right"))
     );
-}
-
-#[gpui::test]
-fn the_header_is_in_bs_order_on_the_right(_: &mut TestAppContext) {
-    for full_screen in [false, true] {
-        let left = nav_places(240., full_screen, false);
-        let right = nav_places(240., full_screen, true);
-        let sidebar = left[0].unwrap();
-        assert_eq!(right[0], Some(240. - sidebar - CONTROLS_PLATE));
-        let navs = |places: [Option<f32>; 4]| places[1..].iter().flatten().copied().collect();
-        let (left_navs, right_navs): (Vec<f32>, Vec<f32>) = (navs(left), navs(right));
-        assert_eq!(left_navs.len(), right_navs.len());
-        assert!(right_navs.windows(2).all(|pair| pair[0] < pair[1]));
-        let to_page = 240. - (left_navs.last().unwrap() + CONTROLS_PLATE);
-        assert_eq!(right_navs[0], to_page);
-    }
 }
 
 #[gpui::test]
@@ -219,30 +195,6 @@ fn on_the_right_a_return_after_an_overshoot_reveals(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_edge_drags_the_width_from_the_columns_left(cx: &mut TestAppContext) {
-    let (shell, cx, _) = window(cx);
-    side(true, &shell, cx);
-    let drag = |to: f32, cx: &mut VisualTestContext| {
-        shell.update(cx, |shell, cx| {
-            let at = WIDTH - shell.width() + 3.;
-            let event = MouseDownEvent {
-                button: MouseButton::Left,
-                position: point(px(at), px(300.)),
-                modifiers: Modifiers::none(),
-                click_count: 1,
-                first_mouse: false,
-            };
-            shell.press_edge(&event, cx);
-            shell.drag_edge(WIDTH - to + 3., cx);
-            shell.let_go_edge(cx);
-        });
-        shell.read_with(cx, |shell, _| shell.sidebar_width)
-    };
-    assert_eq!(drag(300., cx), 300.);
-    assert_eq!(drag(900., cx), SIDEBAR_MAX);
-}
-
-#[gpui::test]
 fn the_command_bar_moves_it_and_the_page_keeps_the_keyboard(cx: &mut TestAppContext) {
     let (shell, cx, host) = window(cx);
     let listed = |cx: &mut VisualTestContext| {
@@ -303,92 +255,4 @@ fn in_full_screen_the_side_moves_the_edge(cx: &mut TestAppContext) {
         to(WIDTH - 1., 306., cx),
         "the right edge didn't bring it out"
     );
-}
-
-#[gpui::test]
-fn the_search_field_is_over_the_list_on_either_side(cx: &mut TestAppContext) {
-    let (shell, cx, _) = window(cx);
-    shell.update(cx, |shell, cx| {
-        shell.section = Section::Downloads;
-        shell.set_library(true, cx);
-        shell.library_motion = None;
-        shell.sidebar_fade = None;
-    });
-    draw(&shell, cx);
-    let keys = |x: f32, shell: &Entity<Shell>, cx: &mut VisualTestContext| {
-        cx.update(|window, cx| window.blur(cx));
-        let at = point(px(x), px(SEARCH_TOP + SEARCH_HEIGHT / 2.));
-        cx.simulate_click(at, Modifiers::none());
-        cx.run_until_parked();
-        cx.update(|window, cx| shell.read(cx).library_search_keys(window, cx))
-    };
-    assert!(
-        !keys(COLUMN_WIDTH - 16., &shell, cx),
-        "a press on the column of sections went to the search field"
-    );
-    assert!(
-        keys(COLUMN_WIDTH + SEARCH_X + 16., &shell, cx),
-        "a press just inside the list's edge didn't reach the search field"
-    );
-    side(true, &shell, cx);
-    let list = shell.read_with(cx, |shell, _| shell.library_x());
-    assert!(
-        keys(list + SEARCH_X + 16., &shell, cx),
-        "on the right, a press just inside the list's edge, at {list}, didn't reach the search field"
-    );
-}
-
-#[gpui::test]
-fn on_the_right_the_library_s_columns_swap(cx: &mut TestAppContext) {
-    let (shell, cx, host) = window(cx);
-    side(true, &shell, cx);
-    shell.update(cx, |shell, cx| {
-        shell.section = Section::Archive;
-        shell.set_library(true, cx);
-        shell.library_motion = None;
-        shell.sidebar_fade = None;
-    });
-    draw(&shell, cx);
-    let (library, width, card, drawn) = shell.read_with(cx, |shell, _| {
-        let (card, _) = shell.card_frames(shell.viewport);
-        let drawn = shell.empty_drawn.borrow().clone();
-        (shell.library_x(), shell.library_width(), card, drawn)
-    });
-    assert_eq!(library + width, WIDTH);
-    assert_eq!(f32::from(card.right()), library);
-    let words: Vec<&str> = drawn.split(' ').collect();
-    let (x, across): (f32, f32) = (words[2].parse().unwrap(), words[3].parse().unwrap());
-    assert!(
-        x >= library && x + across <= WIDTH - COLUMN_WIDTH,
-        "the empty line isn't in the list: {drawn}"
-    );
-    let archive = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
-        shell.read_with(cx, |shell, _| {
-            shell.buttons_drawn.borrow()["archive"].center()
-        })
-    };
-    let menu = |at, cx: &mut VisualTestContext| {
-        host.menus.borrow_mut().clear();
-        cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
-        cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
-        cx.run_until_parked();
-        let titles = host.menus.borrow().last().cloned().unwrap_or_default();
-        titles.iter().any(|(title, _)| title == "Clear Archive")
-    };
-    let middle = COLUMN_WIDTH / 2.;
-    let right = archive(&shell, cx);
-    assert_eq!(
-        right.x,
-        px(WIDTH - middle),
-        "History isn't mirrored on the right"
-    );
-    assert!(menu(right, cx), "no Clear Archive on the right");
-    side(false, &shell, cx);
-    let left = archive(&shell, cx);
-    assert_eq!(
-        (left.x, left.y),
-        (px(middle), right.y),
-        "History moved coming back to the left"
-    );
-    assert!(menu(left, cx), "no Clear Archive back on the left");
 }

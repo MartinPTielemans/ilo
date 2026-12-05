@@ -115,7 +115,6 @@ fn no_line_names_the_sign_ins_page_or_any_part_of_it(cx: &mut TestAppContext) {
     let lines = crate::heard::take();
     let said = |start: &str| lines.iter().any(|line| line.starts_with(start));
     assert!(said(&format!("browser: page {tab} back ")), "{lines:#?}");
-    assert!(said("browser: url field "), "{lines:#?}");
     assert!(said(&format!("browser: title {tab} ")), "{lines:#?}");
     assert!(said("browser: window title "), "{lines:#?}");
     let copied = lines

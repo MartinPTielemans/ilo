@@ -8,9 +8,6 @@ use super::{Shell, Space, live_folders::LiveSource};
 
 const OFFER_TIME: Duration = Duration::from_secs(5);
 
-#[cfg(test)]
-use woven_state::undo::KEPT;
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct What {
     pub menu: &'static str,
@@ -32,7 +29,6 @@ impl What {
     pub const CLOSE_TAB: What = What::quiet("Close Tab");
     pub const CLOSE_TABS: What = What::said("Close Tabs", "Tabs Closed");
     pub const CLOSE_PREVIEW: What = What::quiet("Close Link Preview");
-    pub const REMOVE_TAB: What = What::said(super::rows::REMOVE_TIP, "Tab Removed");
     pub const PIN: What = What::quiet("Pin Tab");
     pub const UNPIN: What = What::quiet("Unpin Tab");
     pub const PIN_TABS: What = What::quiet("Pin Tabs");
@@ -40,38 +36,24 @@ impl What {
     pub const MOVE_TABS_TO_SPACE: What = What::said("Move to Space", "Tabs Moved to Space");
     pub const NEW_FOLDER: What = What::quiet("New Folder");
     pub const ADD_FAVORITE: What = What::quiet("Add to Favorites");
-    pub const REMOVE_FAVORITE: What = What::said("Remove from Favorites", "Removed from Favorites");
     pub const MOVE_TAB: What = What::quiet("Move Tab");
     pub const MOVE_TO_WINDOW: What = What::quiet("Move Tab to Window");
-    pub const DUPLICATE: What = What::quiet("Duplicate");
     pub const MOVE_FAVORITE: What = What::quiet("Move Favorite");
     pub const MOVE_TO_SPACE: What = What::said("Move to Space", "Tab Moved to Space");
     pub const MOVE_FOLDER_TO_SPACE: What = What::said("Move to Space", "Folder Moved to Space");
-    pub const DELETE_FOLDER: What = What::said("Delete Folder", "Folder Deleted");
-    pub const CONVERT_TO_FOLDER: What = What::quiet("Convert to Folder");
     pub const REMOVE_FROM_SPLIT: What = What::quiet("Remove from Split");
     pub const SPLIT: What = What::quiet("Split View");
-    pub const SEPARATE_ALL: What = What::quiet("Separate All Tabs");
     pub const CONVERT_VERTICAL: What = What::quiet("Convert to Vertical Split View");
     pub const CONVERT_HORIZONTAL: What = What::quiet("Convert to Horizontal Split View");
     pub const RENAME_TAB: What = What::quiet("Rename Tab");
     pub const RENAME_SPLIT: What = What::quiet("Rename Split View");
     pub const RENAME_FOLDER: What = What::quiet("Rename Folder");
     pub const RENAME_SPACE: What = What::quiet("Rename Space");
-    pub const MOVE_SPACE: What = What::quiet("Move Space");
-    pub const CHANGE_ICON: What = What::quiet("Change Icon");
-    pub const CHANGE_PINNED_URL: What = What::quiet("Change Pinned URL");
     pub const CLEAR: What = What::quiet("Clear");
     pub const SORT_BY_SITE: What = What::quiet("Sort by Site");
     pub const SORT_TABS: What = What::quiet("Sort Tabs");
-    pub const DELETE_SPACE: What = What::quiet("Delete Space");
-    pub const EXPORT_INTO_FOLDER: What =
-        What::said("Export into Folder", "Space Exported into Folder");
-    pub const DELETE_ARCHIVED: What = What::said("Delete from Archive", "Deleted from Archive");
-    pub const DELETE_BOARD: What = What::said("Delete Board", "Board Deleted");
     pub const CLEAR_ARCHIVE: What = What::said("Clear Archive", "Archive Cleared");
     pub const DELETE_BOOST: What = What::said("Delete Boost", "Boost Deleted");
-    pub const DELETE_THREAD: What = What::said("Delete Thread", "Thread Deleted");
     pub const BACK_TO_PINNED_URL: What = What::quiet("Back to Pinned URL");
     pub const CLEAR_HISTORY: What = What::quiet("Clear History");
     pub const REMOVE_FROM_HISTORY: What = What::quiet("Remove from History");
@@ -106,13 +88,9 @@ pub(super) struct Folder {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Prop {
     TabName(u64),
-    TabIcon(u64),
-    PinnedUrl(u64),
     FolderName(u64),
-    FolderIcon(u64),
     SplitName(u64),
     SpaceName(u64),
-    SpaceIcon(u64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -213,10 +191,6 @@ pub(super) enum Edit {
         space: u64,
         into: u64,
         back: Box<Edit>,
-    },
-    MoveSpace {
-        space: u64,
-        after: u64,
     },
     UndoArchive {
         removal: u64,
@@ -373,20 +347,14 @@ impl Edit {
             | Edit::DeleteThread { .. } => {}
             Edit::Follow { tab, .. } | Edit::BackToPinnedUrl(tab) => id(tab),
             Edit::Set(prop, _) => match prop {
-                Prop::TabName(each)
-                | Prop::TabIcon(each)
-                | Prop::PinnedUrl(each)
-                | Prop::FolderName(each)
-                | Prop::FolderIcon(each)
-                | Prop::SplitName(each) => id(each),
-                Prop::SpaceName(_) | Prop::SpaceIcon(_) => {}
+                Prop::TabName(each) | Prop::FolderName(each) | Prop::SplitName(each) => id(each),
+                Prop::SpaceName(_) => {}
             },
             Edit::UndoClear { .. }
             | Edit::Clear(_)
             | Edit::UndoDeleteSpace(_)
             | Edit::DeleteSpace(_)
             | Edit::Export { .. }
-            | Edit::MoveSpace { .. }
             | Edit::UndoArchive { .. }
             | Edit::Archive(_) => {}
             Edit::Many(edits) => edits.iter_mut().for_each(|edit| edit.rekey(from, to)),
@@ -713,10 +681,6 @@ impl Edit {
                 back.apply(shell, cx)?;
                 Some(Edit::Export { space, into })
             }
-            Edit::MoveSpace { space, after } => {
-                let back = shell.move_space(space, after, cx)?;
-                Some(Edit::MoveSpace { space, after: back })
-            }
             Edit::UndoArchive { removal, id } => {
                 (shell.browser.undo_archive_remove(removal, cx) > 0).then_some(Edit::Archive(id))
             }
@@ -938,12 +902,6 @@ impl Shell {
         self.browser.reopen_closed_tab(cx);
     }
 
-    pub(super) fn bring_back_task(&mut self, agent: SharedString, cx: &mut Context<Self>) {
-        self.browser
-            .task(agent, crate::agents::task::TaskAction::Restore, cx);
-        self.send_edit_titles(false, cx);
-    }
-
     pub(super) fn close_tab(&mut self, tab: u64, split: bool, cx: &mut Context<Self>) {
         let closing = self
             .spot_of(tab)
@@ -1006,15 +964,6 @@ impl Shell {
         }
     }
 
-    pub(super) fn remove_pinned(&mut self, tab: u64, cx: &mut Context<Self>) {
-        let Some(back) = self.repin_of(tab) else {
-            return;
-        };
-        self.unpin_and_close(tab, cx);
-        self.keep(What::REMOVE_TAB, Some(back.clone()), cx);
-        self.closed_pinned = (!self.blank).then_some(back);
-    }
-
     fn unpin_and_close(&mut self, tab: u64, cx: &mut Context<Self>) {
         self.browser.set_pinned(tab, false, cx);
         self.browser.close(tab, true, &|tab| self.url(tab), cx);
@@ -1032,24 +981,6 @@ impl Shell {
             .map(|pane| (pane, self.browser.pinned_url(pane)))
             .collect();
         Some(Edit::Repin { tabs, spot })
-    }
-
-    pub(super) fn close_tabs_below(&mut self, tab: u64, cx: &mut Context<Self>) {
-        let last = self.panes(tab).last().copied().unwrap_or(tab);
-        let today = self.today();
-        let below: Vec<u64> = match today.iter().position(|&each| each == last) {
-            Some(at) => today[at + 1..].to_vec(),
-            None => Vec::new(),
-        };
-        let show = self.shown_among(&below);
-        self.browser.close_below(tab, cx);
-        let what = if below.len() > 1 {
-            What::CLOSE_TABS
-        } else {
-            What::CLOSE_TAB
-        };
-        let reopen = (!below.is_empty()).then_some(Edit::Reopen { tabs: below, show });
-        self.keep(what, reopen, cx);
     }
 
     pub(super) fn pin_tab(&mut self, tab: u64, pinned: bool, cx: &mut Context<Self>) {
@@ -1082,32 +1013,6 @@ impl Shell {
             true => self.browser.move_split_to_favorites(tab, index, cx),
             false => self.browser.move_to_favorites(tab, index, cx),
         }
-    }
-
-    pub(super) fn move_tab_to(
-        &mut self,
-        tab: u64,
-        pinned: bool,
-        folder: u64,
-        index: usize,
-        cx: &mut Context<Self>,
-    ) {
-        let before = self.put_back(tab);
-        let was = self.spot_of(tab).map(|spot| spot.at);
-        let is_folder = self.is_folder(tab);
-        match (is_folder, pinned) {
-            (true, true) => self.browser.move_folder(tab, folder, index, cx),
-            (true, false) => self.browser.move_folder_to_today(tab, index, cx),
-            (false, _) => self.browser.move_tab(tab, pinned, folder, index, cx),
-        }
-        let what = match was {
-            _ if is_folder => What::MOVE_TAB,
-            Some(At::Favorite(_)) => What::REMOVE_FAVORITE,
-            Some(At::Today { .. }) if pinned => What::PIN,
-            Some(At::Pinned { .. }) if !pinned => What::UNPIN,
-            _ => What::MOVE_TAB,
-        };
-        self.keep(what, before, cx);
     }
 
     pub(super) fn send_to_space(
@@ -1192,12 +1097,6 @@ impl Shell {
         }
     }
 
-    pub(super) fn delete_folder_now(&mut self, folder: u64, cx: &mut Context<Self>) {
-        let snapshot = self.folder_snapshot(folder);
-        self.browser.delete_folder(folder, cx);
-        self.keep(What::DELETE_FOLDER, snapshot, cx);
-    }
-
     pub(super) fn separate_tab(&mut self, tab: u64, cx: &mut Context<Self>) {
         let join = match (self.join_of(tab), self.split_of(tab)) {
             (Some(Edit::Join { tab, with, left }), Some((panes, look))) if panes.len() == 2 => {
@@ -1212,11 +1111,6 @@ impl Shell {
         };
         self.browser.separate(tab, cx);
         self.keep(What::REMOVE_FROM_SPLIT, join, cx);
-    }
-
-    pub(super) fn separate_favorite(&mut self, tab: u64, cx: &mut Context<Self>) {
-        let rejoin = self.separate_favorite_now(tab, cx);
-        self.keep(What::SEPARATE_ALL, rejoin, cx);
     }
 
     fn separate_favorite_now(&mut self, tab: u64, cx: &mut Context<Self>) -> Option<Edit> {
@@ -1241,59 +1135,6 @@ impl Shell {
         for &each in self.panes(tab)[1..].iter().rev() {
             self.separate_tab(each, cx);
         }
-    }
-
-    pub(super) fn join_split(
-        &mut self,
-        tab: u64,
-        with: u64,
-        left: bool,
-        stacked: bool,
-        cx: &mut Context<Self>,
-    ) {
-        if self.favorites.contains(&with) {
-            return self.join_favorite(tab, with, left, stacked, cx);
-        }
-        self.keep_split(tab, with, cx);
-        self.browser.split_with(tab, with, left, cx);
-        if stacked {
-            self.browser.set_split_stacked(with, true, cx);
-        }
-    }
-
-    fn join_favorite(
-        &mut self,
-        tab: u64,
-        favorite: u64,
-        left: bool,
-        stacked: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let kept = self.favorites.contains(&tab) || self.pinned().contains(&tab);
-        let back = if kept { None } else { self.put_back(tab) };
-        let joining = if kept {
-            self.browser.duplicate(tab, cx)
-        } else {
-            tab
-        };
-        let copy = self.browser.duplicate(favorite, cx);
-        if joining == 0 || copy == 0 {
-            return;
-        }
-        self.browser.split_with(joining, copy, left, cx);
-        if stacked {
-            self.browser.set_split_stacked(copy, true, cx);
-        }
-        let close = Edit::Close(if kept {
-            vec![copy, joining]
-        } else {
-            vec![copy]
-        });
-        let undo = match back {
-            Some(back) => Edit::Many(vec![close, back]),
-            None => close,
-        };
-        self.keep(What::SPLIT, Some(undo), cx);
     }
 
     pub(super) fn keep_split(&mut self, tab: u64, with: u64, cx: &mut Context<Self>) {
@@ -1351,19 +1192,8 @@ impl Shell {
             Prop::SplitName(_) => What::RENAME_SPLIT,
             Prop::FolderName(_) => What::RENAME_FOLDER,
             Prop::SpaceName(_) => What::RENAME_SPACE,
-            Prop::TabIcon(_) | Prop::FolderIcon(_) | Prop::SpaceIcon(_) => What::CHANGE_ICON,
-            Prop::PinnedUrl(_) => What::CHANGE_PINNED_URL,
         };
         self.keep(what, before.map(|before| Edit::Set(prop, before)), cx);
-    }
-
-    pub(super) fn delete_archived(&mut self, id: u64, cx: &mut Context<Self>) {
-        let removal = self.browser.remove_archived(id, cx);
-        let edit = (removal != 0).then_some(Edit::UndoArchive {
-            removal,
-            id: Some(id),
-        });
-        self.keep(What::DELETE_ARCHIVED, edit, cx);
     }
 
     pub(super) fn back_to_pinned_url(&mut self, tabs: Vec<u64>, cx: &mut Context<Self>) {
@@ -1661,32 +1491,12 @@ impl Shell {
                 self.has_tab(tab).then_some(())?;
                 Value::Text(self.browser.tab_name(tab))
             }
-            Prop::TabIcon(tab) => {
-                self.has_tab(tab).then_some(())?;
-                Value::Text(
-                    self.tabs
-                        .get(&tab)
-                        .map_or_else(String::new, |tab| tab.page.icon.to_string()),
-                )
-            }
-            Prop::PinnedUrl(tab) => {
-                self.has_tab(tab).then_some(())?;
-                Value::Text(self.browser.pinned_url(tab))
-            }
             Prop::FolderName(folder) => {
                 let space = self.spaces.iter().find(|space| space.is_folder(folder))?;
                 Value::Text(space.folders.folders.get(&folder)?.0.to_string())
             }
-            Prop::FolderIcon(folder) => {
-                self.spaces
-                    .iter()
-                    .any(|space| space.is_folder(folder))
-                    .then_some(())?;
-                Value::Text(self.folder_icon(folder).to_string())
-            }
             Prop::SplitName(tab) => Value::Text(self.split_of(tab)?.1.name.to_string()),
             Prop::SpaceName(id) => Value::Text(space(id)?.name.to_string()),
-            Prop::SpaceIcon(id) => Value::Text(space(id)?.icon.to_string()),
         })
     }
 
@@ -1697,17 +1507,11 @@ impl Shell {
                 browser.rename_tab(tab, name, cx);
                 self.keep_board_name(tab, name, cx);
             }
-            (Prop::TabIcon(tab), Value::Text(icon)) => browser.set_icon(tab, icon, cx),
-            (Prop::PinnedUrl(tab), Value::Text(url)) => browser.set_pinned_url(tab, url, cx),
             (Prop::FolderName(folder), Value::Text(name)) => {
                 browser.rename_folder(folder, name, cx)
             }
-            (Prop::FolderIcon(folder), Value::Text(icon)) => {
-                browser.set_folder_icon(folder, icon, cx)
-            }
             (Prop::SplitName(tab), Value::Text(name)) => browser.set_split_name(tab, name, cx),
             (Prop::SpaceName(space), Value::Text(name)) => browser.rename_space(space, name, cx),
-            (Prop::SpaceIcon(space), Value::Text(icon)) => browser.set_space_icon(space, icon, cx),
         }
     }
 }

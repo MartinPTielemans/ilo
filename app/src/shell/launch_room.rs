@@ -54,7 +54,6 @@ mod tests {
     use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 
     use crate::shell::{Folders, Shell, recorder::Recorder};
-    use crate::tokens::shell::ROW_PITCH;
 
     fn taken(
         today: Vec<u64>,
@@ -78,20 +77,6 @@ mod tests {
     fn draw(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
         shell.update(cx, |_, cx| cx.notify());
         cx.run_until_parked();
-    }
-
-    #[gpui::test]
-    fn a_short_list_leaves_the_room_under_its_last_row(cx: &mut TestAppContext) {
-        let three = taken(vec![10, 11, 12], 700., cx);
-        let four = taken(vec![10, 11, 12, 13], 700., cx);
-        assert!(three.shorter > 100., "{three:?}");
-        assert_eq!((three.shorter, three.taller), (three.taller, three.shorter));
-        assert!(
-            (three.shorter - four.shorter - f64::from(ROW_PITCH)).abs() < 0.5,
-            "{three:?} {four:?}"
-        );
-        assert_eq!(three.foot_top, four.foot_top);
-        assert!(three.foot_top < 700. && three.foot_top > 600., "{three:?}");
     }
 
     #[gpui::test]

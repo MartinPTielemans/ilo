@@ -1,4 +1,4 @@
-use gpui::{Context, MouseDownEvent, SharedString};
+use gpui::{Context, SharedString};
 
 use super::{Edit, NEW_FOLDER, Shell, What};
 
@@ -12,75 +12,6 @@ impl Shell {
         pinned
             .chain(today.into_iter().filter(|&row| !line(row)))
             .collect()
-    }
-
-    pub(super) fn choose_by_press(
-        &mut self,
-        tab: u64,
-        event: &MouseDownEvent,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let (command, shift) = (event.modifiers.secondary(cx), event.modifiers.shift);
-        match (command, shift) {
-            (true, false) => self.choose_row(tab, cx),
-            (false, true) => self.choose_through(tab, cx),
-            (false, false) if self.chosen_with(self.row_of(tab)).len() > 1 => return false,
-            _ => {
-                self.unchoose(cx);
-                return false;
-            }
-        }
-        true
-    }
-
-    pub(super) fn chosen_with(&self, row: u64) -> Vec<u64> {
-        let rows = self.chosen_in_order();
-        if rows.len() > 1 && rows.contains(&row) {
-            rows
-        } else {
-            Vec::new()
-        }
-    }
-
-    pub(super) fn choose_row(&mut self, tab: u64, cx: &mut Context<Self>) {
-        let rows = self.choosable_rows();
-        let row = self.row_of(tab);
-        if !rows.contains(&row) {
-            return;
-        }
-        let shown = self.row_of(self.selected);
-        if self.chosen.is_empty() && shown != row && rows.contains(&shown) {
-            self.chosen.push(shown);
-        }
-        match self.chosen.iter().position(|&each| each == row) {
-            Some(at) => {
-                self.chosen.remove(at);
-            }
-            None => self.chosen.push(row),
-        }
-        self.chosen_from = row;
-        self.chosen_changed(cx);
-    }
-
-    pub(super) fn choose_through(&mut self, tab: u64, cx: &mut Context<Self>) {
-        let rows = self.choosable_rows();
-        let from = match self.chosen_from {
-            0 => self.row_of(self.selected),
-            from => from,
-        };
-        let (Some(from), Some(to)) = (
-            rows.iter().position(|&row| row == from),
-            rows.iter().position(|&row| row == self.row_of(tab)),
-        ) else {
-            return self.choose_row(tab, cx);
-        };
-        for &row in &rows[from.min(to)..=from.max(to)] {
-            if !self.chosen.contains(&row) {
-                self.chosen.push(row);
-            }
-        }
-        self.chosen_from = rows[from];
-        self.chosen_changed(cx);
     }
 
     pub(super) fn unchoose(&mut self, cx: &mut Context<Self>) -> bool {
