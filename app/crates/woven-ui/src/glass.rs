@@ -31,6 +31,10 @@ pub fn live() -> bool {
     HOST.get().is_some()
 }
 
+pub fn clear(window: &Window) {
+    TOLD.with_borrow_mut(|told| told.remove(&window.window_handle().window_id()));
+}
+
 pub fn plate(radius: f32, dark: bool) -> impl IntoElement {
     canvas(
         |_, _, _| {},
@@ -84,8 +88,8 @@ pub fn shadows(theme: &Theme) -> Vec<BoxShadow> {
         line(theme.glass_line),
         BoxShadow {
             color: rgba(theme.glass_shadow).into(),
-            offset: point(px(0.), px(20.)),
-            blur_radius: px(50.),
+            offset: point(px(0.), px(6.)),
+            blur_radius: px(16.),
             spread_radius: px(0.),
             inset: false,
         },

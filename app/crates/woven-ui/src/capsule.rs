@@ -1,5 +1,6 @@
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton,
@@ -13,7 +14,7 @@ use crate::glass;
 use crate::icon::{Icon, icon};
 use crate::layout::Rect;
 use crate::model::{Matches, PageState, SecurityVerdict, SurfaceStyle};
-use crate::tokens::{Theme, radius, size, space, text};
+use crate::tokens::{Theme, motion, radius, size, space, text};
 use crate::view::theme_of;
 
 pub const MAX_WIDTH: f32 = 560.;
@@ -24,7 +25,8 @@ pub const WHISPER: f32 = 22.;
 pub const WHISPER_PAD: f32 = 12.;
 pub const WHISPER_MIN: f32 = 72.;
 pub const WHISPER_MAX: f32 = 240.;
-pub const WHISPER_GLYPH: f32 = 6.6;
+pub const WHISPER_GLYPH: f32 = 8.0;
+const PILL_MORPH: Duration = Duration::from_millis(180);
 pub const NOTCH_WIDTH: f32 = 56.;
 pub const NOTCH_HEIGHT: f32 = 4.;
 pub const NOTCH_TOP: f32 = 3.;
@@ -296,6 +298,25 @@ fn chevron(back: bool, color: u32) -> impl IntoElement {
     .size(px(size::ICON))
 }
 
+#[derive(Clone, Copy, Debug)]
+struct MorphAnim {
+    from: f32,
+    to: f32,
+    started: Instant,
+}
+
+impl MorphAnim {
+    fn value(self, now: Instant) -> (f32, bool) {
+        let elapsed = now.saturating_duration_since(self.started).as_secs_f32();
+        let total = PILL_MORPH.as_secs_f32();
+        if elapsed >= total {
+            return (self.to, false);
+        }
+        let eased = motion::ease(elapsed / total);
+        (self.from + (self.to - self.from) * eased, true)
+    }
+}
+
 pub struct CapsuleView {
     host: Rc<dyn CapsuleHost>,
     page: PageState,
@@ -305,6 +326,8 @@ pub struct CapsuleView {
     preference: RestPreference,
     surface: SurfaceStyle,
     capsule: Capsule,
+    anim: Option<MorphAnim>,
+    open_at: f32,
     query: String,
     find_input: Entity<TextInput>,
     focus_handle: FocusHandle,
@@ -335,6 +358,8 @@ impl CapsuleView {
             preference: RestPreference::default(),
             surface: SurfaceStyle::default(),
             capsule: Capsule::default(),
+            anim: None,
+            open_at: 0.,
             query: String::new(),
             find_input,
             focus_handle: cx.focus_handle(),
@@ -351,6 +376,32 @@ impl CapsuleView {
 
     pub fn shape(&self) -> Shape {
         self.capsule.shape(&self.page, self.probe, self.preference)
+    }
+
+    pub fn animating(&self) -> bool {
+        self.anim.is_some()
+    }
+
+    fn sync_morph(&mut self, was_open: bool) {
+        let open = matches!(self.shape(), Shape::Pill { .. });
+        if open == was_open {
+            return;
+        }
+        let now = Instant::now();
+        let from = match self.anim {
+            Some(anim) => anim.value(now).0,
+            None => self.open_at,
+        };
+        let to = match open {
+            true => 1.,
+            false => 0.,
+        };
+        self.open_at = from;
+        self.anim = Some(MorphAnim {
+            from,
+            to,
+            started: now,
+        });
     }
 
     pub fn set_title(&mut self, title: Arc<str>, cx: &mut Context<Self>) {
@@ -370,7 +421,9 @@ impl CapsuleView {
     }
 
     pub fn hover(&mut self, hovered: bool, cx: &mut Context<Self>) {
+        let was = matches!(self.shape(), Shape::Pill { .. });
         if self.capsule.hover(hovered) {
+            self.sync_morph(was);
             cx.notify();
         }
     }
@@ -390,26 +443,33 @@ impl CapsuleView {
         surface: SurfaceStyle,
         cx: &mut Context<Self>,
     ) {
+        let was = matches!(self.shape(), Shape::Pill { .. });
         self.capsule.follow(&self.page, &page);
         self.space = space;
         self.page = page;
         self.surface = surface;
+        self.sync_morph(was);
         cx.notify();
     }
 
     pub fn start_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let was = matches!(self.shape(), Shape::Pill { .. });
         self.capsule.find();
+        self.sync_morph(was);
         let focus = self.find_input.focus_handle(cx);
         window.focus(&focus, cx);
         cx.notify();
     }
 
     pub fn zoomed(&mut self, cx: &mut Context<Self>) {
+        let was = matches!(self.shape(), Shape::Pill { .. });
         self.capsule.zoomed(&self.page);
+        self.sync_morph(was);
         cx.notify();
     }
 
     pub fn act(&mut self, action: CapsuleAction, window: &mut Window, cx: &mut Context<Self>) {
+        let was = matches!(self.shape(), Shape::Pill { .. });
         match &action {
             CapsuleAction::FindStep(FindStep::Close) => {
                 self.capsule.stop_find();
@@ -420,12 +480,15 @@ impl CapsuleView {
             CapsuleAction::Zoom(ZoomStep::Reset) => self.capsule.dismiss_zoom(),
             _ => {}
         }
+        self.sync_morph(was);
         self.host.capsule(action, cx);
         cx.notify();
     }
 
     pub fn toggle(&mut self, popover: Popover, cx: &mut Context<Self>) {
+        let was = matches!(self.shape(), Shape::Pill { .. });
         self.capsule.toggle(popover);
+        self.sync_morph(was);
         cx.notify();
     }
 
@@ -436,7 +499,9 @@ impl CapsuleView {
             ("enter", false) if self.morph() == Morph::Find => FindStep::Next,
             ("enter", true) if self.morph() == Morph::Find => FindStep::Previous,
             ("escape", _) => {
+                let was = matches!(self.shape(), Shape::Pill { .. });
                 if self.capsule.dismiss() {
+                    self.sync_morph(was);
                     cx.stop_propagation();
                     cx.notify();
                 }
@@ -805,14 +870,48 @@ impl Render for CapsuleView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme_of(window);
         let shape = self.shape();
-        let top = match shape {
-            Shape::Notch => NOTCH_TOP,
-            Shape::Whisper { top } | Shape::Pill { top } => top,
+        let target_open = matches!(shape, Shape::Pill { .. });
+        let (t, moving) = match self.anim {
+            Some(anim) => {
+                let (value, active) = anim.value(Instant::now());
+                self.open_at = value;
+                if active {
+                    window.request_animation_frame();
+                } else {
+                    self.anim = None;
+                    let entity = cx.entity().downgrade();
+                    cx.defer(move |cx| _ = entity.update(cx, |_, cx| cx.notify()));
+                }
+                (value, active)
+            }
+            None => {
+                let resting = match target_open {
+                    true => 1.,
+                    false => 0.,
+                };
+                self.open_at = resting;
+                (resting, false)
+            }
         };
-        let pill = match shape {
-            Shape::Notch => self.notch(theme).into_any_element(),
-            Shape::Whisper { .. } => self.whisper(theme).into_any_element(),
-            Shape::Pill { .. } => glass::pill_pane(theme, self.surface, radius::PILL)
+        let rest_shape = rest(self.probe, self.preference);
+        let (rest_w, rest_h, rest_top) = match rest_shape {
+            Shape::Notch => (NOTCH_WIDTH, NOTCH_HEIGHT, NOTCH_TOP),
+            Shape::Whisper { top } => (whisper_width(&self.page.host), WHISPER, top),
+            Shape::Pill { top } => (MAX_WIDTH, size::PILL, top),
+        };
+        let open_top = pill_top(self.probe.header_height_px);
+        let top = match moving {
+            true => rest_top + (open_top - rest_top) * t,
+            false => match shape {
+                Shape::Notch => NOTCH_TOP,
+                Shape::Whisper { top } | Shape::Pill { top } => top,
+            },
+        };
+        let pill = match (moving, shape) {
+            (false, Shape::Notch) => self.notch(theme).into_any_element(),
+            (false, Shape::Whisper { .. }) if self.page.host.is_empty() => div().into_any_element(),
+            (false, Shape::Whisper { .. }) => self.whisper(theme).into_any_element(),
+            (false, Shape::Pill { .. }) => glass::pill_pane(theme, self.surface, radius::PILL)
                 .h(px(size::PILL))
                 .w_full()
                 .max_w(px(MAX_WIDTH))
@@ -827,12 +926,56 @@ impl Render for CapsuleView {
                     Morph::Zoom => self.zoom_row(theme, cx),
                 })
                 .into_any_element(),
+            (true, _) => {
+                let width = rest_w + (MAX_WIDTH - rest_w) * t;
+                let height = rest_h + (size::PILL - rest_h) * t;
+                let controls = ((t - 0.25) / 0.75).clamp(0., 1.);
+                let body = match target_open || t >= 0.4 {
+                    true => div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::PILL_GAP))
+                        .opacity(controls)
+                        .children(match self.morph() {
+                            Morph::Page => self.page_row(theme, cx),
+                            Morph::Find => self.find_row(theme, cx),
+                            Morph::Call => self.call_row(theme, cx),
+                            Morph::Zoom => self.zoom_row(theme, cx),
+                        })
+                        .into_any_element(),
+                    false => div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(text::CUE))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgba(theme.ink2))
+                        .opacity(1. - controls)
+                        .child(SharedString::from(self.page.host.to_string()))
+                        .into_any_element(),
+                };
+                glass::pill_pane(theme, self.surface, radius::PILL)
+                    .h(px(height))
+                    .w(px(width))
+                    .px(px(
+                        space::PILL_PAD + (WHISPER_PAD - space::PILL_PAD) * (1. - t)
+                    ))
+                    .overflow_hidden()
+                    .flex()
+                    .items_center()
+                    .child(body)
+                    .into_any_element()
+            }
         };
         let pill = div()
             .id("woven-capsule-pill")
             .flex()
             .justify_center()
-            .when(matches!(shape, Shape::Pill { .. }), |pill| pill.w_full())
+            .when(matches!(shape, Shape::Pill { .. }) && !moving, |pill| {
+                pill.w_full()
+            })
             .on_hover(cx.listener(|view, hovered: &bool, _, cx| view.hover(*hovered, cx)))
             .child(pill);
         let popover = self.capsule.popover().map(|popover| {

@@ -706,7 +706,10 @@ impl Render for OneField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme_of(window);
         placeholder_ink(&self.input, theme, cx);
-        let bar = glass::pane(theme, self.surface, radius::FIELD)
+        let bar = div()
+            .rounded(px(radius::FIELD))
+            .bg(rgba(theme.glass_solid))
+            .shadow(glass::shadows(theme))
             .h(px(size::FIELD))
             .w_full()
             .pl(px(space::FIELD_PAD))

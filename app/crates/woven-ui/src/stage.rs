@@ -7,7 +7,6 @@ use gpui::{
 };
 
 use crate::cell::{Cell, line, monogram};
-use crate::glass;
 use crate::icon::Icon;
 use crate::layout::Rect;
 use crate::model::{self, AgentState, AgentSummary, SpaceSummary as Space, TabInfo};
@@ -53,6 +52,7 @@ pub enum Command {
     Enter(u64),
     Leave,
     NewSpace,
+    CreateSpace(Arc<str>),
     Rename(u64, Arc<str>),
     Delete(u64),
     Restore(Space, usize),
@@ -66,6 +66,7 @@ pub struct Stage {
     came_from: u64,
     focus: Focus,
     renaming: Option<(u64, String)>,
+    creating: Option<String>,
     deleted: Option<(Space, usize)>,
 }
 
@@ -78,6 +79,7 @@ impl Stage {
             spaces,
             agents,
             renaming: None,
+            creating: None,
             deleted: None,
         }
     }
@@ -96,6 +98,25 @@ impl Stage {
 
     pub fn renaming(&self) -> Option<(u64, &str)> {
         (self.renaming.as_ref()).map(|(id, draft)| (*id, draft.as_str()))
+    }
+
+    pub fn creating(&self) -> Option<&str> {
+        self.creating.as_deref()
+    }
+
+    pub fn start_create(&mut self) {
+        self.renaming = None;
+        self.focus = Focus::New;
+        self.creating.get_or_insert_with(String::new);
+    }
+
+    pub fn commit_create(&mut self) -> Option<Command> {
+        let draft = self.creating.take()?;
+        let name = draft.trim();
+        match name.is_empty() {
+            true => Some(Command::NewSpace),
+            false => Some(Command::CreateSpace(name.into())),
+        }
     }
 
     pub fn can_undo(&self) -> bool {
@@ -177,6 +198,9 @@ impl Stage {
     }
 
     pub fn point_at(&mut self, focus: Focus) {
+        if focus != Focus::New {
+            self.creating = None;
+        }
         self.focus = focus;
     }
 
@@ -184,9 +208,15 @@ impl Stage {
         if let Some(command) = self.commit_rename() {
             return Some(command);
         }
+        if self.creating.is_some() {
+            return self.commit_create();
+        }
         match self.focus {
             Focus::Space(at) => self.spaces.get(at).map(|space| Command::Enter(space.id)),
-            Focus::New => Some(Command::NewSpace),
+            Focus::New => {
+                self.start_create();
+                None
+            }
             Focus::Agent(at) => {
                 (self.active_agents().get(at)).map(|agent| Command::OpenAgent(agent.name.clone()))
             }
@@ -194,6 +224,9 @@ impl Stage {
     }
 
     pub fn escape(&mut self) -> Option<Command> {
+        if self.creating.take().is_some() {
+            return None;
+        }
         match self.renaming.take() {
             Some(_) => None,
             None => Some(Command::Leave),
@@ -202,18 +235,27 @@ impl Stage {
 
     pub fn start_rename(&mut self, id: u64) {
         if let Some(at) = self.spaces.iter().position(|space| space.id == id) {
+            self.creating = None;
             self.focus = Focus::Space(at);
             self.renaming = Some((id, self.spaces[at].name.to_string()));
         }
     }
 
     pub fn type_text(&mut self, typed: &str) {
+        if let Some(draft) = self.creating.as_mut() {
+            draft.extend(typed.chars().filter(|c| !c.is_control()));
+            return;
+        }
         if let Some((_, draft)) = self.renaming.as_mut() {
             draft.extend(typed.chars().filter(|c| !c.is_control()));
         }
     }
 
     pub fn backspace(&mut self) {
+        if let Some(draft) = self.creating.as_mut() {
+            draft.pop();
+            return;
+        }
         if let Some((_, draft)) = self.renaming.as_mut() {
             draft.pop();
         }
@@ -255,7 +297,7 @@ impl Stage {
     }
 
     pub fn key(&mut self, key: &str, command: bool, typed: Option<&str>) -> Option<Command> {
-        if self.renaming.is_some() {
+        if self.renaming.is_some() || self.creating.is_some() {
             return match key {
                 "enter" => self.choose(),
                 "escape" => self.escape(),
@@ -285,7 +327,10 @@ impl Stage {
                 }
             }
             ("z", true) => return self.undo_delete(),
-            ("n", true) => return Some(Command::NewSpace),
+            ("n", true) => {
+                self.start_create();
+                return None;
+            }
             _ => {}
         }
         None
@@ -404,8 +449,7 @@ impl StageView {
             .overflow_hidden()
             .flex()
             .items_center()
-            .justify_center()
-            .child(glass::plate(corner, std::ptr::eq(theme, Theme::of(true))));
+            .justify_center();
         let picture = match space {
             Some(space) => picture
                 .bg(rgba(theme.lift))
@@ -420,21 +464,126 @@ impl StageView {
                     },
                 ])
                 .child(miniature(theme, space, placed.front)),
-            None => picture
-                .bg(rgba(theme.well))
-                .shadow(vec![line(theme.well_line)])
-                .child(
-                    div()
-                        .size(px(44.))
-                        .rounded_full()
-                        .bg(rgba(theme.fill))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_size(px(text::SPACE))
-                        .text_color(rgba(theme.ink2))
-                        .child("+"),
-                ),
+            None => match self.stage.creating() {
+                Some(draft) => {
+                    let badge = match draft.trim().is_empty() {
+                        true => "+".to_string(),
+                        false => model::monogram(draft).to_string(),
+                    };
+                    let field_text: SharedString = match draft.is_empty() {
+                        true => "Name your Space".into(),
+                        false => format!("{draft}|").into(),
+                    };
+                    let field_ink = match draft.is_empty() {
+                        true => theme.ink3,
+                        false => theme.ink,
+                    };
+                    picture
+                        .bg(rgba(theme.lift))
+                        .shadow(vec![line(theme.lift_line)])
+                        .child(
+                            div()
+                                .w(px(300.))
+                                .flex()
+                                .flex_col()
+                                .items_center()
+                                .gap(px(14.))
+                                .child(
+                                    div()
+                                        .size(px(48.))
+                                        .rounded(px(radius::CARD))
+                                        .bg(rgba(theme.fill2))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .text_size(px(text::SPACE + 4.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgba(theme.ink))
+                                        .child(badge),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(text::SPACE))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgba(theme.ink))
+                                        .child("New Space"),
+                                )
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .h(px(38.))
+                                        .px(px(14.))
+                                        .rounded(px(radius::CELL))
+                                        .bg(rgba(theme.well))
+                                        .shadow(vec![line(theme.well_line)])
+                                        .flex()
+                                        .items_center()
+                                        .text_size(px(text::LABEL + 1.))
+                                        .text_color(rgba(field_ink))
+                                        .child(field_text),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.))
+                                        .child(
+                                            div()
+                                                .id("woven-stage-cancel-new")
+                                                .h(px(size::BUTTON))
+                                                .px(px(14.))
+                                                .rounded(px(radius::PILL))
+                                                .bg(rgba(theme.fill))
+                                                .hover(|b| b.bg(rgba(theme.fill2)))
+                                                .flex()
+                                                .items_center()
+                                                .text_size(px(text::LABEL))
+                                                .text_color(rgba(theme.ink2))
+                                                .child("Cancel")
+                                                .on_click(cx.listener(|view, _, _, cx| {
+                                                    cx.stop_propagation();
+                                                    view.stage.escape();
+                                                    cx.notify();
+                                                })),
+                                        )
+                                        .child(
+                                            div()
+                                                .id("woven-stage-confirm-new")
+                                                .h(px(size::BUTTON))
+                                                .px(px(16.))
+                                                .rounded(px(radius::PILL))
+                                                .bg(rgba(theme.button))
+                                                .flex()
+                                                .items_center()
+                                                .text_size(px(text::LABEL))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(rgba(theme.button_ink))
+                                                .child("Create Space")
+                                                .on_click(cx.listener(|view, _, _, cx| {
+                                                    cx.stop_propagation();
+                                                    let out = view.stage.commit_create();
+                                                    view.run(out, cx);
+                                                })),
+                                        ),
+                                ),
+                        )
+                }
+                None => picture
+                    .bg(rgba(theme.well))
+                    .shadow(vec![line(theme.well_line)])
+                    .child(
+                        div()
+                            .size(px(44.))
+                            .rounded_full()
+                            .bg(rgba(theme.fill))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_size(px(text::SPACE))
+                            .text_color(rgba(theme.ink2))
+                            .child("+"),
+                    ),
+            },
         };
         let picture = match placed.front {
             true => picture,
@@ -519,6 +668,13 @@ impl StageView {
                     })
                     .child(picture)
                     .on_click(cx.listener(move |view, _, _, cx| {
+                        if focus == Focus::New {
+                            if view.stage.creating().is_none() {
+                                view.stage.start_create();
+                                cx.notify();
+                            }
+                            return;
+                        }
                         view.stage.point_at(focus);
                         let out = view.stage.choose();
                         view.run(out, cx);
@@ -594,7 +750,8 @@ impl StageView {
                             .text_color(rgba(theme.ink2))
                             .child("+")
                             .on_click(cx.listener(|view, _, _, cx| {
-                                view.run(Some(Command::NewSpace), cx);
+                                view.stage.start_create();
+                                cx.notify();
                             })),
                     ),
             )
@@ -755,7 +912,7 @@ impl Render for StageView {
             .track_focus(&self.focus_handle)
             .size_full()
             .relative()
-            .bg(rgba(theme.glass_bottom))
+            .bg(rgba(theme.glass_solid))
             .rounded(px(radius::SHEET))
             .on_key_down(cx.listener(Self::key_down))
             .children(agents)
@@ -835,14 +992,25 @@ mod tests {
     }
 
     #[test]
-    fn enter_switches_to_the_focused_space_and_on_new_makes_one() {
+    fn enter_switches_to_the_focused_space_and_on_new_opens_setup() {
         let mut stage = Stage::new(spaces(), 1, Vec::new());
         stage.key("right", false, None);
         stage.key("right", false, None);
         assert_eq!(stage.key("enter", false, None), Some(Command::Enter(3)));
         stage.key("right", false, None);
-        assert_eq!(stage.key("enter", false, None), Some(Command::NewSpace));
-        assert_eq!(stage.key("n", true, None), Some(Command::NewSpace));
+        assert_eq!(stage.key("enter", false, None), None);
+        assert_eq!(stage.creating(), Some(""));
+        stage.key("s", false, Some("Studio"));
+        assert_eq!(stage.creating(), Some("Studio"));
+        assert_eq!(
+            stage.key("enter", false, None),
+            Some(Command::CreateSpace("Studio".into()))
+        );
+        assert_eq!(stage.creating(), None);
+        assert_eq!(stage.key("n", true, None), None);
+        assert_eq!(stage.creating(), Some(""));
+        assert_eq!(stage.key("escape", false, None), None);
+        assert_eq!(stage.creating(), None);
     }
 
     #[test]

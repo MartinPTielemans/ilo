@@ -28,7 +28,7 @@ use woven_ui::{PageState, Snapshot};
 use crate::engine::Engine;
 use crate::{bc, ns_view, platform};
 
-pub(super) const SHADOW: f32 = 14.;
+pub(super) const SHADOW: f32 = 24.;
 
 pub(super) fn zoom_step(step: ZoomStep) -> i32 {
     match step {
@@ -141,12 +141,16 @@ impl CapsuleHost for PillHost {
         let tab = self.tab(cx);
         match action {
             CapsuleAction::OpenField => {
+                let window = self.window;
                 let url = (self.shell.upgrade()).map(|shell| shell.read(cx).page(tab).url.clone());
-                super::modal::field(self.window, url.map(|url| (tab, url)), cx);
+                cx.defer(move |cx| super::modal::field(window, url.map(|url| (tab, url)), cx));
             }
             CapsuleAction::Back => Navigator::go_back(self.engine.as_ref(), tab, cx),
             CapsuleAction::Forward => Navigator::go_forward(self.engine.as_ref(), tab, cx),
-            CapsuleAction::Spaces => super::modal::stage(self.window, cx),
+            CapsuleAction::Spaces => {
+                let window = self.window;
+                cx.defer(move |cx| super::modal::stage(window, cx));
+            }
             CapsuleAction::StepSpace(SpaceStep::Previous) => self.run(Command::PreviousSpace, cx),
             CapsuleAction::StepSpace(SpaceStep::Next) => self.run(Command::NextSpace, cx),
             CapsuleAction::Find(typed) => {
@@ -196,6 +200,7 @@ pub(crate) struct Pill {
     placed: Option<Rect>,
     peek: Option<Entity<PeekView>>,
     query: Rc<RefCell<String>>,
+    hidden: bool,
 }
 
 pub(super) fn peek_frame(page_width: f32) -> Rect {
@@ -211,9 +216,15 @@ impl Pill {
     fn place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let capsule = self.capsule.read(cx);
         let popover = popover_height(capsule.capsule().popover(), self.page.extensions.len());
+        let shape = match capsule.animating() {
+            true => Shape::Pill {
+                top: capsule::pill_top(probe_of(self.tab).header_height_px),
+            },
+            false => capsule.shape(),
+        };
         let shown = match self.peek.is_some() {
             true => peek_frame(self.page_width),
-            false => frame(self.page_width, capsule.shape(), &self.page.host, popover),
+            false => frame(self.page_width, shape, &self.page.host, popover),
         };
         if self.placed == Some(shown) || self.page_width <= 0. {
             return;
@@ -271,7 +282,20 @@ impl Pill {
 }
 
 impl Render for Pill {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let blank = self.hidden
+            || (self.peek.is_none()
+                && self.page.host.is_empty()
+                && !self.capsule.read(cx).animating()
+                && !matches!(self.capsule.read(cx).shape(), Shape::Pill { .. }));
+        if blank {
+            woven_ui::glass::clear(window);
+            #[cfg(target_os = "macos")]
+            unsafe {
+                platform::host_set_glass(ns_view(window), 0., 0., 0., 0., 0., 0., false);
+            }
+            return div().size_full().into_any_element();
+        }
         match &self.peek {
             Some(peek) => peek.clone().into_any_element(),
             None => div()
@@ -362,6 +386,7 @@ pub(crate) fn open_pill(
                 placed: None,
                 peek: None,
                 query,
+                hidden: false,
             }
         })
     });
@@ -467,6 +492,24 @@ fn zoomed(window: bc::bc_id, tab: u64, percent: u16, cx: &mut App) {
         _ = pill.update(cx, |pill, _, cx| {
             pill.zoom.insert(tab, percent);
             pill.refresh(cx);
+        });
+    }
+}
+
+pub(super) fn set_hidden(window: bc::bc_id, hidden: bool, cx: &mut App) {
+    if let Some(pill) = pill_of(window) {
+        _ = pill.update(cx, |pill, window, cx| {
+            if pill.hidden != hidden {
+                pill.hidden = hidden;
+                if hidden {
+                    woven_ui::glass::clear(window);
+                    #[cfg(target_os = "macos")]
+                    unsafe {
+                        platform::host_set_glass(ns_view(window), 0., 0., 0., 0., 0., 0., false);
+                    }
+                }
+                cx.notify();
+            }
         });
     }
 }

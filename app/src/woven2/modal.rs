@@ -9,8 +9,8 @@ use browser::suggestions::Suggestion as Row;
 use browser::woven2_thread::WovenThreadHost;
 use gpui::{
     App, Bounds, Context, Entity, Focusable, IntoElement, Render, SharedString, Subscription,
-    TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
-    WindowOptions, div, point, prelude::*, px, size,
+    TitlebarOptions, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle,
+    WindowKind, WindowOptions, div, point, prelude::*, px, size,
 };
 use woven_ui::field::{
     self, Composer, ComposerState, Effort, FieldAction, FieldAnchor, FieldHost, FieldMode,
@@ -169,7 +169,7 @@ pub(crate) struct Modal {
 }
 
 impl Modal {
-    fn fit(&mut self, cx: &mut Context<Self>) {
+    fn fit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Shown::Field { placement, .. }) = self.shown else {
             return;
         };
@@ -178,10 +178,11 @@ impl Modal {
         let height = field_height(placement, field.mode(), self.suggested, menu, self.chips);
         let (width, viewport_height) = self.viewport;
         let shown = field_window(placement, width, viewport_height, height);
+        window.resize(size(px(shown.width), px(shown.height)));
         unsafe { platform::host_set_overlay_height(COMMAND_BAR, shown.height.into()) };
     }
 
-    fn typed(&mut self, cx: &mut Context<Self>) {
+    fn typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Shown::Field { .. }) = self.shown else {
             return;
         };
@@ -197,7 +198,7 @@ impl Modal {
             self.suggested = 0;
             self.field
                 .update(cx, |field, cx| field.set_suggestions(Vec::new(), cx));
-            self.fit(cx);
+            self.fit(window, cx);
         }
     }
 
@@ -215,6 +216,8 @@ impl Modal {
             platform::host_hide_overlay(COMMAND_BAR);
             bc::bc_window_focus_page(shown.window());
         }
+        let window = shown.window();
+        cx.defer(move |cx| super::pill::set_hidden(window, false, cx));
         cx.notify();
     }
 }
@@ -237,22 +240,38 @@ impl Render for Modal {
     }
 }
 
+#[derive(Clone)]
+struct ModalSlot {
+    window: WindowHandle<Modal>,
+    entity: WeakEntity<Modal>,
+}
+
 thread_local! {
-    static MODAL: RefCell<Option<WindowHandle<Modal>>> = const { RefCell::new(None) };
+    static MODAL: RefCell<Option<ModalSlot>> = const { RefCell::new(None) };
 }
 
 fn modal() -> Option<WindowHandle<Modal>> {
-    MODAL.with_borrow(|modal| *modal)
+    MODAL.with_borrow(|slot| slot.as_ref().map(|slot| slot.window))
+}
+
+fn modal_entity() -> Option<Entity<Modal>> {
+    MODAL.with_borrow(|slot| slot.as_ref().and_then(|slot| slot.entity.upgrade()))
+}
+
+fn hide_later(cx: &mut App) {
+    if let Some(modal) = modal() {
+        cx.defer(move |cx| _ = modal.update(cx, |modal, _, cx| modal.hide(cx)));
+    }
 }
 
 struct FieldGlue;
 
 impl FieldHost for FieldGlue {
     fn field(&self, action: FieldAction, cx: &mut App) {
-        let Some(modal) = modal() else {
+        let Some(entity) = modal_entity() else {
             return;
         };
-        let shown = modal.read_with(cx, |modal, _| modal.shown).ok().flatten();
+        let shown = entity.read(cx).shown;
         let Some(Shown::Field {
             window,
             placement,
@@ -299,7 +318,7 @@ impl FieldHost for FieldGlue {
             }
             FieldAction::Dismiss => {}
         }
-        _ = modal.update(cx, |modal, _, cx| modal.hide(cx));
+        hide_later(cx);
     }
 }
 
@@ -321,6 +340,15 @@ impl StageHost for StageGlue {
             StageCommand::Leave => true,
             StageCommand::NewSpace => {
                 shell.update(cx, |shell, cx| shell.run(Command::NewSpace, "ui2", cx));
+                true
+            }
+            StageCommand::CreateSpace(name) => {
+                let space = shell.read(cx).space();
+                let profile = unsafe { bc::bc_space_profile(space) };
+                let created = engine.create_space(&name, profile, space, cx);
+                if created != 0 {
+                    Navigator::select_space(engine.as_ref(), created, cx);
+                }
                 true
             }
             StageCommand::Rename(space, name) => {
@@ -345,8 +373,8 @@ impl StageHost for StageGlue {
                 true
             }
         };
-        if leaves && let Some(modal) = modal() {
-            _ = modal.update(cx, |modal, _, cx| modal.hide(cx));
+        if leaves {
+            hide_later(cx);
         }
     }
 }
@@ -376,11 +404,15 @@ pub(crate) fn open_modal(cx: &mut App) -> Option<*mut c_void> {
             let composer = ComposerState::new(Vec::new(), Composer::default());
             let field =
                 cx.new(|cx| OneField::new(Rc::new(FieldGlue), Placement::NewTab, composer, cx));
-            cx.observe_in(&field, window, |modal: &mut Modal, _, _, cx| modal.fit(cx))
-                .detach();
+            cx.observe_in(&field, window, |modal: &mut Modal, _, window, cx| {
+                modal.fit(window, cx)
+            })
+            .detach();
             let input = field.read(cx).input().clone();
-            cx.observe(&input, |modal: &mut Modal, _, cx| modal.typed(cx))
-                .detach();
+            cx.observe_in(&input, window, |modal: &mut Modal, _, window, cx| {
+                modal.typed(window, cx)
+            })
+            .detach();
             Modal {
                 field,
                 stage: None,
@@ -402,7 +434,11 @@ pub(crate) fn open_modal(cx: &mut App) -> Option<*mut c_void> {
         }
     };
     let view = modal.update(cx, |_, window, _| ns_view(window)).ok()?;
-    MODAL.set(Some(modal));
+    let entity = modal.entity(cx).ok()?.downgrade();
+    MODAL.set(Some(ModalSlot {
+        window: modal,
+        entity,
+    }));
     unsafe {
         platform::host_add_overlay(COMMAND_BAR, view, 0., modal_dismissed);
         platform::host_set_overlay_elevation(COMMAND_BAR, 0., 0., 0., 0., 0.);
@@ -429,10 +465,21 @@ fn show(ui_view: *mut c_void, shown: Rect) {
 }
 
 fn viewport(snapshot: &Snapshot, cx: &App, window: bc::bc_id) -> (f32, f32) {
-    let height = (super::live(window)).map_or(0., |(shell, ..)| {
-        shell.read(cx).at_page_corner(0., 0., 0.).1.height.into()
-    });
-    (snapshot.window_width, height)
+    match super::live(window) {
+        Some((shell, ..)) => {
+            let size = shell.read(cx).at_page_corner(0., 0., 0.).1;
+            let width: f32 = size.width.into();
+            let height: f32 = size.height.into();
+            (
+                match width > 0. {
+                    true => width,
+                    false => snapshot.window_width,
+                },
+                height,
+            )
+        }
+        None => (snapshot.window_width, 0.),
+    }
 }
 
 pub(crate) fn field(window: bc::bc_id, editing: Option<(u64, SharedString)>, cx: &mut App) {
@@ -471,24 +518,28 @@ pub(crate) fn field(window: bc::bc_id, editing: Option<(u64, SharedString)>, cx:
         });
         if let Some((_, url)) = editing {
             let input = modal.field.read(cx).input().clone();
-            input.update(cx, |input, cx| {
-                input.set_text(url.clone(), url.len(), window_of, cx)
-            });
+            input.update(cx, |input, cx| input.reset(url, window_of, cx));
         }
-        let height = field_height(placement, FieldMode::Search, 0, None, modal.chips);
-        show(
-            ui_view,
-            field_window(placement, viewport.0, viewport.1, height),
+        let height = field_height(
+            placement,
+            FieldMode::Search,
+            modal.suggested,
+            None,
+            modal.chips,
         );
+        let rect = field_window(placement, viewport.0, viewport.1, height);
+        window_of.resize(size(px(rect.width), px(rect.height)));
+        show(ui_view, rect);
         cx.notify();
     });
+    super::pill::set_hidden(window, true, cx);
 }
 
 pub(crate) fn suggested(text: String, rows: Vec<Row>, cx: &mut App) {
     let Some(modal) = modal() else {
         return;
     };
-    _ = modal.update(cx, |modal, _, cx| {
+    _ = modal.update(cx, |modal, window, cx| {
         if !matches!(modal.shown, Some(Shown::Field { .. })) || text != modal.typed {
             return;
         }
@@ -497,7 +548,7 @@ pub(crate) fn suggested(text: String, rows: Vec<Row>, cx: &mut App) {
         modal
             .field
             .update(cx, |field, cx| field.set_suggestions(rows, cx));
-        modal.fit(cx);
+        modal.fit(window, cx);
     });
 }
 
@@ -519,6 +570,7 @@ pub(super) fn stage(window: bc::bc_id, cx: &mut App) {
         modal.viewport = viewport;
         modal.ui_view = ui_view;
         let (width, height) = viewport;
+        window_of.resize(size(px(width), px(height)));
         show(
             ui_view,
             Rect {
@@ -530,6 +582,7 @@ pub(super) fn stage(window: bc::bc_id, cx: &mut App) {
         );
         cx.notify();
     });
+    super::pill::set_hidden(window, true, cx);
 }
 
 fn full(viewport: (f32, f32)) -> Rect {

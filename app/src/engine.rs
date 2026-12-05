@@ -1899,7 +1899,9 @@ impl Browser for Engine {
     ) {
         _ = (shown, tabs, field);
         let window = self.window;
-        with_overlays(move |cx| _ = crate::woven2::field(window, editing, cx), cx);
+        cx.defer(move |cx| {
+            with_overlays(move |cx| _ = crate::woven2::field(window, editing, cx), cx);
+        });
     }
 
     fn files_available(&self, _: &App) -> bool {

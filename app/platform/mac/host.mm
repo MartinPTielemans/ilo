@@ -684,6 +684,9 @@ void LevelOver(NSWindow* parent, bool raised) {
 }
 
 void AddOver(NSWindow* parent, NSWindow* child) {
+  if (!parent || !child) {
+    return;
+  }
   SetOverLevel(child, parent, NSApp.active && parent.mainWindow);
   [parent addChildWindow:child ordered:NSWindowAbove];
 }
@@ -836,11 +839,12 @@ void MakeOverlay(NSWindow* window) {
 void PlaceFindBar(Browser* browser) {
   NSRect content = [browser->window contentRectForFrameRect:browser->window.frame];
   NSSize size = browser->find_bar.frame.size;
+  const double left = NSMinX(content) + browser->page_left;
+  const double available = NSWidth(content) - browser->page_left - browser->page_right;
+  const double x = left + (available - size.width) / 2.0;
   [browser->find_bar
-      setFrameOrigin:NSMakePoint(NSMaxX(content) - browser->page_right -
-                                     browser->find_bar_right - size.width,
-                                 NSMaxY(content) - browser->page_top - browser->find_bar_top -
-                                     size.height)];
+      setFrameOrigin:NSMakePoint(x, NSMaxY(content) - browser->page_top -
+                                        browser->find_bar_top - size.height)];
 }
 
 void PlaceOffer(Browser* browser) {
@@ -1026,6 +1030,9 @@ CGPathRef OverlayPath(const Overlay& overlay, CGRect bounds) {
 }
 
 void MaskOverlayBlur(Overlay& overlay) {
+  if (!overlay.blur) {
+    return;
+  }
   const NSSize size = overlay.window.frame.size;
   if (overlay.corners.empty()) {
     const double radius = overlay.radius;
@@ -1060,6 +1067,9 @@ void MaskOverlayBlur(Overlay& overlay) {
 }
 
 void PlaceOverlayShadow(Overlay& overlay) {
+  if (!overlay.shadow) {
+    return;
+  }
   const double reach = overlay.reach();
   const NSRect frame = NSInsetRect(overlay.window.frame, -reach, -reach);
   if (NSEqualRects(frame, overlay.shadow.frame)) {
@@ -1088,6 +1098,9 @@ void PlaceOverlayShadow(Overlay& overlay) {
 void AddBlurAndShadow(Overlay& overlay) {
   overlay.window.styleMask = NSWindowStyleMaskBorderless;
   overlay.window.hasShadow = NO;
+  if (overlay.radius <= 0) {
+    return;
+  }
   overlay.blur = [[NSVisualEffectView alloc] initWithFrame:overlay.view.frame];
   overlay.blur.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   overlay.blur.blendingMode = NSVisualEffectBlendingModeBehindWindow;
@@ -3416,7 +3429,7 @@ void host_show_overlay(int index,
     overlay->shadow.alphaValue = 1;
     ToActiveSpace(overlay->window);
     ToActiveSpace(overlay->shadow);
-    if (overlay->shadow.parentWindow != window) {
+    if (overlay->shadow && overlay->shadow.parentWindow != window) {
       [overlay->shadow.parentWindow removeChildWindow:overlay->shadow];
       AddOver(window, overlay->shadow);
     }
@@ -3461,7 +3474,7 @@ void host_set_overlay_height(int index, double height) {
     NSRect frame = overlay->window.frame;
     [overlay->window
         setFrame:NSMakeRect(NSMinX(frame), NSMaxY(frame) - height, NSWidth(frame), height)
-         display:NO];
+         display:YES];
     if (!overlay->corners.empty()) {
       MaskOverlayBlur(*overlay);
     }
@@ -3549,13 +3562,30 @@ void host_add_find_bar(void* ui_view, void* find_bar_view, double right, double 
   if (!browser) {
     return;
   }
-  browser->find_bar_view = (__bridge NSView*)find_bar_view;
-  browser->find_bar = browser->find_bar_view.window;
+  NSView* view = (__bridge NSView*)find_bar_view;
+  NSWindow* find_bar = view.window;
+  const bool added = browser->find_bar != find_bar;
+  browser->find_bar_view = view;
+  browser->find_bar = find_bar;
   browser->find_bar_right = right;
   browser->find_bar_top = top;
-  MakeOverlay(browser->find_bar);
-  browser->find_bar.styleMask = NSWindowStyleMaskBorderless;
-  browser->find_bar.hasShadow = NO;
+  if (added) {
+    MakeOverlay(browser->find_bar);
+    browser->find_bar.styleMask = NSWindowStyleMaskBorderless;
+    browser->find_bar.hasShadow = NO;
+    [browser->watches addObject:[NSNotificationCenter.defaultCenter
+                                    addObserverForName:NSWindowDidResizeNotification
+                                                object:find_bar
+                                                 queue:nil
+                                            usingBlock:^(NSNotification*) {
+                                              if (browser->find_bar_shown && browser->window) {
+                                                PlaceFindBar(browser);
+                                              }
+                                            }]];
+  }
+  if (browser->find_bar_shown && browser->window) {
+    PlaceFindBar(browser);
+  }
 }
 
 void host_show_find_bar(void* ui_view, bool keyboard) {
@@ -3965,7 +3995,7 @@ void host_show_site_controls(void* ui_view, double left, double top, double widt
     ShapeSiteControls();
     overlay.blur.alphaValue = 0;
     overlay.shadow.alphaValue = 0;
-    if (overlay.shadow.parentWindow != window) {
+    if (overlay.shadow && overlay.shadow.parentWindow != window) {
       [overlay.shadow.parentWindow removeChildWindow:overlay.shadow];
       AddOver(window, overlay.shadow);
     }

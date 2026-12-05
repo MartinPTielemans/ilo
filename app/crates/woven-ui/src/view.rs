@@ -740,12 +740,10 @@ mod tests {
             px(sheet.x + sheet.width / 2.),
             px(sheet.y
                 + space::SHEET_PAD
-                + size::SHEET_TOP
-                + size::SPACE_HEADER
-                + space::SHEET_PAD
-                + size::CELL
-                + 2. * space::FOOT
+                + (size::SPACE_HEADER - 8.)
+                + 4.
                 + 0.5
+                + space::FOOT
                 + size::CELL / 2.),
         );
         cx.simulate_click(new_tab, Modifiers::none());

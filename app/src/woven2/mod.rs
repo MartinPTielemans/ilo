@@ -133,22 +133,29 @@ impl woven_ui::Host for Glue {
     }
 
     fn focus_agent(&self, agent: &str, tab: Option<u64>, cx: &mut App) {
-        if !open_thread(self.window, agent, cx)
-            && let Some(tab) = tab
-        {
-            browser::navigator::Navigator::select_tab(self.engine.as_ref(), tab, cx);
-        }
+        let window = self.window;
+        let agent = agent.to_string();
+        let engine = self.engine.clone();
+        cx.defer(move |cx| {
+            if !open_thread(window, &agent, cx)
+                && let Some(tab) = tab
+            {
+                browser::navigator::Navigator::select_tab(engine.as_ref(), tab, cx);
+            }
+        });
     }
 
     fn workspace(&self, agent: Option<&str>, cx: &mut App) {
+        let window = self.window;
         match agent {
             Some(agent) => {
                 log!("browser: ui2 thread {agent}");
-                open_thread(self.window, agent, cx);
+                let agent = agent.to_string();
+                cx.defer(move |cx| _ = open_thread(window, &agent, cx));
             }
             None => {
                 log!("browser: ui2 thread closed");
-                modal::close_thread(self.window, cx);
+                cx.defer(move |cx| modal::close_thread(window, cx));
             }
         }
     }
@@ -158,16 +165,23 @@ impl woven_ui::Host for Glue {
         let Some(shell) = self.shell.upgrade() else {
             return;
         };
+        let window = self.window;
         match action {
-            SheetAction::FindSpace | SheetAction::StageOverview => modal::stage(self.window, cx),
+            SheetAction::FindSpace | SheetAction::StageOverview => {
+                cx.defer(move |cx| modal::stage(window, cx));
+            }
             action => live::act(&shell, self.engine.as_ref(), action, cx),
         }
     }
 
     fn handoff(&self, agent: &str, tab: u64, step: Move, cx: &mut App) {
         log!("browser: ui2 handoff {agent} tab {tab} {step:?}");
+        let window = self.window;
         match step {
-            Move::StepIn => _ = open_thread(self.window, agent, cx),
+            Move::StepIn => {
+                let agent = agent.to_string();
+                cx.defer(move |cx| _ = open_thread(window, &agent, cx));
+            }
             Move::HandBack => with_agents(cx, |agents, cx| agents.hand_back(tab, cx)),
             Move::Stop => {}
         }

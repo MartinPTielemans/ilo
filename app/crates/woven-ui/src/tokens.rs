@@ -231,10 +231,10 @@ pub mod text {
 pub mod motion {
     use super::Duration;
 
-    pub const DWELL: Duration = Duration::from_millis(120);
+    pub const DWELL: Duration = Duration::from_millis(45);
     pub const CORRIDOR: Duration = Duration::from_millis(400);
     pub const SPLIT_DWELL: Duration = Duration::from_millis(120);
-    pub const FADE: Duration = Duration::from_millis(220);
+    pub const FADE: Duration = Duration::from_millis(150);
     pub const MORPH: Duration = Duration::from_millis(420);
     pub const EASE: (f32, f32, f32, f32) = (0.32, 0.72, 0., 1.);
     pub const EDGE: f32 = 8.;
