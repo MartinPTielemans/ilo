@@ -167,7 +167,8 @@ impl super::Agents {
         let host = super::site(&self.browser.tab(act.tab, cx).url);
         let why = self.sensitive_why(act, &host, cx)?;
         let tier = (self.judged_task(act)).map_or(Default::default(), |task| task.tier);
-        (!tier.allows(why)).then_some((why, tier, host))
+        (!tier.allows(why) && !self.said_always(&act.agent, &host, why))
+            .then_some((why, tier, host))
     }
 
     pub(super) fn read_or_stop(

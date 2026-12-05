@@ -49,12 +49,13 @@ pub enum Icon {
     Sync,
     Info,
     Log,
+    Check,
 }
 
 const C: [f32; 2] = [8., 8.];
 
 impl Icon {
-    pub const ALL: [Icon; 36] = [
+    pub const ALL: [Icon; 37] = [
         Icon::Search,
         Icon::Ask,
         Icon::Tune,
@@ -91,6 +92,7 @@ impl Icon {
         Icon::Sync,
         Icon::Info,
         Icon::Log,
+        Icon::Check,
     ];
 
     pub fn strokes(self) -> &'static [Stroke] {
@@ -246,6 +248,7 @@ impl Icon {
                 Line([5.5, 3.5], [5.5, 12.5]),
                 Line([10.5, 3.5], [10.5, 12.5]),
             ],
+            Icon::Check => &[Poly(&[[3.5, 8.5], [6.5, 11.5], [12.5, 4.5]], false)],
             Icon::Plus => &[Line([8., 3.], [8., 13.]), Line([3., 8.], [13., 8.])],
             Icon::More => &[Dot([3.5, 8.], 1.2), Dot(C, 1.2), Dot([12.5, 8.], 1.2)],
             Icon::Agent => &[Ring(C, 2.2), Ring(C, 5.8)],

@@ -150,6 +150,60 @@ impl Agents {
         answers.and_then(|sites| sites.get(site)) == Some(&false)
     }
 
+    pub(super) fn said_always(&self, agent: &str, site: &str, why: Why) -> bool {
+        let covered = !matches!(
+            why,
+            Why::Fenced
+                | Why::Never
+                | Why::SignIn
+                | Why::SignInSensitive
+                | Why::InUse
+                | Why::Folder
+        );
+        let answers = self.grants.get(&self.answers_of(agent));
+        covered && answers.and_then(|sites| sites.get(site)) == Some(&true)
+    }
+
+    pub fn allow_site(&mut self, key: &str, site: &str, cx: &mut Context<Self>) {
+        let site = tier::plain(site);
+        if site.is_empty() {
+            return;
+        }
+        let who = (self.task(key).and_then(|task| task.session.as_ref()))
+            .map_or_else(|| key.to_string(), |session| session.agent.clone());
+        let answers = self.answers_of(&who);
+        self.grants
+            .entry(answers.clone())
+            .or_default()
+            .insert(site.clone(), true);
+        self.save();
+        log!("browser: agent {answers} always on {site}");
+        let Some(task) = self.task_mut(key) else {
+            return cx.notify();
+        };
+        for stop in &mut task.stops {
+            stop.settled = true;
+        }
+        let (agent, connection) = match &task.session {
+            Some(session) => (session.agent.clone(), session.connection),
+            None => (task.agent.clone(), 0),
+        };
+        let runs = task.road.is_some() && task.ended.is_none();
+        self.note_on(
+            &agent,
+            connection,
+            ACCESS_ACTION,
+            &site,
+            "Always allowed",
+            "",
+        );
+        if runs {
+            let told = format!("The user always allows this on {site} now. Try it again.");
+            self.tell_task(key, told, true, cx);
+        }
+        cx.notify();
+    }
+
     pub(super) fn stopped(
         &mut self,
         act: Act,

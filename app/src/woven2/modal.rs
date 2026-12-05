@@ -16,8 +16,9 @@ use woven_ui::field::{
     self, Composer, ComposerState, Effort, FieldAction, FieldAnchor, FieldHost, FieldMode,
     ModelChoice, OneField, Placement, SUGGESTIONS, Submit, Suggestion, TREFOIL, TREFOIL_GAP,
 };
-use woven_ui::layout::Rect;
+use woven_ui::layout::{self, Rect};
 use woven_ui::stage::{Command as StageCommand, Stage, StageHost, StageView};
+use woven_ui::thread::{TileFocusState, docked_width};
 use woven_ui::tokens::{size as sizes, space};
 use woven_ui::{AgentSummary, Snapshot};
 
@@ -174,9 +175,96 @@ pub(crate) struct Modal {
     chips: usize,
     viewport: (f32, f32),
     ui_view: *mut c_void,
+    placed: Option<Rect>,
+}
+
+pub(super) fn thread_rect(viewport: (f32, f32), sidebar: f32, folded: bool, docked: bool) -> Rect {
+    let (width, height) = viewport;
+    match (docked, folded) {
+        (true, _) => Rect {
+            x: 0.,
+            y: 0.,
+            width: docked_width().min(width),
+            height,
+        },
+        (false, true) => full(viewport),
+        (false, false) => {
+            let x = sidebar.clamp(0., width);
+            Rect {
+                x,
+                y: 0.,
+                width: width - x,
+                height,
+            }
+        }
+    }
+}
+
+fn sidebar_edge(window: bc::bc_id, height: f32, cx: &App) -> f32 {
+    let pinned = super::woven_of(window).is_some_and(|woven| woven.read(cx).pinned());
+    match pinned {
+        true => layout::sheet(height).rect.right(),
+        false => 0.,
+    }
 }
 
 impl Modal {
+    fn place_thread(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Shown::Thread { window: browser }) = self.shown else {
+            return;
+        };
+        let Some((thread, _)) = &self.thread else {
+            return;
+        };
+        let thread = thread.clone();
+        let host = thread.read(cx);
+        let workspace = host.workspace().clone();
+        let paused = matches!(
+            host.focus_state(cx),
+            TileFocusState::InteractingPaused { .. }
+        );
+        let folded = host.folded();
+        let docked = workspace.read(cx).docked();
+        if docked && !paused {
+            workspace.update(cx, |workspace, cx| workspace.set_docked(false, cx));
+            window.focus(&thread.focus_handle(cx), cx);
+        }
+        let docked = docked && paused;
+        let sidebar = sidebar_edge(browser, self.viewport.1, cx);
+        let rect = thread_rect(self.viewport, sidebar, folded, docked);
+        if self.placed == Some(rect) {
+            return;
+        }
+        log!("browser: ui2 thread placed docked {docked} folded {folded}");
+        self.placed = Some(rect);
+        window.resize(size(px(rect.width), px(rect.height)));
+        place(self.ui_view, rect, !docked);
+    }
+
+    fn dock_thread(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some((thread, _)) = &self.thread else {
+            return false;
+        };
+        let host = thread.read(cx);
+        let paused = matches!(
+            host.focus_state(cx),
+            TileFocusState::InteractingPaused { .. }
+        );
+        if !paused {
+            return false;
+        }
+        let workspace = host.workspace().clone();
+        workspace.update(cx, |workspace, cx| workspace.set_docked(true, cx));
+        let ui_view = self.ui_view;
+        let rect = thread_rect(self.viewport, 0., true, true);
+        self.placed = Some(rect);
+        log!("browser: ui2 thread docked beside the page");
+        window.resize(size(px(rect.width), px(rect.height)));
+        place(ui_view, rect, false);
+        cx.notify();
+        true
+    }
+
     fn fit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Shown::Field { placement, .. }) = self.shown else {
             return;
@@ -219,6 +307,7 @@ impl Modal {
         log!("browser: ui2 modal hidden");
         self.stage = None;
         self.thread = None;
+        self.placed = None;
         self.suggested = 0;
         self.typed.clear();
         self.field
@@ -443,6 +532,7 @@ pub(crate) fn open_modal(cx: &mut App) -> Option<*mut c_void> {
                 chips: 0,
                 viewport: (0., 0.),
                 ui_view: std::ptr::null_mut(),
+                placed: None,
             }
         })
     });
@@ -468,6 +558,10 @@ pub(crate) fn open_modal(cx: &mut App) -> Option<*mut c_void> {
 }
 
 fn show(ui_view: *mut c_void, shown: Rect) {
+    place(ui_view, shown, true);
+}
+
+fn place(ui_view: *mut c_void, shown: Rect, keyboard: bool) {
     unsafe {
         platform::host_set_overlay_radius(COMMAND_BAR, 0.);
         platform::host_set_overlay_height(COMMAND_BAR, shown.height.into());
@@ -480,7 +574,11 @@ fn show(ui_view: *mut c_void, shown: Rect) {
             shown.width.into(),
         );
         #[cfg(target_os = "macos")]
-        platform::host_take_overlay_keyboard(COMMAND_BAR);
+        if keyboard {
+            platform::host_take_overlay_keyboard(COMMAND_BAR);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = keyboard;
     }
 }
 
@@ -633,27 +731,40 @@ pub(super) fn thread(window: bc::bc_id, agent: &str, cx: &mut App) -> bool {
             let Some(thread) = WovenThreadHost::open(agent, shell, cx) else {
                 return false;
             };
-            let closes = cx.observe(&thread, move |modal: &mut Modal, thread, cx| {
-                let moved = thread.update(cx, |thread, _| thread.take_moved());
-                if thread.read(cx).closed() {
-                    modal.hide(cx);
-                    cx.defer(move |cx| super::thread_closed(window, cx));
-                }
-                if !moved.is_empty() {
-                    cx.defer(move |cx| super::thread_moved(window, moved, cx));
-                }
-            });
+            let closes = cx.observe_in(
+                &thread,
+                window_of,
+                move |modal: &mut Modal, thread, window_of, cx| {
+                    let moved = thread.update(cx, |thread, _| thread.take_moved());
+                    if thread.read(cx).closed() {
+                        modal.hide(cx);
+                        cx.defer(move |cx| super::thread_closed(window, cx));
+                        return;
+                    }
+                    modal.place_thread(window_of, cx);
+                    if !moved.is_empty() {
+                        cx.defer(move |cx| super::thread_moved(window, moved, cx));
+                    }
+                },
+            );
             modal.thread = Some((thread, closes));
         }
         let Some((thread, _)) = &modal.thread else {
             return false;
         };
+        let thread = thread.clone();
         window_of.focus(&thread.focus_handle(cx), cx);
+        thread
+            .read(cx)
+            .workspace()
+            .clone()
+            .update(cx, |workspace, cx| workspace.set_docked(false, cx));
         modal.stage = None;
         modal.shown = Some(Shown::Thread { window });
         modal.viewport = viewport;
         modal.ui_view = ui_view;
-        show(ui_view, full(viewport));
+        modal.placed = None;
+        modal.place_thread(window_of, cx);
         cx.notify();
         true
     });
@@ -664,8 +775,8 @@ pub(super) fn thread(window: bc::bc_id, agent: &str, cx: &mut App) -> bool {
 
 pub(super) fn close_thread(window: bc::bc_id, cx: &mut App) {
     if let Some(modal) = modal() {
-        _ = modal.update(cx, |modal, _, cx| {
-            if modal.shown == Some(Shown::Thread { window }) {
+        _ = modal.update(cx, |modal, window_of, cx| {
+            if modal.shown == Some(Shown::Thread { window }) && !modal.dock_thread(window_of, cx) {
                 modal.hide(cx);
             }
         });
@@ -700,6 +811,7 @@ pub(crate) extern "C" fn modal_dismissed() {
                     cx.defer(move |cx| super::pill::set_hidden(window, false, cx));
                     modal.stage = None;
                     modal.thread = None;
+                    modal.placed = None;
                     modal.typed.clear();
                     cx.notify();
                 }
@@ -784,6 +896,22 @@ mod tests {
             ["low", "medium", "high"],
             "efforts use the CLI's names"
         );
+    }
+
+    #[test]
+    fn the_thread_sits_beside_the_sidebar_folds_over_it_and_docks_to_its_chat() {
+        let viewport = (1440., 900.);
+        let beside = thread_rect(viewport, 292., false, false);
+        assert_eq!((beside.x, beside.width, beside.height), (292., 1148., 900.));
+        assert_eq!(thread_rect(viewport, 0., false, false), full(viewport));
+        assert_eq!(
+            thread_rect(viewport, 292., true, false),
+            full(viewport),
+            "a focused tile folds the sidebar away"
+        );
+        let docked = thread_rect(viewport, 292., true, true);
+        assert_eq!((docked.x, docked.width), (0., docked_width()));
+        assert_eq!(thread_rect((300., 900.), 292., false, true).width, 300.);
     }
 
     #[test]

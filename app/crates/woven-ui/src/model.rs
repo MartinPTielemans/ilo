@@ -80,6 +80,8 @@ impl ActivityEntry {
 pub struct AgentSummary {
     pub id: Arc<str>,
     pub name: Arc<str>,
+    pub title: Arc<str>,
+    pub running: Option<u64>,
     pub state: AgentState,
     pub doing: Arc<str>,
     pub tab: Option<u64>,

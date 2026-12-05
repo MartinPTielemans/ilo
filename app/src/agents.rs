@@ -3853,6 +3853,7 @@ impl Agents {
             _ if self.said_never(&act.agent, &site) => tier::Why::Never,
             _ => why,
         });
+        let why = why.filter(|why| !self.said_always(&act.agent, &site, *why));
         self.judged(&act.agent, act.connection, act.call, why);
         match why {
             Some(why) if !tier.allows(why) => self.stopped(act, site, why, tier, cx),

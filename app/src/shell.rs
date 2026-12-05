@@ -1569,6 +1569,12 @@ impl Shell {
         self.shown_space().map_or(&[], |space| &space.pinned)
     }
 
+    pub fn space_name(&self) -> SharedString {
+        self.shown_space()
+            .map(|space| space.name.clone())
+            .unwrap_or_default()
+    }
+
     pub fn today(&self) -> &[u64] {
         self.shown_space().map_or(&[], |space| &space.today)
     }
