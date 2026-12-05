@@ -1,0 +1,64 @@
+Lets extensions reach a window of the core that holds no tabs. Chrome closes a
+window whose last tab goes, so its extension APIs take every normal Browser to
+have an active tab. A window of the core keeps its Browser with no tabs, while
+its Space is empty or after its tabs went to another window, and a call that
+reached it read a null tab and crashed the browser (#4550).
+
+- extension_tab_util.cc: GetAllActiveWebContentsForContext() skips a Browser
+  with no active tab, as it skips one with no tab list. Through it,
+  declarativeNetRequest.setExtensionActionOptions() cleared the badge counts
+  of the active tabs and crashed.
+- extension_action_api.cc: HasPopupOnActiveTab() is false with no active tab,
+  so action.openPopup() and browserAction.openPopup() in an empty Space answer
+  with their no-popup error instead of crashing.
+- search_api.cc: search.query() with no tab, from a background page or
+  service worker, answers "No active browser." when the Browser it falls back
+  to has no active tab, as when it finds no Browser, instead of loading the
+  search into a null tab or navigating with no Browser or profile.
+
+--- a/chrome/browser/extensions/extension_tab_util.cc
++++ b/chrome/browser/extensions/extension_tab_util.cc
+@@ -1034,7 +1034,9 @@
+         if (browser_profile == profile ||
+             browser_profile == incognito_profile) {
+           TabListInterface* tab_list = TabListInterface::From(browser);
+-          if (tab_list) {
++          // browser_core: a window of the core keeps its Browser while it
++          // holds no tabs, as in an empty Space, so it has no active tab.
++          if (tab_list && tab_list->GetActiveTab()) {
+             content::WebContents* tab_contents =
+                 tab_list->GetActiveTab()->GetContents();
+             CHECK(tab_contents);
+--- a/chrome/browser/extensions/api/extension_action/extension_action_api.cc
++++ b/chrome/browser/extensions/api/extension_action/extension_action_api.cc
+@@ -122,8 +122,13 @@
+ bool HasPopupOnActiveTab(BrowserWindowInterface& browser,
+                          content::BrowserContext* browser_context,
+                          const Extension& extension) {
+-  content::WebContents* web_contents =
+-      TabListInterface::From(&browser)->GetActiveTab()->GetContents();
++  // browser_core: a window of the core keeps its Browser while it holds no
++  // tabs, as in an empty Space, so it has no active tab to show a popup on.
++  TabListInterface* tab_list = TabListInterface::From(&browser);
++  if (!tab_list || !tab_list->GetActiveTab()) {
++    return false;
++  }
++  content::WebContents* web_contents = tab_list->GetActiveTab()->GetContents();
+   ExtensionAction* extension_action =
+       ExtensionActionManager::Get(browser_context)
+           ->GetExtensionAction(extension);
+--- a/chrome/browser/extensions/api/search/search_api.cc
++++ b/chrome/browser/extensions/api/search/search_api.cc
+@@ -132,6 +132,12 @@
+         return RespondNow(Error("No active browser."));
+       }
+       web_contents = browser->GetTabStripModel()->GetActiveWebContents();
++      // browser_core: a window of the core keeps its Browser while it holds
++      // no tabs, as in an empty Space, which is no active browser to search
++      // from.
++      if (!web_contents) {
++        return RespondNow(Error("No active browser."));
++      }
+     }
+ #else
+     TabModel* tab_model = nullptr;
