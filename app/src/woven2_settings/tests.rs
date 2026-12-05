@@ -101,7 +101,8 @@ fn signed_out_shows_the_sync_server_and_signed_in_hides_it() {
     });
     assert_eq!(state.account.as_deref(), Some("me@example.com"));
     assert!(!state.shown(Pref::SyncServer));
-    assert!(state.shown(Pref::Devices) && state.shown(Pref::DeleteAccount));
+    assert!(state.shown(Pref::RecoveryWords) && state.shown(Pref::DeleteAccount));
+    assert!(!state.shown(Pref::Devices));
     assert!(state.prefs.sync);
 }
 
