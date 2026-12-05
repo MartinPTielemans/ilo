@@ -129,6 +129,7 @@ impl woven_ui::Host for Glue {
     }
 
     fn place(&self, panel_width: f32, _: &mut App) {
+        log!("browser: ui2 rail at {panel_width:.0}");
         unsafe { platform::host_show_reveal(self.ui_view, panel_width.into()) };
     }
 

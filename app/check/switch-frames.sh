@@ -30,11 +30,10 @@ height=${content#*x}
 send menu New Space…
 expect "^browser: spaces $first [0-9]*\$" "New Space didn't make a second Space"
 second=$(grep '^browser: spaces' "$log" | tail -1 | cut -d' ' -f4)
-expect '^browser: field Space name has the keyboard$' "New Space's name didn't have the keyboard"
-send type frames
-send key return
+expect "^browser: space $second in " "New Space didn't show the new Space"
 before=$(today)
-resting_key t "new Space"
+send key t cmd
+field_keyboard "⌘T in the new Space didn't give One Field the keyboard"
 send type "http://localhost:$port/two.html"
 send key return
 expect "^browser: today [0-9][0-9]*${before:+ $before}\$" "the tab for two.html didn't open at the top of Today"
@@ -50,7 +49,7 @@ c=$tab
 now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
 mark() { echo "$(now) $*" >> "$marks"; }
 # shellcheck disable=SC2086
-../tools/window-frames.sh "$pid" 120 "$stop" 244 26 $((width - 270)) $((height - 52)) \
+../tools/window-frames.sh "$pid" 120 "$stop" 40 90 $((width - 80)) $((height - 130)) \
   "$out/switch-flat" > "$frames" 2> "$out/switch-frames-capture.log" &
 capture=$!
 capturing "$capture" "$stop"
@@ -71,15 +70,6 @@ if ! grep -q '^capturing' "$frames"; then
   esac
   fail "the window's pictures didn't start: $why"
 fi
-button_switch() {
-  mark "$3"
-  post click "$(sed -n 's/^browser: space button in window [0-9]* at //p' "$log" | tail -1)"
-  expect "^browser: menu shown \(.*, \)\{0,1\}$1\( (checked)\)\{0,1\}, \(.*, \)\{0,1\}$(cased 'New Space…')" \
-    "a click on the Space button didn't open its menu with $1 in it"
-  send choose "$1"
-  expect "^browser: space $2 in " "$1 in the Space button's menu didn't show Space $2"
-  expect '^browser: space button settled$' "the Space button's mark didn't settle after $1 was shown"
-}
 # A second of the page before any switch, which the pictures must see as one.
 sleep 1
 mark start
@@ -87,28 +77,20 @@ for i in 1 2 3 4; do
   mark "ctrl2 $i"
   send key 2 ctrl
   expect "^browser: space $second in " "⌃2 didn't show the second Space"
-  expect '^browser: space button settled$' "the Space button's mark didn't settle after ⌃2"
   sleep 0.7
   mark "ctrl1 $i"
   send key 1 ctrl
   expect "^browser: space $first in " "⌃1 didn't show the first Space"
-  expect '^browser: space button settled$' "the Space button's mark didn't settle after ⌃1"
   sleep 0.7
 done
 for i in 1 2; do
-  button_switch frames "$second" "button2 $i"
+  mark "cmd2 $i"
+  send key 2 cmd
+  expect "^browser: selected $a in " "⌘2 didn't show the striped page"
   sleep 0.7
-  button_switch 'Space 1' "$first" "button1 $i"
-  sleep 0.7
-done
-for i in 1 2; do
-  mark "row1 $i"
-  send click $(row 1)
-  expect "^browser: selected $a in " "a click on the striped page's row didn't show it"
-  sleep 0.7
-  mark "row0 $i"
-  send click $(row 0)
-  expect "^browser: selected $c in " "a click on one.html's row didn't show it"
+  mark "cmd1 $i"
+  send key 1 cmd
+  expect "^browser: selected $c in " "⌘1 didn't show one.html"
   sleep 0.7
 done
 mark stop

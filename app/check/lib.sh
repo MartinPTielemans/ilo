@@ -710,7 +710,11 @@ new_window_bar() {
 }
 resting_key() {
   send key "$1" cmd
-  expect '^browser: resting field has the keyboard$' "⌘$1 didn't give the $2's resting bar the keyboard"
+  field_keyboard "⌘$1 didn't give the $2's One Field the keyboard"
+}
+field_keyboard() {
+  expect '^browser: ui2 field shown ' "$1"
+  expect '^browser: field Search or enter an address has the keyboard$' "$1"
 }
 since() {
   sed -n "/^browser: drive ${1:-$step}: /,\$p" "$log"
@@ -912,14 +916,12 @@ open_from_bar() {
   case $1 in http://*) typed=$1 url=$1 ;; esac
   before=$(today)
   send key t cmd
-  expect '^browser: command bar shown$' "⌘T didn't open the command bar"
-  expect '^browser: new tab plate 1$' "⌘T didn't give New Tab the selected plate"
+  field_keyboard "⌘T didn't open One Field with the keyboard"
   send type "$typed"
   send key return
   expect "^browser: today [0-9][0-9]*${before:+ $before}\$" "the tab for $1 didn't open at the top of Today"
   tab=$(today | cut -d' ' -f1)
   expect "^browser: selected $tab\$" "the tab for $1 wasn't shown"
-  expect '^browser: new tab plate 0$' "the tab for $1 didn't take the selected plate"
   expect "^browser: loaded $tab $url\$" "$1 didn't load in its tab"
 }
 switch() {
@@ -1011,10 +1013,11 @@ await_active() {
 go_from_bar() {
   [ "$(uname)" != Darwin ] || await_active "ilo wasn't the active app to type $1 in the command bar"
   send key l cmd
-  expect '^browser: command bar shown$' "⌘L didn't open the command bar"
+  expect '^browser: ui2 field shown Address$' "⌘L didn't open One Field over the address"
+  expect '^browser: field Search or enter an address has the keyboard$' "⌘L didn't give One Field the keyboard"
   send type "$1"
   send key return
-  expect '^browser: command bar hidden$' "going to $1 didn't close the command bar"
+  expect '^browser: ui2 modal hidden$' "going to $1 didn't close One Field"
 }
 bar_command() {
   send key l cmd

@@ -216,6 +216,7 @@ impl Modal {
         let Some(shown) = self.shown.take() else {
             return;
         };
+        log!("browser: ui2 modal hidden");
         self.stage = None;
         self.thread = None;
         self.suggested = 0;

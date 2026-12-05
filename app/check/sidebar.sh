@@ -1,6 +1,6 @@
 # check.sh runs this at 665.
 if [ "$(uname)" != Darwin ]; then
-  echo "skip: sidebar: the page's native view that could cover the edge is the Mac's."
+  echo "skip: sidebar: the rail's reveal over the page's native view is the Mac's."
 else
   page='data:text/html;charset=utf-8,<title>ready</title><body style="margin:0;height:100vh;background:%23e8edf0">'
   log="$out/sidebar.log"
@@ -9,58 +9,44 @@ else
   pid=$!
   exec 3> "$out/drive"
   await_load
-  edge_hit() {
-    send cursor "$2" 300
-    expect '^browser: cursor ' "the driver didn't read the edge ($1)"
-    last=$(grep '^browser: cursor ' "$log" | tail -1)
-    case "$last" in
-      *" over GPUIView" | *" over AccessKitSubclassOfGPUIView") echo "$1: $last" >> "$out/sidebar.txt" ;;
-      *) fail "the sidebar's edge isn't GPUI's view ($1): $last" ;;
-    esac
-  }
-  edge_asks() {
-    send cursor "$2" 300
-    expect '^browser: cursor ' "the driver didn't read the edge ($1)"
-    asked=$(grep '^browser: cursor style ' "$log" | tail -1)
-    echo "$1: $asked" >> "$out/sidebar.txt"
-    case "$asked" in
-      "browser: cursor style ResizeLeftRight applied") ;;
-      "browser: cursor style ResizeLeftRight dropped")
-        fail "GPUI asked for the resize arrows on the sidebar's edge ($1) but the platform dropped it, as the key window isn't GPUI's: $asked" ;;
-      *) fail "GPUI didn't ask for the resize arrows on the sidebar's edge ($1): ${asked:-no cursor style asked}" ;;
-    esac
-  }
-  : > "$out/sidebar.txt"
-  edge_hit "left, the keyboard in the UI" 223
-  edge_asks "left, the keyboard in the UI" 223
   send click 700 300
-  edge_hit "left, the page has the keyboard" 223
-  edge_asks "left, the page has the keyboard" 223
-  asks_before=$(grep -c '^browser: cursor style ' "$log")
-  reads_before=$(grep -c '^browser: cursor [^s]' "$log")
-  send cursor 700 300
-  expect '^browser: cursor .* over ' "the driver didn't read the page"
-  tries=0
-  while [ "$(grep -c '^browser: cursor [^s]' "$log")" = "$reads_before" ] && [ $tries -lt 50 ]; do
-    tries=$((tries + 1))
+  await '^browser: ui2 rail at ' || fail "the rail never placed itself"
+  rail() { grep '^browser: ui2 rail at ' "$log" | tail -1 | sed 's/.* //'; }
+  hidden=$(rail)
+  : > "$out/sidebar.txt"
+  send move 2 300
+  for _ in $(seq 50); do
+    [ "$(rail)" != "$hidden" ] && break
+    send move 3 300
     sleep 0.1
   done
-  [ "$tries" -lt 50 ] || fail "the driver didn't read the page's view"
-  case "$(grep '^browser: cursor [^s]' "$log" | tail -1)" in
-    *" over GPUIView" | *" over AccessKitSubclassOfGPUIView")
-      fail "the page's view isn't what's under the pointer in the page" ;;
+  shown=$(rail)
+  [ "$shown" != "$hidden" ] || fail "the pointer at the window's left edge didn't reveal the rail (at $hidden)"
+  echo "revealed: $hidden to $shown" >> "$out/sidebar.txt"
+  send cursor 40 300
+  expect '^browser: cursor ' "the driver didn't read the rail"
+  over=$(grep '^browser: cursor [^s]' "$log" | tail -1)
+  echo "rail: $over" >> "$out/sidebar.txt"
+  case "$over" in
+  *" over GPUIView" | *" over AccessKitSubclassOfGPUIView") ;;
+  *) fail "the revealed rail isn't GPUI's view under the pointer: $over" ;;
   esac
-  applied=$(grep '^browser: cursor style ' "$log" | tail -n +$((asks_before + 1)) | grep ' applied$' || true)
-  [ -z "$applied" ] || fail "GPUI applied a cursor style with the pointer over the page: $applied"
-  send key t cmd
-  expect '^browser: command bar shown$' "⌘T didn't open the command bar"
-  send type move sidebar
-  expect '^browser: command bar commands "move sidebar": Move Sidebar to the Right$' \
-    "the command bar didn't list only Move Sidebar to the Right"
-  send key return
-  expect '^browser: sidebar on the right$' "Move Sidebar to the Right didn't move it"
-  edge_hit "right" -223
-  edge_asks "right" -223
+  ../tools/window-screenshot.sh "$pid" "$out/sidebar.png" || fail "no window to capture"
+  send move 900 300
+  for _ in $(seq 50); do
+    [ "$(rail)" = "$hidden" ] && break
+    send move 901 300
+    sleep 0.1
+  done
+  [ "$(rail)" = "$hidden" ] || fail "the rail stayed out with the pointer over the page (at $(rail))"
+  send cursor 700 300
+  expect '^browser: cursor .* over ' "the driver didn't read the page"
+  case "$(grep '^browser: cursor [^s]' "$log" | tail -1)" in
+  *" over GPUIView" | *" over AccessKitSubclassOfGPUIView")
+    fail "the page's view isn't what's under the pointer in the page" ;;
+  esac
+  exec 3>&-
   quit
-  echo "ok: the sidebar's edge is GPUI's view on the left, with the page focused, and on the right: $out/sidebar.txt"
+  echo "ok: the rail reveals at the left edge as GPUI's view and hides over the page: $out/sidebar.txt," \
+    "$out/sidebar.png"
 fi
