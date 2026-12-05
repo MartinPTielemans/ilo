@@ -360,56 +360,6 @@ fn task() -> crate::agents::task::ArchivedTask {
     }
 }
 
-#[cfg(unix)]
-#[gpui::test]
-fn the_recents_list_a_task_a_run_before_left(cx: &mut TestAppContext) {
-    use crate::agents::tests::kept::past::after_a_quit;
-
-    let (agents, past) = after_a_quit("Lisbon seats", cx);
-    let host = Rc::new(Recorder::default());
-    let browser = host.clone();
-    let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
-    cx.update(|window, _| window.activate_window());
-    shell.update(cx, |shell, cx| {
-        shell.set_spaces(vec![space(1, PROFILE), space(2, 8)], cx);
-        shell.set_tabs(1, Vec::new(), vec![10], Vec::new(), Folders::default(), cx);
-        shell.set_tabs(2, Vec::new(), vec![20], Vec::new(), Folders::default(), cx);
-        shell.set_space(1, cx);
-    });
-    cx.run_until_parked();
-    let give = |cx: &mut VisualTestContext| {
-        let archived = agents.read_with(cx, |agents, cx| agents.archived_tasks(cx));
-        let shells = [shell.downgrade()];
-        cx.update(|_, cx| crate::shell::send_agents(archived, Vec::new(), &shells, cx));
-        cx.run_until_parked();
-    };
-    host.threads.set(Some(true));
-    let listed = |cx: &mut VisualTestContext| {
-        let recents = shell.update(cx, |shell, cx| shell.recents(cx));
-        (recents.into_iter())
-            .filter_map(|recent| match recent {
-                crate::shell::empty::recents::Recent::Thread { agent, .. } => Some(agent),
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
-    assert!(listed(cx).is_empty());
-    give(cx);
-    assert_eq!(listed(cx), [past.as_str()]);
-    shell.update(cx, |shell, cx| shell.set_space(2, cx));
-    cx.run_until_parked();
-    assert!(listed(cx).is_empty());
-    shell.update(cx, |shell, cx| shell.set_space(1, cx));
-    cx.run_until_parked();
-    assert_eq!(listed(cx), [past.as_str()]);
-
-    made(&host);
-    let agent: gpui::SharedString = past.clone().into();
-    shell.update(cx, |shell, cx| shell.restore_archived_task(agent, cx));
-    let asked = made(&host);
-    assert!(asked.contains(&format!("task {past} Restore")), "{asked:?}");
-}
-
 #[gpui::test]
 fn the_search_placeholder_follows_the_appearance(cx: &mut TestAppContext) {
     use crate::shell::Appearance;

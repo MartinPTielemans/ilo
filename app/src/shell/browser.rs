@@ -1,10 +1,7 @@
 use std::{collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 
-use gpui::{
-    App, Bounds, Entity, Pixels, Point, RenderImage, SharedString, Size, Window, point, px, size,
-};
+use gpui::{App, Bounds, Pixels, Point, RenderImage, SharedString, Size, point, px, size};
 
-use crate::command_bar::CommandBar;
 use crate::theme::Appearance;
 use crate::tokens::shell::{WINDOW_BUTTON_SIZE, WINDOW_BUTTON_Y};
 
@@ -520,10 +517,19 @@ pub trait Browser {
         tabs: Vec<BarTab>,
         bar: Bounds<Pixels>,
         cx: &mut App,
-    );
-    fn spaces_menu(&self, spaces: Vec<BarSpace>, bar: Bounds<Pixels>, cx: &mut App);
-    fn search_tabs(&self, tabs: Vec<BarTab>, cx: &mut App);
-    fn command_bar_open(&self, cx: &App) -> bool;
+    ) {
+        _ = (editing, shown, tabs, bar, cx);
+    }
+    fn spaces_menu(&self, spaces: Vec<BarSpace>, bar: Bounds<Pixels>, cx: &mut App) {
+        _ = (spaces, bar, cx);
+    }
+    fn search_tabs(&self, tabs: Vec<BarTab>, cx: &mut App) {
+        _ = (tabs, cx);
+    }
+    fn command_bar_open(&self, cx: &App) -> bool {
+        _ = cx;
+        false
+    }
     fn when_bar_drawn(&self, then: Box<dyn FnOnce(&mut App)>, cx: &mut App) -> bool {
         _ = (then, cx);
         false
@@ -531,7 +537,6 @@ pub trait Browser {
     fn shown_now(&self) -> u64 {
         0
     }
-    fn command_bar_in_place(&self, window: &mut Window, cx: &mut App) -> Entity<CommandBar>;
     fn files_available(&self, _: &App) -> bool {
         false
     }
@@ -540,9 +545,17 @@ pub trait Browser {
     fn app_active(&self) -> bool {
         false
     }
-    fn command_bar_follows(&self, tabs: Vec<BarTab>, open_tabs: Vec<BarTab>, cx: &mut App) -> bool;
-    fn command_bar_tab_shown(&self, tab: u64, cx: &mut App) -> bool;
-    fn split_bar(&self, with: u64, pane: Bounds<Pixels>, card: Bounds<Pixels>, cx: &mut App);
+    fn command_bar_follows(&self, tabs: Vec<BarTab>, open_tabs: Vec<BarTab>, cx: &mut App) -> bool {
+        _ = (tabs, open_tabs, cx);
+        false
+    }
+    fn command_bar_tab_shown(&self, tab: u64, cx: &mut App) -> bool {
+        _ = (tab, cx);
+        false
+    }
+    fn split_bar(&self, with: u64, pane: Bounds<Pixels>, card: Bounds<Pixels>, cx: &mut App) {
+        _ = (with, pane, card, cx);
+    }
     fn find(&self, tab: u64, cx: &mut App);
     #[allow(clippy::too_many_arguments)]
     fn site_controls(

@@ -14,7 +14,6 @@ pub fn send_agents(
         shell.update(cx, |shell, cx| {
             shell.set_archived_tasks(archived.clone(), cx);
             shell.set_waiting_homes(waiting.clone(), cx);
-            shell.assistants_learned(cx);
         });
     }
 }

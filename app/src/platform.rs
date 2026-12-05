@@ -200,7 +200,6 @@ unsafe extern "C" {
     );
     pub fn host_set_overlay_height(overlay: c_int, height: f64);
     pub fn host_hide_overlay(overlay: c_int);
-    pub fn host_dismiss_overlay(overlay: c_int);
     #[cfg(target_os = "macos")]
     pub fn host_take_overlay_keyboard(overlay: c_int);
     pub fn host_hold_keys();

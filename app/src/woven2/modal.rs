@@ -2,10 +2,10 @@ use std::cell::RefCell;
 use std::ffi::c_void;
 use std::rc::Rc;
 
-use browser::command_bar::{Host as BarHost, Suggestion as Row};
 use browser::log;
 use browser::navigator::Navigator;
 use browser::shell::{Browser, Command};
+use browser::suggestions::Suggestion as Row;
 use browser::woven2_thread::WovenThreadHost;
 use gpui::{
     App, Bounds, Context, Entity, Focusable, IntoElement, Render, SharedString, Subscription,
@@ -192,7 +192,7 @@ impl Modal {
         }
         self.typed = typed;
         if field.mode() == FieldMode::Search && !self.typed.trim().is_empty() {
-            BarHost::suggest(&Bar, None, &self.typed, false);
+            Bar.suggest(None, &self.typed, false);
         } else {
             self.suggested = 0;
             self.field

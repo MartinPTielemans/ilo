@@ -366,7 +366,7 @@ fn a_click_starts_a_sort_only_where_the_broom_says_it_would(cx: &mut TestAppCont
     let asked = click(cx, &host, glyph);
     assert!(!asked.contains(&"start broom".to_owned()), "{asked:?}");
     assert!(
-        cx.update(|window, cx| shell.read(cx).field_asked(window, cx)),
+        shell.read_with(cx, |shell, _| shell.new_tab),
         "the click opened no new tab"
     );
 }

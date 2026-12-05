@@ -559,17 +559,9 @@ pub(crate) unsafe extern "C" fn window_suggestions(
     };
     let rows = suggestions
         .iter()
-        .map(|suggestion| command_bar::Suggestion {
+        .map(|suggestion| browser::suggestions::Suggestion {
             url: string(suggestion.url),
             text: string(suggestion.text).into(),
-            detail: string(suggestion.detail).into(),
-            tab: suggestion.tab,
-            completion: string(suggestion.completion),
-            removable: suggestion.removable,
-            keyword: string(suggestion.keyword),
-            site: string(suggestion.site).into(),
-            last_visit: suggestion.last_visit,
-            ..command_bar::Suggestion::default()
         })
         .collect();
     let text = string(text);

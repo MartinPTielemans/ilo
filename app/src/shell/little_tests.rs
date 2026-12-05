@@ -678,7 +678,7 @@ fn with_no_page_its_keys_open_its_own_bar_inside_it(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     let resting = |shell: &Entity<Shell>, cx: &mut gpui::VisualTestContext| {
-        shell.read_with(cx, |shell, _| (shell.selected, shell.resting.is_some()))
+        shell.read_with(cx, |shell, _| (shell.selected, false))
     };
     assert_eq!(resting(&shell, cx), (0, false), "its card rests on a bar");
     for command in [Command::EditUrl, Command::NewTab] {

@@ -1,7 +1,7 @@
 use super::*;
 use browser::agents::task::MODEL;
 use browser::agents::tier::{ACCESS, Tier};
-use browser::command_bar::{self, EFFORT_NAME, ModelPick};
+use browser::model_menu::{self, EFFORT_NAME, ModelPick};
 
 const NEW_THREAD: &str = "A new thread starts with";
 const NEW_THREAD_FOOT: &str = "Pick differently for one thread where you write it.";
@@ -9,7 +9,7 @@ const NEW_THREAD_FOOT: &str = "Pick differently for one thread where you write i
 impl Settings {
     pub(super) fn new_thread(&self, agents: &Entity<Agents>, cx: &mut Context<Self>) -> Vec<Block> {
         let look = &self.look;
-        let space = crate::command_bar_host::front_space(cx);
+        let space = crate::bar_host::front_space(cx);
         let last = agents.read(cx).composer_last(space);
         let offered = browser::model_menu::offered(agents.read(cx));
         let access = {
@@ -28,10 +28,10 @@ impl Settings {
         };
         let mut rows = vec![setting(look, ACCESS, None, vec![access])];
         let picked = (last.model()).map(|(cli, id)| (SharedString::from(cli.id()), id.clone()));
-        let starts_on = command_bar::starts_on(&offered, picked.as_ref());
-        let next = starts_on.map(|agent| command_bar::next_model(picked.as_ref(), agent));
+        let starts_on = model_menu::starts_on(&offered, picked.as_ref());
+        let next = starts_on.map(|agent| model_menu::next_model(picked.as_ref(), agent));
         let words = match (starts_on, &next) {
-            (Some(agent), Some(next)) => Some(command_bar::model_words(agent, next)),
+            (Some(agent), Some(next)) => Some(model_menu::model_words(agent, next)),
             _ => (browser::model_menu::named(&offered, picked.as_ref()))
                 .map(|_| browser::model_menu::sign_in_words(&offered, picked.as_ref()).1),
         };
@@ -50,8 +50,8 @@ impl Settings {
             let levels = agent.efforts(&next).to_vec();
             if !levels.is_empty() {
                 let effort = last.effort.filter(|level| levels.contains(level));
-                let default = command_bar::effort_default_on(agent, &next);
-                let words = command_bar::effort_words(&levels, default, effort);
+                let default = model_menu::effort_default_on(agent, &next);
+                let words = model_menu::effort_words(&levels, default, effort);
                 let agents = agents.clone();
                 let choose = cx.listener(move |settings, _, window, cx| {
                     settings.choose_effort(&agents, (&levels, default), effort, window, cx)
@@ -77,12 +77,12 @@ impl Settings {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let (tiers, items) = command_bar::level_choices(current);
+        let (tiers, items) = model_menu::level_choices(current);
         let (settings, agents) = (cx.weak_entity(), agents.clone());
         let picked = Box::new(move |picked: Option<usize>, cx: &mut App| {
             if let Some(&tier) = picked.and_then(|at| tiers.get(at)) {
                 log!("browser: new thread level {}", tier.label());
-                let space = crate::command_bar_host::front_space(cx);
+                let space = crate::bar_host::front_space(cx);
                 agents.update(cx, |agents, cx| {
                     let last = agents.composer_last(space);
                     agents.remember_composer(space, tier, last.pick);
@@ -102,12 +102,12 @@ impl Settings {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let (picks, items) = command_bar::effort_choices(levels, default, current);
+        let (picks, items) = model_menu::effort_choices(levels, default, current);
         let (settings, agents) = (cx.weak_entity(), agents.clone());
         let picked = Box::new(move |picked: Option<usize>, cx: &mut App| {
             if let Some(&effort) = picked.and_then(|at| picks.get(at)) {
                 log!("browser: new thread effort {}", effort.unwrap_or("default"));
-                let space = crate::command_bar_host::front_space(cx);
+                let space = crate::bar_host::front_space(cx);
                 agents.update(cx, |agents, cx| {
                     agents.set_new_thread_effort(space, effort);
                     cx.notify();
@@ -124,18 +124,18 @@ impl Settings {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let space = crate::command_bar_host::front_space(cx);
+        let space = crate::bar_host::front_space(cx);
         let last = agents.read(cx).composer_last(space);
         let offered = browser::model_menu::offered(agents.read(cx));
         let picked = (last.model()).map(|(cli, id)| (SharedString::from(cli.id()), id.clone()));
-        let (items, picks) = command_bar::model_choices(&offered, picked.as_ref(), false);
+        let (items, picks) = model_menu::model_choices(&offered, picked.as_ref(), false);
         let (settings, agents) = (cx.weak_entity(), agents.clone());
         let picked = Box::new(move |picked: Option<usize>, cx: &mut App| {
             match picked.and_then(|at| picks.get(at)).cloned() {
                 Some(ModelPick::Model(id, model)) => {
                     if let Some(cli) = Cli::from_id(&id) {
                         log!("browser: new thread model {}", cli.id());
-                        let space = crate::command_bar_host::front_space(cx);
+                        let space = crate::bar_host::front_space(cx);
                         agents.update(cx, |agents, cx| {
                             let last = agents.composer_last(space);
                             agents.remember_composer(space, last.tier, Some((cli, model)));

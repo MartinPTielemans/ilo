@@ -76,7 +76,6 @@ mod edge_cursor_tests;
 mod edge_knot;
 #[cfg(test)]
 mod edge_knot_tests;
-mod empty;
 mod export;
 mod extensions;
 mod favorites;
@@ -207,7 +206,6 @@ pub use commands::{
 pub use display_face::{display_text, display_text_weighted};
 pub use drag::{WindowDragEnd, dropped_urls};
 pub use drm_note::{Elsewhere, PlayReady};
-pub use empty::field_typed;
 pub use extensions::{
     Extension, ExtensionAction, ExtensionCommand, menu_item as extension_menu_item,
     pin_menu_item as extension_pin_menu_item,
@@ -1137,14 +1135,6 @@ pub struct Shell {
     closing: Vec<Closing>,
     clearing: Vec<u64>,
     new_tab: bool,
-    empty_since: Option<Instant>,
-    bar_over_card: bool,
-    card_back: Option<Instant>,
-    empty_settled: bool,
-    welcome: bool,
-    resting: Option<empty::composer::Resting>,
-    in_hint: bool,
-    hint_keys: Option<gpui::Subscription>,
     press_closed_bar: bool,
     bar_follows: bool,
     edit_url_waits: Option<String>,
@@ -1494,14 +1484,6 @@ impl Shell {
             closing: Vec::new(),
             clearing: Vec::new(),
             new_tab: false,
-            empty_since: None,
-            bar_over_card: false,
-            card_back: None,
-            empty_settled: false,
-            welcome: false,
-            resting: None,
-            in_hint: false,
-            hint_keys: None,
             press_closed_bar: false,
             bar_follows: false,
             edit_url_waits: None,
@@ -2777,7 +2759,6 @@ impl Shell {
                 && self.browser.command_bar_tab_shown(tab, cx)
         };
         self.set_new_tab(new_tab, cx);
-        self.set_bar_over_card(new_tab, cx);
         self.adding_pane = None;
         self.link_tab_changed(cx);
         self.note_hang(cx);
@@ -2816,9 +2797,7 @@ impl Shell {
     }
 
     pub fn command_bar_dismissed(&mut self, cx: &mut Context<Self>) {
-        self.drop_hint();
         self.field_let_go(cx);
-        self.set_bar_over_card(false, cx);
         self.set_new_tab(false, cx);
         if self.adding_pane.take().is_some() {
             self.lay_out_page(cx);
@@ -3298,7 +3277,6 @@ impl Shell {
         let sidebar = !self.page_fullscreen && self.library.is_none();
         if sidebar && below_rows {
             self.run(Command::NewTab, "sidebar", cx);
-        } else if self.empty_card_hit(at) {
         } else if cfg!(any(target_os = "linux", target_os = "windows")) {
             self.browser.press_window_button(WindowButton::Zoom, cx);
         } else {
@@ -3796,7 +3774,6 @@ impl Render for Shell {
         self.step_clear(window, cx);
         self.step_pinned_turn(window);
         self.step_split_folds(window, cx);
-        self.step_empty(window, cx);
         self.step_crash_cards(window);
         self.step_little(window, cx);
         self.step_content_scale(window, cx);
@@ -3862,55 +3839,9 @@ impl Render for Shell {
         if self.window_button_geometry.is_none() && window_buttons {
             self.window_button_geometry = self.browser.window_button_geometry(cx);
         }
-        let library = self.library.is_some() && !self.page_fullscreen;
-        let buttons = self.library_buttons() && !window.is_fullscreen();
-        let opacity = self.sidebar_opacity();
-        let library = library.then(|| self.library_panel(buttons, opacity, cx));
-        let (under, over) = match self.section {
-            Section::Spaces => (None, library),
-            _ => (library, None),
-        };
-        let width = self.width();
-        let sidebar_left = (card_left - width).min(0.);
-        let sidebar_left = match self.right {
-            true => f32::from(self.viewport.width) - width - sidebar_left,
-            false => sidebar_left,
-        };
-        let sidebar_shown = !self.page_fullscreen
-            && opacity > 0.
-            && (!self.sidebar_hidden || self.sidebar_motion.is_some());
-        let sidebar = sidebar_shown.then(|| {
-            let scale = self.sidebar_scale();
-            let shift = self.sidebar_shift();
-            let origin = point(
-                px(self.from_side(width + RECEDE_X) + shift),
-                self.viewport.height / 2.,
-            );
-            let sidebar = self
-                .sidebar(cx)
-                .left(px(sidebar_left))
-                .child(self.hover_listener(cx));
-            let sidebar = self.with_keys(sidebar, cx);
-            let buttons = self.sidebar_buttons() && !window.is_fullscreen();
-            let buttons = buttons.then(|| self.window_buttons(self.viewport.width, cx));
-            let receding = div()
-                .absolute()
-                .top_0()
-                .left(px(shift))
-                .size_full()
-                .opacity(opacity);
-            scaled(receding.child(sidebar).children(buttons), scale, origin)
-        });
-        let docked = sidebar_shown
-            && !self.sidebar_hidden
-            && self.sidebar_motion.is_none()
-            && self.library.is_none();
-        let dragging = self.drag.is_some() || self.swipe.is_some() || cx.has_active_drag();
-        let edge = (docked && !dragging).then(|| self.sidebar_edge(false, cx));
         let own_buttons = self
             .draws_own_window_buttons()
             .then(|| self.window_buttons(self.viewport.width, cx));
-        let empty_card = self.empty_card(window, cx);
         self.breath.arm(cx);
         div()
             .id("shell")
@@ -3919,14 +3850,6 @@ impl Render for Shell {
             })
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus_handle)
-            .on_action(cx.listener(|shell, _: &sidebar_keys::TabIn, window, cx| {
-                shell.tab_in(false, window, cx)
-            }))
-            .on_action(
-                cx.listener(|shell, _: &sidebar_keys::BackTabIn, window, cx| {
-                    shell.tab_in(true, window, cx)
-                }),
-            )
             .on_action(cx.listener(|shell, _: &crate::text_input::Undo, _, cx| {
                 shell.undo(cx);
             }))
@@ -3987,19 +3910,12 @@ impl Render for Shell {
                             .flatten(),
                     )
                     .children(self.picture_element(cx))
-                    .children(empty_card)
                     .children(self.crash_cards(self.page_frame(self.viewport).0, cx))
                     .children(self.pane_gaps(cx))
                     .children(self.pane_handles(cx))
                     .children(self.side_panel(cx))
-                    .children(under)
-                    .children(sidebar)
-                    .children(over)
-                    .children(edge)
                     .children(own_buttons)
-                    .child(self.scroll_listener(true, cx))
                     .child(self.navigate_listener(cx))
-                    .children(self.reveal_edge(cx))
                     .children(self.resize_bands(cx)),
             )
     }

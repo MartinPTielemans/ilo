@@ -12766,7 +12766,7 @@ mod tasks {
         assert_eq!(crate::menu::described(&items), "Heron (checked)");
         assert_eq!(items[0].spoken.as_deref(), Some("Heron Labs Heron"));
         assert_eq!(model_name(&heron, &Models::default(), ""), "Heron");
-        use crate::command_bar::{effort_choices, effort_words};
+        use crate::model_menu::{effort_choices, effort_words};
         let default = heron.effort_default(&model_name(&heron, &models, ""));
         assert_eq!(default, Some("thorough"));
         assert_eq!(heron.effort_default("Wade 2"), Some("brisk"));

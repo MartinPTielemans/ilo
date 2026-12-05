@@ -270,15 +270,6 @@ fn opened_on_a_page(
     });
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
-    let field_focused = cx.update(|window, cx| {
-        let resting = shell
-            .read(cx)
-            .resting
-            .as_ref()
-            .expect("no field on the empty card");
-        resting.bar.read(cx).field_focus(cx).is_focused(window)
-    });
-    assert!(field_focused, "the empty card's field has no keyboard");
     (shell, cx, host)
 }
 
@@ -300,7 +291,6 @@ fn page_heard(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 fn after_the_empty_cards_field_goes_cmd_left_with_the_ui_goes_back(cx: &mut TestAppContext) {
     let (shell, cx, host) = opened_on_a_page(cx);
     page_heard(&shell, cx);
-    assert!(shell.read_with(cx, |shell, _| shell.resting.is_none()));
     host.take();
     cx.simulate_click(button(FORWARD_X), Modifiers::none());
     cx.simulate_keystrokes("cmd-left");
@@ -314,7 +304,6 @@ fn the_field_going_leaves_the_page_its_keyboard(cx: &mut TestAppContext) {
     shell.update_in(cx, |shell, window, cx| shell.page_took_keyboard(window, cx));
     host.take();
     page_heard(&shell, cx);
-    assert!(shell.read_with(cx, |shell, _| shell.resting.is_none()));
     let moves = calls(&host);
     let moves: Vec<&String> = (moves.iter())
         .filter(|call| call.starts_with("focus") || call.contains("keyboard"))

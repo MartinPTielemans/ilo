@@ -1543,15 +1543,6 @@ impl Shell {
         }
     }
 
-    pub(super) fn space_swatch(&self, space: u64) -> Swatch {
-        let color = self
-            .spaces
-            .iter()
-            .find(|each| each.id == space)
-            .and_then(|each| each.color);
-        self.swatch_of(self.theme_of(space), color)
-    }
-
     pub(super) fn swatch_of(&self, theme: Option<Theme>, color: Option<u32>) -> Swatch {
         let tone = self.tone_with(theme.as_ref());
         let theme = theme.map(|theme| theme.shown(tone == Tone::Dark));
@@ -2261,7 +2252,9 @@ mod tests {
             .map(|entry| (entry.title.as_ref(), entry.swatch.is_some()))
             .collect();
         assert_eq!(swatches, [("Work", true), ("New Space…", false)]);
-        let work = shell.read_with(cx, |shell, _| shell.space_swatch(shell.space));
+        let work = shell.read_with(cx, |shell, _| {
+            shell.swatch_of(shell.theme_of(shell.space), None)
+        });
         assert_eq!(entries[move_to + 1].swatch, Some(work));
     }
 

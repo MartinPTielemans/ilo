@@ -187,7 +187,7 @@ impl Popup {
             Popup::Model(_) => browser::agents::task::MODEL.into(),
             Popup::NewThreadAccess | Popup::OthersAccess => browser::agents::tier::ACCESS.into(),
             Popup::NewThreadModel => browser::agents::task::MODEL.into(),
-            Popup::NewThreadEffort => browser::command_bar::EFFORT_NAME.into(),
+            Popup::NewThreadEffort => browser::model_menu::EFFORT_NAME.into(),
             Popup::PageZoom => "Page zoom".into(),
         }
     }
@@ -1083,60 +1083,6 @@ fn view(cx: &mut App) -> Entity<Settings> {
     view
 }
 
-pub fn index() -> Option<Rc<Vec<Entry>>> {
-    INDEX.with_borrow(Clone::clone)
-}
-
-pub fn index_later(cx: &mut App) {
-    if !INDEX_AFTER_LAUNCH.get() || INDEXING.replace(true) {
-        return;
-    }
-    cx.spawn(async move |cx| {
-        cx.update(|cx| {
-            INDEXING.set(false);
-            if browser::command_bar::is_open(cx) {
-                INDEX_WANTED.set(true);
-                return;
-            }
-            build_index(cx);
-        })
-    })
-    .detach();
-}
-
-pub fn bar_hidden() {
-    if INDEX_WANTED.take() {
-        crate::browser_windows::update_app_later(index_later);
-    }
-}
-
-fn build_index(cx: &mut App) {
-    let started = Instant::now();
-    let entries = gpui::with_scratch_element_arena(|| {
-        view(cx).update(cx, |settings, cx| {
-            settings.searched_rows(settings.look.on, &|_| true, cx).0
-        })
-    });
-    log!(
-        "browser: settings index {} rows in {:.1} ms",
-        entries.len(),
-        started.elapsed().as_secs_f64() * 1000.
-    );
-    INDEX.set(Some(Rc::new(entries)));
-}
-
-thread_local! {
-    static INDEX: RefCell<Option<Rc<Vec<Entry>>>> = const { RefCell::new(None) };
-    static INDEXING: Cell<bool> = const { Cell::new(false) };
-    static INDEX_WANTED: Cell<bool> = const { Cell::new(false) };
-    static INDEX_AFTER_LAUNCH: Cell<bool> = const { Cell::new(false) };
-}
-
-pub fn index_after_launch(cx: &mut App) {
-    INDEX_AFTER_LAUNCH.set(true);
-    index_later(cx);
-}
-
 pub fn show_row(section: Section, row: SharedString, cx: &mut App) {
     cx.defer(move |cx| {
         show_now(cx);
@@ -1152,7 +1098,6 @@ pub fn show_row(section: Section, row: SharedString, cx: &mut App) {
 }
 
 pub fn refresh(cx: &mut App) {
-    index_later(cx);
     if let Some(window) = cx.try_global::<SettingsWindow>().map(|settings| settings.0) {
         window.update(cx, |_, _, cx| cx.notify()).ok();
     }
@@ -1231,7 +1176,6 @@ fn windows_close_button(base: Rgba, at: gpui::Canvas<()>, a11y: bool) -> AnyElem
 
 fn hide(cx: &mut App) {
     log!("browser: settings hidden");
-    index_later(cx);
     unsafe { platform::host_hide_settings() };
     cx.defer(|cx| {
         if let Some(window) = cx.try_global::<SettingsWindow>().map(|settings| settings.0) {
@@ -3780,7 +3724,7 @@ impl Settings {
         let tier = agents.read(cx).others_start();
         let agents = agents.clone();
         let choose = cx.listener(move |settings, _, window, cx| {
-            let (tiers, items) = browser::command_bar::level_choices(tier);
+            let (tiers, items) = browser::model_menu::level_choices(tier);
             let (settings_, agents) = (cx.weak_entity(), agents.clone());
             let picked = Box::new(move |picked: Option<usize>, cx: &mut App| {
                 if let Some(&tier) = picked.and_then(|at| tiers.get(at)) {

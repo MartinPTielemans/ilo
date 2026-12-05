@@ -571,8 +571,6 @@ fn the_chrome_has_no_warm_grey_and_no_colour_but_amber() {
 }
 
 const ONE_LOOK: &[&str] = &[
-    "command_bar.rs",
-    "command_bar/choices.rs",
     "tab_switcher.rs",
     "settings.rs",
     "settings_card.rs",

@@ -1065,7 +1065,6 @@ pub fn bind_keys(cx: &mut App) {
     translate::bind(cx);
     boost::bind(cx);
     sidebar_keys::bind(cx);
-    super::empty::recents::bind(cx);
     super::library::keys::bind(cx);
 }
 
@@ -1108,7 +1107,6 @@ impl Shell {
         self.set_new_tab(false, cx);
         let tab = self.field_tab();
         let editing = (tab != 0).then(|| (tab, self.url(tab)));
-        self.set_bar_over_card(editing.is_none(), cx);
         let field = match self.little_field_bounds(cx) {
             Some(title) if from == "little bar" => Some(title),
             Some(_) => {
@@ -1185,12 +1183,6 @@ impl Shell {
         if matches!(command, Command::Stop) && key && self.escape_unused(cx) {
             return;
         }
-        let to_field =
-            matches!(command, Command::NewTab | Command::EditUrl) && from != "start again";
-        if to_field && self.keys_to_resting(cx) {
-            self.leave_keys("new tab", cx);
-            return;
-        }
         if matches!(
             command,
             Command::NewTab | Command::SearchTabs | Command::EditUrl | Command::AddSplit
@@ -1202,7 +1194,6 @@ impl Shell {
             Command::NewTab => {
                 self.leave_keys("new tab", cx);
                 self.set_new_tab(true, cx);
-                self.set_bar_over_card(true, cx);
                 let shown = self.shown_urls();
                 return self
                     .browser
@@ -1210,7 +1201,6 @@ impl Shell {
             }
             Command::SearchTabs => {
                 self.set_new_tab(false, cx);
-                self.set_bar_over_card(true, cx);
                 return self.browser.search_tabs(self.open_tabs(cx), cx);
             }
             Command::EditUrl if self.field_tab() != 0 && !self.tab_open(self.field_tab()) => {

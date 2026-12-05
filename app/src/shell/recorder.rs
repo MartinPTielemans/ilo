@@ -19,8 +19,6 @@ use super::{
     ShownPageDialog, browser::WindowButton,
 };
 
-mod resting_bar;
-
 pub(crate) fn shell_main_while_active(
     browser: Rc<dyn Browser>,
     cx: &mut TestAppContext,
@@ -1848,21 +1846,6 @@ impl Browser for Recorder {
 
     fn shown_now(&self) -> u64 {
         self.shown_now.get()
-    }
-
-    fn command_bar_in_place(
-        &self,
-        window: &mut gpui::Window,
-        cx: &mut App,
-    ) -> gpui::Entity<crate::command_bar::CommandBar> {
-        self.record("command bar in place".into());
-        let host = resting_bar::RestingBar {
-            asked: self.resting.clone(),
-            unlearned: self.unlearned.clone(),
-            private: self.private_bar.clone(),
-            files: self.files.clone(),
-        };
-        crate::command_bar::in_place(Rc::new(host), window, cx)
     }
 
     fn files_available(&self, _: &App) -> bool {

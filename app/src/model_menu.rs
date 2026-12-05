@@ -1,5 +1,6 @@
 use gpui::SharedString;
 
+use crate::agents::tier::Tier;
 use crate::shell::{MakerMark, MenuEntry};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -262,6 +263,90 @@ pub(crate) const SIGN_IN: &str = "Sign In";
 const SETTINGS: &str = "Settings";
 const SEARCH_MODELS: &str = "Search models";
 
+pub const NEVER_GETS: &str =
+    "A thread never gets passwords or cookies, and sees your open tabs only as titles and sites.";
+
+pub fn level_choices(current: Tier) -> (Vec<Tier>, Vec<MenuEntry>) {
+    let tiers: Vec<Tier> = Tier::ALL.to_vec();
+    let mut items: Vec<MenuEntry> = (tiers.iter())
+        .map(|&tier| MenuEntry {
+            checked: tier == current,
+            ..MenuEntry::named(tier.label(), true)
+        })
+        .collect();
+    items.push(MenuEntry::line());
+    items.push(MenuEntry::named(NEVER_GETS, false));
+    (tiers, items)
+}
+
+pub fn effort_choices(
+    levels: &[&'static str],
+    default: Option<&'static str>,
+    picked: Option<&'static str>,
+) -> (Vec<Option<&'static str>>, Vec<MenuEntry>) {
+    let default = default.filter(|level| levels.contains(level));
+    let checked = picked.filter(|level| levels.contains(level)).or(default);
+    let picks = (levels.iter())
+        .map(|&level| {
+            let back = match default {
+                Some(_) => default,
+                None => checked,
+            };
+            Some(level).filter(|_| Some(level) != back)
+        })
+        .collect();
+    let items = (levels.iter())
+        .map(|&level| MenuEntry {
+            checked: checked == Some(level),
+            ..MenuEntry::named(effort_name(level), true)
+        })
+        .collect();
+    (picks, items)
+}
+
+pub fn effort_words(
+    levels: &[&'static str],
+    default: Option<&'static str>,
+    picked: Option<&'static str>,
+) -> String {
+    match (picked.or(default)).filter(|level| levels.contains(level)) {
+        Some(level) => effort_name(level),
+        None => EFFORT_NAME.into(),
+    }
+}
+
+pub const EFFORT_NAME: &str = "Effort";
+
+pub fn efforts_of(id: &str) -> &'static [&'static str] {
+    crate::agents::provider::caps(id).map_or(&[], |caps| caps.efforts)
+}
+
+pub fn effort_default_on(agent: &TaskAgent, model: &str) -> Option<&'static str> {
+    let id = match model.is_empty() {
+        true => agent.default_id.as_deref()?,
+        false => model,
+    };
+    let (_, name) = agent.models.iter().find(|(each, _)| each == id)?;
+    crate::agents::provider::caps(&agent.id)?.effort_default(name)
+}
+
+pub fn effort_name(level: &str) -> String {
+    match level {
+        "low" => "Low".into(),
+        "medium" => "Medium".into(),
+        "high" => "High".into(),
+        "xhigh" => "Extra high".into(),
+        "max" => "Max".into(),
+        level => {
+            let mut chars = level.chars();
+            (chars.next().into_iter())
+                .flat_map(char::to_uppercase)
+                .chain(chars)
+                .collect()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -284,5 +369,74 @@ mod tests {
         }
         assert_eq!(mark(&agent("someone-else")), None);
         assert!(caps("someone-else").is_none());
+    }
+
+    fn settings_effort_is_the_composers_effort_menu() {
+        let levels = crate::agents::runner::Cli::Claude.efforts();
+        let (picks, items) = effort_choices(levels, None, Some("max"));
+        assert_eq!(
+            picks,
+            levels
+                .iter()
+                .map(|level| Some(*level).filter(|level| *level != "max"))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(items[0].title.as_ref(), "Low");
+        let checked: Vec<_> = (picks.iter().zip(&items))
+            .filter(|(_, item)| item.checked)
+            .map(|(pick, _)| *pick)
+            .collect();
+        assert_eq!(checked, [None]);
+        let (picks, items) = effort_choices(levels, Some("medium"), Some("max"));
+        assert_eq!(picks[1], None);
+        assert!(items[4].checked && !items[1].checked);
+        assert_eq!(picks[4], Some("max"));
+        assert!(
+            effort_choices(
+                crate::agents::runner::Cli::Codex.efforts(),
+                None,
+                Some("max")
+            )
+            .0
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_level_with_no_word_is_the_programs_own_capitalised() {
+        assert_eq!(effort_name("xhigh"), "Extra high");
+        assert_eq!(effort_name("ultra"), "Ultra");
+    }
+
+    #[test]
+    fn settings_access_is_the_composers_level_menu() {
+        for current in [Tier::Look, Tier::default(), Tier::Full] {
+            let (offered, items) = level_choices(current);
+            assert_eq!(offered, Tier::ALL);
+            for (at, tier) in offered.iter().enumerate() {
+                assert_eq!(items[at].title.as_ref(), tier.label());
+                assert_eq!(items[at].checked, *tier == current);
+            }
+        }
+    }
+
+    #[test]
+    fn a_models_effort_default_is_its_own_or_the_agents_default() {
+        let claude = TaskAgent {
+            id: "claude".into(),
+            name: "claude".into(),
+            default_id: Some("opus".into()),
+            models: [
+                ("opus", "Opus 5.5"),
+                ("legacy", "Opus 4.7"),
+                ("old", "Haiku 4.5"),
+            ]
+            .map(|(id, name)| (id.to_string(), name.to_string()))
+            .to_vec(),
+            ..TaskAgent::default()
+        };
+        assert_eq!(effort_default_on(&claude, ""), Some("medium"));
+        assert_eq!(effort_default_on(&claude, "legacy"), Some("xhigh"));
+        assert_eq!(effort_default_on(&claude, "old"), None);
     }
 }

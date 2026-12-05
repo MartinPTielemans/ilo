@@ -397,7 +397,6 @@ pub(crate) fn open_window_as(
                 }
                 cx.update(overlays_now);
                 cx.update(agents_core::start);
-                cx.update(crate::settings::index_after_launch)
             })
             .detach();
         }
@@ -565,7 +564,7 @@ pub(crate) fn finish_opening(
     #[cfg(target_os = "linux")]
     reduce_motion::watch(cx);
     if let Some(view) = woven2::open_modal(cx) {
-        make_room(view, command_bar::ROOM);
+        make_room(view, Level::Popover);
     }
     use browser::lazy_window::when_asked;
     when_asked::<folder_preview::FolderPreview>(

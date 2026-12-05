@@ -826,7 +826,6 @@ fn start_reading(now: bool, cx: &mut App) {
             .collect();
         browser::shell::send_agents(archived, waiting, &shells, cx);
         browser::shell::send_past_stand_ins(&stood, &shells, cx);
-        browser::command_bar::task_agents_changed(cx);
     })
     .detach();
     if now {

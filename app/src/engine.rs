@@ -1897,52 +1897,9 @@ impl Browser for Engine {
         field: Option<Bounds<Pixels>>,
         cx: &mut App,
     ) {
+        _ = (shown, tabs, field);
         let window = self.window;
-        with_overlays(
-            move |cx| match crate::woven2::field(window, editing.clone(), cx) {
-                true => {}
-                false => command_bar::show(editing, shown, tabs, field, cx),
-            },
-            cx,
-        );
-    }
-
-    fn command_bar_in(
-        &self,
-        editing: Option<(u64, SharedString)>,
-        shown: Vec<SharedString>,
-        tabs: Vec<BarTab>,
-        bar: Bounds<Pixels>,
-        cx: &mut App,
-    ) {
-        with_overlays(
-            move |cx| command_bar::show_in(editing, shown, tabs, bar, cx),
-            cx,
-        );
-    }
-
-    fn spaces_menu(&self, spaces: Vec<shell::BarSpace>, bar: Bounds<Pixels>, cx: &mut App) {
-        with_overlays(move |cx| command_bar::show_spaces(spaces, bar, cx), cx);
-    }
-
-    fn search_tabs(&self, tabs: Vec<BarTab>, cx: &mut App) {
-        with_overlays(move |cx| command_bar::show_tabs(tabs, cx), cx);
-    }
-
-    fn when_bar_drawn(&self, then: Box<dyn FnOnce(&mut App)>, cx: &mut App) -> bool {
-        command_bar::when_drawn(then, cx)
-    }
-
-    fn command_bar_open(&self, cx: &App) -> bool {
-        command_bar::is_open(cx)
-    }
-
-    fn command_bar_in_place(
-        &self,
-        window: &mut gpui::Window,
-        cx: &mut App,
-    ) -> gpui::Entity<command_bar::CommandBar> {
-        command_bar::in_place(Rc::new(command_bar_host::Bar), window, cx)
+        with_overlays(move |cx| _ = crate::woven2::field(window, editing, cx), cx);
     }
 
     fn files_available(&self, _: &App) -> bool {
@@ -1967,18 +1924,6 @@ impl Browser for Engine {
         return Some(unsafe { !bc::bc_window_keyboard_is_ui(self.window) });
         #[cfg(not(target_os = "linux"))]
         None
-    }
-
-    fn command_bar_follows(&self, tabs: Vec<BarTab>, open_tabs: Vec<BarTab>, cx: &mut App) -> bool {
-        self.window == front().0 && command_bar::space_shown(tabs, open_tabs, cx)
-    }
-
-    fn command_bar_tab_shown(&self, tab: u64, cx: &mut App) -> bool {
-        self.window == front().0 && command_bar::tab_shown(tab, cx)
-    }
-
-    fn split_bar(&self, with: u64, pane: Bounds<Pixels>, card: Bounds<Pixels>, cx: &mut App) {
-        with_overlays(move |cx| command_bar::show_split(with, pane, card, cx), cx);
     }
 
     fn find(&self, tab: u64, cx: &mut App) {

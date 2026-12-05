@@ -6,12 +6,12 @@ use gpui::{
 };
 
 use super::{
-    SECONDARY, SPEAKER_DRAWN, SPEAKER_GAP, SPEAKER_SIZE, Shell, TITLE, Trouble,
-    empty::FADE,
-    fade_at,
+    SECONDARY, SPEAKER_DRAWN, SPEAKER_GAP, SPEAKER_SIZE, Shell, TITLE, Trouble, fade_at,
     panes::pane_frames,
     permission::{BUTTONS_TOP, card_button, card_listener},
 };
+
+const FADE: f32 = 0.1;
 
 pub(super) const STOPPED: &str = "This page stopped";
 pub const RELOAD: &str = "Reload";

@@ -61,11 +61,6 @@ pub fn display_text_weighted(
         .child(text.into())
 }
 
-pub(super) fn cap_top(size: f32, line: f32) -> f32 {
-    let (ascent, descent, cap) = (size, 0.26 * size, 0.7 * size);
-    (line - ascent - descent) / 2. + ascent - cap
-}
-
 #[cfg(test)]
 mod tests {
     use gpui::{FontWeight, TestAppContext};

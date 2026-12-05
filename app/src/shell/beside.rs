@@ -180,9 +180,7 @@ mod tests {
     };
 
     use super::AtRest;
-    use crate::shell::{
-        PLATE_INSET, Shell, TILE_HEIGHT, URL_FIELD_HEIGHT, URL_FIELD_TOP, recorder::Recorder,
-    };
+    use crate::shell::{Shell, TILE_HEIGHT, recorder::Recorder};
 
     fn sliding_back(
         cx: &mut TestAppContext,
@@ -277,24 +275,5 @@ mod tests {
         let calls = host.take();
         assert!(calls.contains(&"select 10".to_string()), "{calls:?}");
         assert!(!calls.contains(&"select 11".to_string()), "{calls:?}");
-    }
-
-    #[gpui::test]
-    fn a_click_while_spaces_slide_opens_the_url_field_at_rest(cx: &mut TestAppContext) {
-        let (shell, host, cx) = sliding_back(cx);
-        let at = shell.read_with(cx, |shell, _| {
-            point(
-                shell.width() - PLATE_INSET - 8.,
-                URL_FIELD_TOP + URL_FIELD_HEIGHT / 2.,
-            )
-        });
-        slide_until(&shell, cx, at, AtRest::Field, None);
-        host.command_bars.borrow_mut().clear();
-        click_mid_slide(&shell, cx, at);
-        assert!(
-            cx.update(|window, cx| shell.read(cx).field_asked(window, cx)),
-            "the click mid-slide wasn't the shown Space's field's"
-        );
-        assert!(host.command_bars.borrow().is_empty());
     }
 }

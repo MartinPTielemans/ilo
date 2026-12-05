@@ -1,10 +1,11 @@
 use std::time::Instant;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
-use crate::command_bar::PLACEHOLDER_TEXT;
 use crate::elevation::Level;
 use crate::palette::Ground;
 use crate::site_controls::Place;
+
+const PLACEHOLDER_TEXT: &str = "Search or enter address";
 
 use gpui::{
     App, Bounds, ClickEvent, Context, DispatchPhase, Div, Hsla, MouseButton, MouseDownEvent,
@@ -522,9 +523,8 @@ impl Shell {
             .rounded(px(NAV_RADIUS))
     }
 
-    pub(super) fn url_field_words(&self, url: &str, cx: &App) -> (SharedString, Hsla) {
-        let shown = self.empty_opacity(cx.background_executor().now());
-        self.url_words(self.field_tab(), url, shown)
+    pub(super) fn url_field_words(&self, url: &str, _: &App) -> (SharedString, Hsla) {
+        self.url_words(self.field_tab(), url, 1.)
     }
 
     pub(super) fn url_words(&self, tab: u64, url: &str, shown: f32) -> (SharedString, Hsla) {

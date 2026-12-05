@@ -473,7 +473,7 @@ pub(crate) unsafe extern "C" fn page_favicon(
         let png = unsafe { std::slice::from_raw_parts(png, size) }.to_vec();
         Arc::new(Image::from_bytes(ImageFormat::Png, png))
     });
-    update_app(|cx| command_bar::page_favicon(&url, favicon.clone(), cx));
+
     update_shells(|shell, cx| shell.set_page_favicon(url.clone().into(), favicon.clone(), cx));
 }
 

@@ -533,7 +533,7 @@ mod tests {
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
         assert!(
-            cx.update(|window, cx| shell.read(cx).field_asked(window, cx)),
+            shell.read_with(cx, |shell, _| shell.new_tab),
             "return opened no new tab"
         );
         assert_eq!(ringed(&shell, cx), (None, None));
@@ -576,7 +576,7 @@ mod tests {
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
         assert!(
-            cx.update(|window, cx| shell.read(cx).field_asked(window, cx)),
+            shell.read_with(cx, |shell, _| shell.new_tab),
             "return opened no new tab"
         );
         assert_eq!(ringed(&shell, cx), (None, None));

@@ -121,10 +121,6 @@ impl Swaps {
         }
     }
 
-    pub(super) fn end(&mut self, what: Swapped) {
-        self.0.retain(|swap| swap.what != what);
-    }
-
     pub(super) fn changing(&self, what: Swapped) -> bool {
         self.0.iter().any(|swap| swap.what == what)
     }

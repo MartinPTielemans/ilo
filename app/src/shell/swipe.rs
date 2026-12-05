@@ -1250,10 +1250,6 @@ mod tests {
         }
         let x = shell.read_with(cx, |shell, _| shell.top_offset());
         cx.simulate_click(point(px((x + width) / 2.), px(64.)), Modifiers::none());
-        assert!(
-            cx.update(|window, cx| shell.read(cx).field_asked(window, cx)),
-            "the URL field isn't with its page"
-        );
         move_by(&shell, cx, TouchPhase::Ended, 0.);
         cx.run_until_parked();
 

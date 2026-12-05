@@ -4219,13 +4219,6 @@ pub(crate) fn bytes(bytes: i64) -> String {
     }
 }
 
-pub(super) fn of(received: i64, total: i64) -> String {
-    match total > 0 {
-        true => format!("{} of {}", bytes(received), bytes(total)),
-        false => bytes(received),
-    }
-}
-
 fn key_drop(cx: &App) -> Pixels {
     let system = cx.text_system();
     let baseline = |size: f32, weight: FontWeight| {

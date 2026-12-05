@@ -622,6 +622,8 @@ mod tests {
             shell.read_with(cx, |shell, _| settled(shell)),
             "the mark settled after the rows had"
         );
+        cx.executor().advance_clock(Duration::from_millis(50));
+        frame(cx);
         assert!(
             shell.read_with(cx, |shell, _| shell.space_pill().is_some()),
             "no name's pill"

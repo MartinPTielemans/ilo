@@ -138,17 +138,6 @@ mod tests {
         (shell, cx, host)
     }
 
-    fn in_field(shell: &Entity<Shell>, cx: &mut VisualTestContext, host: &Recorder) -> bool {
-        assert!(
-            host.command_bars.take().is_empty(),
-            "the new window opened the floating bar over its field"
-        );
-        cx.update(|window, cx| {
-            let resting = shell.read(cx).resting.as_ref().expect("no field");
-            resting.bar.read(cx).field_focus(cx).is_focused(window)
-        })
-    }
-
     fn leave(cx: &mut VisualTestContext) {
         cx.update(|window, cx| window.blur(cx));
     }
@@ -156,57 +145,6 @@ mod tests {
     fn frame(cx: &mut VisualTestContext) {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
-    }
-
-    #[gpui::test]
-    fn a_new_window_puts_the_caret_in_its_field_once_its_drawn(cx: &mut TestAppContext) {
-        let (shell, cx, host) = window(cx);
-        shell.update(cx, |shell, _| {
-            shell.open_bar_when_shown(Instant::now(), false, false)
-        });
-        frame(cx);
-        assert!(in_field(&shell, cx, &host), "the caret isn't in the field");
-        assert!(
-            shell.read_with(cx, |shell, _| !shell.new_tab),
-            "New Tab took the bar's plate"
-        );
-        leave(cx);
-        frame(cx);
-        assert!(
-            !in_field(&shell, cx, &host),
-            "the field took the caret again on the next frame"
-        );
-    }
-
-    #[gpui::test]
-    fn a_new_window_left_before_its_field_takes_the_caret_on_coming_back(cx: &mut TestAppContext) {
-        let (shell, cx, host) = window(cx);
-        shell.update(cx, |shell, cx| {
-            shell.open_bar_when_shown(Instant::now(), false, false);
-            shell.set_window_main(false, cx);
-        });
-        for _ in 0..2 {
-            frame(cx);
-        }
-        assert!(
-            !in_field(&shell, cx, &host),
-            "the field took the keys of a window the user had left"
-        );
-        shell.update(cx, |shell, cx| shell.set_window_main(true, cx));
-        frame(cx);
-        assert!(
-            in_field(&shell, cx, &host),
-            "the caret wasn't in the field as the user came back"
-        );
-        leave(cx);
-        shell.update(cx, |shell, cx| shell.set_window_main(false, cx));
-        frame(cx);
-        shell.update(cx, |shell, cx| shell.set_window_main(true, cx));
-        frame(cx);
-        assert!(
-            !in_field(&shell, cx, &host),
-            "the field took the caret again on another return"
-        );
     }
 
     #[gpui::test]
@@ -232,23 +170,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_new_window_drawn_as_it_came_on_screen_puts_the_caret_in_its_field(
-        cx: &mut TestAppContext,
-    ) {
-        let (shell, cx, host) = window(cx);
-        shell.update(cx, |shell, _| {
-            shell.open_bar_when_shown(Instant::now(), false, true)
-        });
-        for _ in 0..2 {
-            frame(cx);
-        }
-        assert!(
-            in_field(&shell, cx, &host),
-            "the drawn window's caret isn't in its field"
-        );
-    }
-
-    #[gpui::test]
     fn a_window_is_full_screen_for_cmd_n_before_the_shell_hears(cx: &mut TestAppContext) {
         let (shell, cx, host) = window(cx);
         host.full_screen.set(true);
@@ -261,130 +182,5 @@ mod tests {
             shell.read_with(cx, |shell, _| !shell.in_window_full_screen()),
             "the window full screen for a page was full screen of its own"
         );
-    }
-
-    #[gpui::test]
-    fn a_new_window_from_full_screen_goes_full_screen_before_its_field(cx: &mut TestAppContext) {
-        let (shell, cx, host) = window(cx);
-        shell.update(cx, |shell, _| {
-            shell.open_bar_when_shown(Instant::now(), true, false)
-        });
-        frame(cx);
-        assert!(
-            !in_field(&shell, cx, &host),
-            "the field took the caret before the window went full screen"
-        );
-        assert_eq!(
-            host.take()
-                .iter()
-                .filter(|call| *call == "enter full screen")
-                .count(),
-            1,
-            "the window didn't ask once to go full screen"
-        );
-        frame(cx);
-        assert!(
-            !host.take().iter().any(|call| call == "enter full screen"),
-            "it asked again"
-        );
-        shell.update(cx, |shell, cx| shell.set_full_screen(true, cx));
-        frame(cx);
-        assert!(
-            in_field(&shell, cx, &host),
-            "the caret wasn't in the field once it was full screen"
-        );
-    }
-
-    #[gpui::test]
-    fn a_new_window_already_full_screen_puts_the_caret_in_its_field_at_once(
-        cx: &mut TestAppContext,
-    ) {
-        let (shell, cx, host) = window(cx);
-        host.full_screen.set(true);
-        shell.update(cx, |shell, _| {
-            shell.open_bar_when_shown(Instant::now(), true, false)
-        });
-        frame(cx);
-        assert!(
-            in_field(&shell, cx, &host),
-            "the field waited for a full screen the window had"
-        );
-        assert!(
-            shell.read_with(cx, |shell, _| shell.full_screen),
-            "the shell didn't take the full screen the window had"
-        );
-        assert_eq!(
-            (host.take().iter())
-                .filter(|call| *call == "enter full screen")
-                .count(),
-            1,
-            "it didn't ask once whether the window was full screen"
-        );
-    }
-
-    #[gpui::test]
-    fn a_new_window_heard_full_screen_before_its_frame_puts_the_caret_in_its_field_at_once(
-        cx: &mut TestAppContext,
-    ) {
-        let (shell, cx, host) = window(cx);
-        shell.update(cx, |shell, cx| {
-            shell.open_bar_when_shown(Instant::now(), true, false);
-            shell.set_full_screen(true, cx);
-        });
-        frame(cx);
-        assert!(
-            in_field(&shell, cx, &host),
-            "the field waited for a full screen the shell had"
-        );
-        assert!(
-            !host.take().iter().any(|call| call == "enter full screen"),
-            "it asked for a full screen it had"
-        );
-        assert!(
-            shell.read_with(cx, |shell, _| shell.full_screen && shell.opening.is_none()),
-            "the shell lost the full screen or kept waiting"
-        );
-    }
-
-    #[gpui::test]
-    fn the_empty_card_draws_nothing_under_the_bar(cx: &mut TestAppContext) {
-        use crate::shell::{Command, empty::FADE};
-        use std::time::Duration;
-        let (shell, cx, _) = window(cx);
-        shell.update(cx, |shell, cx| shell.set_welcome(cx));
-        let later = |cx: &mut VisualTestContext| cx.executor().now() + Duration::from_secs(1);
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-        let shown = |cx: &mut VisualTestContext| {
-            let at = later(cx);
-            shell.read_with(cx, |shell, _| shell.card_opacity(at))
-        };
-        assert!(shown(cx) > 0.99, "the empty card didn't show");
-        for opens in [Command::NewTab, Command::EditUrl] {
-            shell.update(cx, |shell, cx| shell.run(opens, "sidebar", cx));
-            assert_eq!(
-                shown(cx),
-                0.,
-                "{opens:?}'s bar left the card's content under it"
-            );
-            let at = later(cx);
-            assert!(
-                shell.read_with(cx, |shell, _| shell.empty_opacity(at)) > 0.99,
-                "the URL field's words went with the card under {opens:?}'s bar"
-            );
-            shell.update(cx, |shell, cx| shell.command_bar_dismissed(cx));
-            let now = cx.executor().now();
-            let back = shell.read_with(cx, |shell, _| shell.card_opacity(now));
-            assert!(
-                back < 0.5,
-                "the card came back at once, not fading in: {back}"
-            );
-            let after = now + Duration::from_secs_f32(FADE * 2.);
-            let faded = shell.read_with(cx, |shell, _| shell.card_opacity(after));
-            assert!(
-                faded > 0.99,
-                "the card didn't come back once the bar had gone"
-            );
-        }
     }
 }

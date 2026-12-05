@@ -1,7 +1,7 @@
 use gpui::{Context, point, px};
 
 use super::{MenuEntry, Shell, SidebarBackup, menus::MenuAction};
-use crate::command_bar;
+use crate::tokens::command_bar;
 
 impl Shell {
     pub fn set_sidebar_backups(
@@ -40,7 +40,7 @@ impl Shell {
             return;
         }
         let left = (f32::from(self.viewport.width) - command_bar::WIDTH).max(0.) / 2.;
-        let top = command_bar::centered_top(f32::from(self.viewport.height));
+        let top = f32::from(self.viewport.height) / 2. - command_bar::ABOVE_MIDDLE;
         self.show_menu(items, point(px(left), px(top)), None, cx);
     }
 

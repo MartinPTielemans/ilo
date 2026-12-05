@@ -25,9 +25,9 @@ use browser::theme::Appearance;
 use browser::widevine::Widevine;
 use browser::window_frames::{self, Frame};
 use browser::{
-    account, boost_editor, capture, command_bar, dialog, elevation::Level, folder_preview,
-    hover_card, launch, launch_picture, link_preview, link_target, log, log_always, log_in, menu,
-    offer, passwords, site_controls, tab_switcher, toast, tooltip, updates, zoom_hud,
+    account, boost_editor, capture, dialog, elevation::Level, folder_preview, hover_card, launch,
+    launch_picture, link_preview, link_target, log, log_always, log_in, menu, offer, passwords,
+    site_controls, tab_switcher, toast, tooltip, updates, zoom_hud,
 };
 use gpui::{
     AnyWindowHandle, App, ApplicationHandle, AsyncApp, Bounds, Context, Focusable, Image,
@@ -172,9 +172,9 @@ mod menu_bar;
 use menu_bar::*;
 mod hosts;
 use hosts::*;
-mod command_bar_host;
+mod bar_host;
 mod needs_you_host;
-use command_bar_host::*;
+use bar_host::*;
 mod link_preview_host;
 use link_preview_host::*;
 mod capture_host;
@@ -187,8 +187,6 @@ use quitting::*;
 mod ad_block_host;
 mod battery_saver_host;
 use battery_saver_host::*;
-mod other_tabs_host;
-use other_tabs_host::*;
 mod translate_host;
 use translate_host::{tab_language, tab_translate_texts};
 mod boosts_host;
@@ -359,8 +357,7 @@ fn restore_spaces(window: bc::bc_id, shell: WindowHandle<Shell>, cx: &mut App) -
         (Some(url), _) => open_tab(window, &url),
         (None, true) if links.is_empty() && notes.is_none() => {
             let browser = shell
-                .update(cx, |shell, _, cx| {
-                    shell.set_welcome(cx);
+                .update(cx, |shell, _, _| {
                     (onboarding.as_deref() != Some("skip")).then(|| shell.browser())
                 })
                 .ok()
@@ -1163,7 +1160,7 @@ fn switches_and_host(given: Vec<String>) -> (Vec<CString>, bc::bc_host) {
         addresses_added: Some(addresses_added),
         battery_saver_changed: Some(battery_saver_changed),
         tab_frozen: Some(tab_frozen),
-        other_tabs_changed: Some(other_tabs_changed),
+        other_tabs_changed: None,
         app_new_window: Some(app_new_window),
         ad_block_use: Some(ad_block_host::ad_block_use),
         ad_block_request: Some(ad_block_host::ad_block_request),
