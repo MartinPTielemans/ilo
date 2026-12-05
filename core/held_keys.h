@@ -26,6 +26,8 @@ bool Holds(bc_id tab, const input::NativeWebKeyboardEvent& event);
 
 void Answered(bc_id tab, const input::NativeWebKeyboardEvent& key, bool used);
 
+bool AnsweredLate(const input::NativeWebKeyboardEvent& key);
+
 void Give(void (*take)(void* context, const bc_key* keys, size_t count), void* context);
 
 }

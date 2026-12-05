@@ -15,6 +15,7 @@
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "browser_core/host.h"
+#include "browser_core/page_answer_rule.h"
 #include "browser_core/tab.h"
 #include "build/build_config.h"
 #include "components/input/native_web_keyboard_event.h"
@@ -49,6 +50,12 @@ struct Key {
 };
 
 void Unclaimed();
+void Heard(const blink::WebInputEvent& event);
+
+page_answer_rule::Key KeyOf(const blink::WebInputEvent& event) {
+  return {.time = event.TimeStamp(),
+          .code = static_cast<const blink::WebKeyboardEvent&>(event).dom_code};
+}
 
 class Answer : public content::RenderWidgetHost::InputEventObserver,
                public content::RenderWidgetHostObserver {
@@ -78,6 +85,7 @@ class Answer : public content::RenderWidgetHost::InputEventObserver,
     if (!Awaits(event)) {
       return;
     }
+    Heard(event);
     acks_.Reset();
     gone_.Reset();
     UnclaimedSoon();
@@ -115,6 +123,9 @@ struct State {
   std::set<int> down;
   Answer answer;
   base::OneShotTimer timer;
+  std::optional<input::NativeWebKeyboardEvent> asked;
+  page_answer_rule::Wait wait;
+  base::OneShotTimer silent;
 };
 
 Asking g_asking;
@@ -135,6 +146,9 @@ void HoldComposition(bc_id tab, bool hold, bool claimed) {
 std::pair<bc_id, std::vector<input::NativeWebKeyboardEvent>> End(bool claimed) {
   State& held = Held();
   held.timer.Stop();
+  held.silent.Stop();
+  held.wait.Forget();
+  held.asked.reset();
   held.answer.Forget();
   held.down.clear();
   if (held.tab) {
@@ -150,6 +164,33 @@ content::RenderWidgetHost* WidgetOf(bc_id tab) {
   }
   content::RenderFrameHost* frame = contents->GetFocusedFrame();
   return (frame ? frame : contents->GetPrimaryMainFrame())->GetRenderWidgetHost();
+}
+
+void Heard(const blink::WebInputEvent& event) {
+  State& held = Held();
+  held.wait.Answered(KeyOf(event));
+  held.silent.Stop();
+}
+
+void PageSilent() {
+  State& held = Held();
+  if (!held.asked || !held.wait.GiveUp()) {
+    return;
+  }
+  const bc_id tab = held.tab;
+  const input::NativeWebKeyboardEvent key = *held.asked;
+  fprintf(stderr, "browser: the page didn't answer a shortcut in %lld ms, taken back\n",
+          static_cast<long long>(page_answer_rule::kWaitFor.InMilliseconds()));
+  content::WebContents* contents = Tab::FromId(tab);
+  if (!contents) {
+    return;
+  }
+  if (Tab::AskAppAboutKey(Host().tab_key_unhandled, tab, key,
+                          contents->IsFocusedElementEditable())) {
+    if (Tab* each = Tab::Get(tab)) {
+      each->PageKeyTakenBack(key.TimeStamp());
+    }
+  }
 }
 
 void Unclaimed() {
@@ -201,6 +242,12 @@ void Hold(bool in_core) {
   held.in_core = in_core;
   held.answer.Await(WidgetOf(held.tab), {g_asking.key->TimeStamp(), g_asking.key->dom_code});
   held.timer.Start(FROM_HERE, kHoldFor, base::BindOnce(&Unclaimed));
+  Tab* tab = Tab::Get(held.tab);
+  if (tab && !tab->system_page()) {
+    held.asked = *g_asking.key;
+    held.wait.Ask(KeyOf(*g_asking.key));
+    held.silent.Start(FROM_HERE, page_answer_rule::kWaitFor, base::BindOnce(&PageSilent));
+  }
   HoldComposition(held.tab, true, false);
 }
 
@@ -226,6 +273,7 @@ void Answered(bc_id tab, const input::NativeWebKeyboardEvent& key, bool used) {
   if (tab != held.tab || !held.answer.Awaits(key)) {
     return;
   }
+  Heard(key);
   if (!used) {
     held.answer.UnclaimedSoon();
     return;
@@ -234,6 +282,10 @@ void Answered(bc_id tab, const input::NativeWebKeyboardEvent& key, bool used) {
   if (!held.in_core) {
     End(true);
   }
+}
+
+bool AnsweredLate(const input::NativeWebKeyboardEvent& key) {
+  return key.GetType() == blink::WebInputEvent::Type::kRawKeyDown && Held().wait.Late(KeyOf(key));
 }
 
 void Give(void (*take)(void* context, const bc_key* keys, size_t count), void* context) {

@@ -593,6 +593,10 @@ bool BrowserWindowStandIn::HandleKeyboardEvent(const input::NativeWebKeyboardEve
   content::WebContents* contents =
       browser_ ? browser_->GetTabStripModel()->GetActiveWebContents() : nullptr;
   const bc_id tab = contents ? Tab::IdOf(contents) : 0;
+  if (held_keys::AnsweredLate(event)) {
+    dialog_keys::KeyGate(event, "dropped: the page answered after the app stopped waiting");
+    return true;
+  }
   const base::TimeTicks key = event.TimeStamp();
   const bool ran = RunPageLeftKey(event);
   if (Tab* each = ran && tab ? Tab::Get(tab) : nullptr) {
