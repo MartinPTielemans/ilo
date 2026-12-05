@@ -1288,6 +1288,10 @@ void PassPointerThrough(views::Widget* widget) {
   new PassThrough(widget);
 }
 
+bool AppIsActive() {
+  return true;
+}
+
 std::optional<base::TimeTicks> PointerEventTime() {
   return std::nullopt;
 }

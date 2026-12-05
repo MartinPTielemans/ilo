@@ -19,6 +19,7 @@
 #include "base/strings/stringprintf.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
+#include "base/timer/timer.h"
 #include "base/values.h"
 #include "browser_core/hooks.h"
 #include "browser_core/mini_player_place.h"
@@ -92,25 +93,61 @@ bc_id g_give_back_to = 0;
 
 void GiveKeyboardBack(views::Widget* window) {
   Window* to = Window::FromId(std::exchange(g_give_back_to, 0));
-  if (!to || !to->widget() || !window->IsActive()) {
+  if (!to || !to->widget() || !window->IsActive() || !platform::AppIsActive()) {
     return;
   }
   LOG(ERROR) << "browser: mini player pressed gave the keyboard back";
   to->widget()->Activate();
+}
+
+void WidgetMoveToActiveFullscreenSpace(base::WeakPtr<views::Widget> window) {
+  if (window && window->IsVisible()) {
+    window->MoveToActiveFullscreenSpace();
+  }
 }
 #endif
 
 class MiniPlayerWatch : public views::WidgetObserver {
  public:
   void Watch(views::Widget* widget) {
+#if BUILDFLAG(IS_MAC)
+    space_recovery_.Stop();
+#endif
     observation_.Reset();
     observation_.Observe(widget);
   }
 
-  void OnWidgetVisibilityChanged(views::Widget* widget, bool visible) override {
-    if (!visible) {
+#if BUILDFLAG(IS_MAC)
+  void OnWidgetCreated(views::Widget* widget) override {
+    widget->SetActivationIndependence(true);
+    widget->SetCanAppearInExistingFullscreenSpaces(true);
+  }
+
+  void OnWidgetVisibilityOnScreenChanged(views::Widget* widget, bool visible) override {
+    if (visible || !widget->IsVisible()) {
+      space_recovery_.Stop();
       return;
     }
+    space_recovery_.Start(
+        FROM_HERE, base::Milliseconds(600),
+        base::BindOnce(&MiniPlayerWatch::RecoverSpace, base::Unretained(this),
+                       widget->GetWeakPtr(), 1));
+  }
+#endif
+
+  void OnWidgetVisibilityChanged(views::Widget* widget, bool visible) override {
+    if (!visible) {
+#if BUILDFLAG(IS_MAC)
+      space_recovery_.Stop();
+#endif
+      return;
+    }
+#if BUILDFLAG(IS_MAC)
+    widget->SetCanAppearInExistingFullscreenSpaces(true);
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(&WidgetMoveToActiveFullscreenSpace, widget->GetWeakPtr()));
+#endif
     LogHandover("mini player shows", widget->GetWindowBoundsInScreen().size().ToString());
     if (ui::Compositor* compositor = widget->GetCompositor()) {
       compositor->RequestSuccessfulPresentationTimeForNextFrame(base::BindOnce(
@@ -134,6 +171,9 @@ class MiniPlayerWatch : public views::WidgetObserver {
       return;
     }
 #if BUILDFLAG(IS_MAC)
+    if (!platform::AppIsActive()) {
+      return;
+    }
     Window* from = Window::MiniPlayerTookKeyboard();
     g_took_from = from ? from->id() : 0;
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
@@ -143,9 +183,31 @@ class MiniPlayerWatch : public views::WidgetObserver {
 #endif
   }
 
-  void OnWidgetDestroying(views::Widget* widget) override { observation_.Reset(); }
+  void OnWidgetDestroying(views::Widget* widget) override {
+#if BUILDFLAG(IS_MAC)
+    space_recovery_.Stop();
+#endif
+    observation_.Reset();
+  }
 
  private:
+#if BUILDFLAG(IS_MAC)
+  void RecoverSpace(base::WeakPtr<views::Widget> window, int remaining) {
+    if (!window || !window->IsVisible() || window->IsVisibleOnScreen()) {
+      return;
+    }
+    window->MoveToActiveFullscreenSpace();
+    LOG(ERROR) << "browser: mini player brought back to the active Space";
+    if (remaining > 0) {
+      space_recovery_.Start(
+          FROM_HERE, base::Milliseconds(600),
+          base::BindOnce(&MiniPlayerWatch::RecoverSpace, base::Unretained(this), window,
+                         remaining - 1));
+    }
+  }
+
+  base::OneShotTimer space_recovery_;
+#endif
   base::ScopedObservation<views::Widget, views::WidgetObserver> observation_{this};
 };
 
@@ -669,7 +731,7 @@ void RegisterMiniPlayerPrefs(PrefRegistrySimple* registry) {
 }
 
 bool MiniPlayerHasKeyboard() {
-  return g_made && g_made->IsVisible() && g_made->IsActive();
+  return g_made && g_made->IsVisible() && g_made->IsActive() && platform::AppIsActive();
 }
 
 int MiniPlayerShows() {

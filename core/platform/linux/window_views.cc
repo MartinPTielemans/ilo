@@ -1538,6 +1538,10 @@ void PassPointerThrough(views::Widget* widget) {
   }
 }
 
+bool AppIsActive() {
+  return true;
+}
+
 base::ScopedClosureRunner WatchOutlineMoves(views::Widget*,
                                             base::RepeatingCallback<void(const gfx::Point&)>) {
   return base::ScopedClosureRunner();

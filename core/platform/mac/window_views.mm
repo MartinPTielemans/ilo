@@ -777,6 +777,10 @@ bool FocusSettledOnActivation() {
 void PassPointerThrough(views::Widget*) {
 }
 
+bool AppIsActive() {
+  return NSApp.active;
+}
+
 base::ScopedClosureRunner WatchOutlineMoves(views::Widget*,
                                             base::RepeatingCallback<void(const gfx::Point&)>) {
   return base::ScopedClosureRunner();
