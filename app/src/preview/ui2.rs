@@ -76,11 +76,19 @@ impl Scene {
         })
     }
 
-    pub(crate) fn asked() -> Option<Scene> {
-        std::env::args().find_map(|arg| match arg.as_str() {
+    pub(crate) fn asked() -> Scene {
+        let env = std::env::var("PREVIEW_SCENE").ok();
+        Scene::chosen(std::env::args().skip(1), env.as_deref())
+    }
+
+    fn chosen(args: impl IntoIterator<Item = String>, env: Option<&str>) -> Scene {
+        let arg = args.into_iter().find_map(|arg| match arg.as_str() {
             "--ui2" => Some(Scene::Shell),
-            arg => Scene::named(arg.strip_prefix("--ui2=")?),
-        })
+            arg => {
+                Scene::named((arg.strip_prefix("--ui2=")).or_else(|| arg.strip_prefix("--scene="))?)
+            }
+        });
+        (arg.or_else(|| Scene::named(env?))).unwrap_or(Scene::Shell)
     }
 
     fn agents(self) -> Vec<Agent> {
@@ -726,6 +734,26 @@ mod tests {
         assert_eq!(Scene::named("rail"), Some(Scene::Shell));
         assert_eq!(Scene::named("agents"), Some(Scene::Sheet));
         assert_eq!(Scene::named("nope"), None);
+    }
+
+    #[test]
+    fn the_preview_opens_the_shell_unless_a_scene_is_asked_for() {
+        let args = |args: &[&str]| args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
+        assert_eq!(Scene::chosen(args(&[]), None), Scene::Shell);
+        assert_eq!(Scene::chosen(args(&["--ui2"]), Some("stage")), Scene::Shell);
+        assert_eq!(Scene::chosen(args(&["--ui2=peek"]), None), Scene::Peek);
+        assert_eq!(
+            Scene::chosen(args(&["--scene=tile-focus"]), None),
+            Scene::TileFocus
+        );
+        assert_eq!(
+            Scene::chosen(args(&["--other"]), Some("stage")),
+            Scene::Stage
+        );
+        assert_eq!(
+            Scene::chosen(args(&["--scene=nope"]), Some("nope")),
+            Scene::Shell
+        );
     }
 
     #[gpui::test]

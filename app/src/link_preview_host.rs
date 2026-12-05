@@ -90,9 +90,7 @@ impl link_preview::Host for LinkPreviewHost {
     }
 
     fn kept(&self, window: u64, archived: Option<u64>, cx: &mut App) {
-        if woven_ui::enabled() {
-            crate::woven2::peeked(window, None, cx);
-        }
+        crate::woven2::peeked(window, None, cx);
         if let Some(archived) = archived {
             log!("browser: restore archived {archived} from preview");
         }
@@ -110,9 +108,7 @@ impl link_preview::Host for LinkPreviewHost {
     }
 
     fn closed(&self, window: u64, closed: link_preview::Closed, undone: bool, cx: &mut App) {
-        if woven_ui::enabled() {
-            crate::woven2::peeked(window, None, cx);
-        }
+        crate::woven2::peeked(window, None, cx);
         let shell = WINDOWS.with_borrow(|windows| {
             windows
                 .iter()

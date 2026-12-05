@@ -9,7 +9,6 @@ impl Shell {
             && self.library.is_none()
             && !self.page_fullscreen
             && self.little().is_none()
-            && self.onboarding.is_none()
     }
 
     pub(super) fn focus_menu(&mut self, from_page: bool, cx: &mut Context<Self>) {

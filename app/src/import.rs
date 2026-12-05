@@ -49,7 +49,6 @@ use crate::tokens::shell::import::{
     KIND_CHIP_TEXT, KINDS_LABEL, KINDS_LABEL_GAP, KINDS_LABEL_LINE, KINDS_TOP,
 };
 use crate::tokens::text;
-pub(crate) use bring::{Bring, Bringing, Chip};
 use found::{Address, Found, FromProfile, Page, Split, Tab};
 use plan::{Add, Counts, Existing, Plan, ProfileRef, SpaceRef, Target};
 use read::{Kind, ReadError};
@@ -481,9 +480,6 @@ pub struct ImportView {
     came: Option<Came>,
     left_out: Vec<Kind>,
     list_passwords: Option<PathBuf>,
-    unread: Option<usize>,
-    bringing: Option<(usize, Vec<Chip>)>,
-    card_icons: (u32, Vec<Option<std::sync::Arc<gpui::RenderImage>>>),
 }
 
 const KIND_CHIPS: [(&str, &[Kind]); 5] = [
@@ -554,9 +550,6 @@ impl ImportView {
             came: None,
             left_out: Vec::new(),
             list_passwords: None,
-            unread: None,
-            bringing: None,
-            card_icons: (0, Vec::new()),
         }
     }
 
@@ -932,7 +925,6 @@ impl ImportView {
             _ => read::kinds(&self.sources[source]).to_vec(),
         };
         self.crumb = Some(self.sources[source].name());
-        self.unread = None;
         self.step = Step::Pick {
             source,
             picked,
@@ -995,7 +987,6 @@ impl ImportView {
             Ok(found) => found,
             Err(error) if self.guided => {
                 log!("browser: import from {name} failed: {error}");
-                self.unread = Some(source);
                 self.import_when_read = false;
                 return cx.notify();
             }
@@ -1292,7 +1283,6 @@ impl ImportView {
     }
 
     pub(crate) fn import(&mut self, cx: &mut Context<Self>) {
-        self.keep_bringing();
         let Step::Pick {
             source,
             picked,

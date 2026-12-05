@@ -1176,13 +1176,6 @@ impl Shell {
     }
 
     pub fn run(&mut self, command: Command, from: &str, cx: &mut Context<Self>) {
-        if matches!(
-            command,
-            Command::CloseTab | Command::CloseWindow | Command::Back
-        ) && self.first_run_key(cx)
-        {
-            return;
-        }
         log!("browser: command {} via {from}", command.name());
         let closes = matches!(command, Command::CloseWindow | Command::Quit);
         if users_own(from) && !closes {
@@ -1404,7 +1397,7 @@ impl Shell {
                 }
                 return;
             }
-            Command::Welcome => return self.welcome_again(cx),
+            Command::Welcome => return self.browser.welcome(cx),
             Command::ReportProblem => {
                 let url = BuildInfo::here(cx).issue_url(build_info::NEW_ISSUE);
                 return self.browser.open_page(&url, cx);

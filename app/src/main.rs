@@ -71,7 +71,6 @@ mod drop_targets;
 #[cfg(target_os = "linux")]
 #[path = "../platform/linux/drops.rs"]
 mod drops;
-mod edge_knot;
 #[cfg(target_os = "linux")]
 #[path = "../platform/linux/edge_knot_window.rs"]
 mod edge_knot_window;
@@ -81,7 +80,6 @@ mod emoji;
 #[cfg(target_os = "windows")]
 #[path = "../platform/windows/fade.rs"]
 mod fade;
-mod find_bar;
 #[cfg(target_os = "linux")]
 #[path = "../platform/linux/first_run_window.rs"]
 mod first_run_window;
@@ -126,7 +124,6 @@ mod recent_host;
 #[cfg(target_os = "linux")]
 #[path = "../platform/linux/reduce_motion.rs"]
 mod reduce_motion;
-mod reveal;
 #[cfg(target_os = "linux")]
 #[path = "../platform/linux/reveal_window.rs"]
 mod reveal_window;
@@ -371,20 +368,15 @@ fn restore_spaces(window: bc::bc_id, shell: WindowHandle<Shell>, cx: &mut App) -
     let links = LAUNCH_LINKS.take().unwrap_or_default();
     let notes = UPDATE_NOTES.take().or_else(first_launch_notes);
     let notes = browser::updates::notes_to_open(notes, std::path::Path::new(&profile_dir()));
-    let due = browser::shell::first_run_due(&profile_dir(), restored);
     let onboarding = std::env::var("BROWSER_ONBOARDING").ok();
     let url = std::env::var("BROWSER_URL").ok();
-    match (url, due) {
+    match (url, !restored) {
         (Some(url), _) => open_tab(window, &url),
         (None, true) if links.is_empty() && notes.is_none() => {
             let browser = shell
                 .update(cx, |shell, _, cx| {
                     shell.set_welcome(cx);
-                    let onboards = onboarding.as_deref() != Some("skip");
-                    if onboards && !woven_ui::enabled() {
-                        shell.start_onboarding(onboarding.as_deref(), cx);
-                    }
-                    (onboards && woven_ui::enabled()).then(|| shell.browser())
+                    (onboarding.as_deref() != Some("skip")).then(|| shell.browser())
                 })
                 .ok()
                 .flatten();
@@ -402,7 +394,11 @@ fn restore_spaces(window: bc::bc_id, shell: WindowHandle<Shell>, cx: &mut App) -
     restored
 }
 
-fn open_woven_onboarding(window: bc::bc_id, browser: Rc<dyn shell::Browser>, cx: &mut App) {
+pub(crate) fn open_woven_onboarding(
+    window: bc::bc_id,
+    browser: Rc<dyn shell::Browser>,
+    cx: &mut App,
+) {
     use browser::woven2_onboarding::{self, Shelled};
     let backend = Rc::new(Shelled(browser.clone()));
     let done = move |finished: woven2_onboarding::Finished, cx: &mut App| {
@@ -428,9 +424,7 @@ unsafe extern "C" fn tab_top_bar_changed(
     header_height: f64,
 ) {
     update_app_later(move |cx| {
-        if woven_ui::enabled() {
-            woven2::top_bar_changed(tab, top_center_occupied, header_height, cx);
-        }
+        woven2::top_bar_changed(tab, top_center_occupied, header_height, cx)
     });
 }
 

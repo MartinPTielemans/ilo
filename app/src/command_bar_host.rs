@@ -436,9 +436,3 @@ pub(crate) fn rgba_u32(color: gpui::Rgba) -> u32 {
     let byte = |value: f32| (value.clamp(0., 1.) * 255.).round() as u32;
     byte(color.r) << 24 | byte(color.g) << 16 | byte(color.b) << 8 | byte(color.a)
 }
-
-pub(crate) extern "C" fn command_bar_dismissed() {
-    update_app(command_bar::dismissed);
-    crate::settings::bar_hidden();
-    update_window(front().0, |shell, cx| shell.command_bar_dismissed(cx));
-}

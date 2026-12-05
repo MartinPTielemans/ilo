@@ -74,7 +74,7 @@ impl Shell {
     }
 
     pub(super) fn tab_in(&mut self, reverse: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.onboarding.is_some() || !self.focus_handle.is_focused(window) {
+        if !self.focus_handle.is_focused(window) {
             return cx.propagate();
         }
         if self.tab_into_library(cx) || self.tab_into_strip(reverse, cx) {

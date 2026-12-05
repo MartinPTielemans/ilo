@@ -226,7 +226,6 @@ unsafe extern "C" {
         top: f64,
     );
     pub fn host_show_find_bar(ui_view: *mut c_void, keyboard: bool);
-    pub fn host_hide_find_bar(ui_view: *mut c_void);
     pub fn host_add_offer(ui_view: *mut c_void, offer_view: *mut c_void, right: f64, top: f64);
     pub fn host_show_offer(ui_view: *mut c_void);
     pub fn host_hide_offer(ui_view: *mut c_void);
@@ -276,7 +275,6 @@ unsafe extern "C" {
     );
     pub fn host_show_reveal(ui_view: *mut c_void, width: f64);
     pub fn host_hide_reveal(ui_view: *mut c_void);
-    pub fn host_add_edge_knot(ui_view: *mut c_void, edge_knot_view: *mut c_void, margin: f64);
     pub fn host_show_edge_knot(ui_view: *mut c_void, top: f64, width: f64, height: f64);
     pub fn host_hide_edge_knot(ui_view: *mut c_void);
     pub fn host_detent();
@@ -357,13 +355,6 @@ unsafe extern "C" {
     pub fn host_add_settings(settings_view: *mut c_void);
     pub fn host_show_settings();
     pub fn host_hide_settings();
-    pub fn host_hold_window(ui_view: *mut c_void);
-    pub fn host_add_first_run(first_run_view: *mut c_void);
-    pub fn host_set_first_run_frame(width: f64, height: f64, radius: f64, frame: u64);
-    #[cfg(target_os = "macos")]
-    pub fn host_grow_first_run(reveal: f64) -> bool;
-    pub fn host_show_first_run();
-    pub fn host_close_first_run();
     pub fn host_close_other_window() -> bool;
     #[cfg(not(target_os = "linux"))]
     pub fn host_ask(

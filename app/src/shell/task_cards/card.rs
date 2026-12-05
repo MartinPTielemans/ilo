@@ -412,10 +412,6 @@ impl Shell {
             .child(card.title.clone())
     }
 
-    pub(in crate::shell) fn card_line(&self, card: &Card, form: Form, shown: bool) -> AnyElement {
-        self.card_line_with(card, form, shown, None)
-    }
-
     fn card_line_with(
         &self,
         card: &Card,

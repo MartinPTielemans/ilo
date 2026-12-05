@@ -244,8 +244,7 @@ impl Shell {
         let room = !self.sidebar_hidden
             && !self.page_fullscreen
             && self.little().is_none()
-            && self.library.is_none()
-            && self.onboarding.is_none();
+            && self.library.is_none();
         shown && room
     }
 

@@ -27,7 +27,7 @@ use crate::{CX, bc, ns_view, platform};
 
 pub(crate) use modal::{open_modal, suggested};
 pub(crate) use peek::peeked;
-pub(crate) use pill::{find, found};
+pub(crate) use pill::{find, find_next, found};
 
 struct Live {
     window: bc::bc_id,
@@ -72,10 +72,6 @@ pub(crate) fn field(
     }
     modal::field(window, editing, cx);
     true
-}
-
-pub(crate) fn finds(window: bc::bc_id) -> bool {
-    live(window).is_some()
 }
 
 pub(crate) fn top_bar_changed(tab: u64, occupied: bool, header_height: f64, cx: &mut App) {

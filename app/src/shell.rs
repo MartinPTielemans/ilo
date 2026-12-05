@@ -119,7 +119,6 @@ mod naming;
 mod new_space;
 mod new_window;
 mod noted;
-mod onboarding;
 #[cfg(test)]
 mod own_plane_tests;
 mod page_dialog;
@@ -172,7 +171,6 @@ mod side_panel;
 mod sidebar;
 mod sidebar_backups;
 mod sidebar_keys;
-mod sidebar_piece;
 mod sign_in_window;
 #[cfg(test)]
 mod sign_in_window_tests;
@@ -240,7 +238,6 @@ pub use menu_bar::{MenuBar, ProfileChoice, SidebarBackup};
 use menus::MenuAction;
 pub use menus::profile_goes_with;
 pub use menus::{MakerMark, MenuEntry, new_profile_name, profile_kept};
-pub use onboarding::{first_run_due, first_run_waiting};
 pub use page_dialog::{DialogKind, PageDialog, PageReply, ShownPageDialog};
 pub use page_menu::{PageMenuItem, made_up as made_up_page_menu};
 pub use pair::{Pair, PairKind};
@@ -1233,12 +1230,8 @@ pub struct Shell {
     empty_settled: bool,
     welcome: bool,
     resting: Option<empty::composer::Resting>,
-    onboarding: Option<onboarding::Onboarding>,
-    first_run: Option<gpui::WindowHandle<onboarding::FirstRun>>,
-    importing: Option<onboarding::Importing>,
     in_hint: bool,
     hint_keys: Option<gpui::Subscription>,
-    content_since: Option<Instant>,
     press_closed_bar: bool,
     bar_follows: bool,
     edit_url_waits: Option<String>,
@@ -1626,12 +1619,8 @@ impl Shell {
             empty_settled: false,
             welcome: false,
             resting: None,
-            onboarding: None,
-            first_run: None,
-            importing: None,
             in_hint: false,
             hint_keys: None,
-            content_since: None,
             press_closed_bar: false,
             bar_follows: false,
             edit_url_waits: None,
@@ -4174,13 +4163,6 @@ impl Render for Shell {
         let normal = self.task_area.is_none();
         let task_area = self.task_area_element(cx);
         let empty_card = self.empty_card(window, cx);
-        let shown = self.content_shown();
-        if self.content_since.is_some() {
-            match shown < 1. {
-                true => window.request_animation_frame(),
-                false => self.content_since = None,
-            }
-        }
         self.breath.arm(cx);
         div()
             .id("shell")
@@ -4244,7 +4226,6 @@ impl Render for Shell {
                 div()
                     .absolute()
                     .inset_0()
-                    .when(shown < 1., |content| content.opacity(shown))
                     .child(self.window_background())
                     .child(self.leave_listener(cx))
                     .child(self.ui_press_listener(cx))

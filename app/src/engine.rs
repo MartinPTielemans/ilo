@@ -416,9 +416,7 @@ impl Browser for Engine {
         page: (Bounds<Pixels>, f32),
         cx: &mut App,
     ) {
-        if woven_ui::enabled() {
-            crate::woven2::peeked(self.window, Some(url.clone()), cx);
-        }
+        crate::woven2::peeked(self.window, Some(url.clone()), cx);
         open_preview_in(self.window, over, url, link, page, None);
     }
 
@@ -1918,8 +1916,7 @@ impl Browser for Engine {
     ) {
         let window = self.window;
         with_overlays(
-            move |cx| match woven_ui::enabled() && crate::woven2::field(window, editing.clone(), cx)
-            {
+            move |cx| match crate::woven2::field(window, editing.clone(), cx) {
                 true => {}
                 false => command_bar::show(editing, shown, tabs, field, cx),
             },
@@ -1970,8 +1967,7 @@ impl Browser for Engine {
     }
 
     fn field_window_typing(&self, cx: &mut App) -> bool {
-        find_bar::typing(self.window, cx)
-            || offer::typing(self.window, cx)
+        offer::typing(self.window, cx)
             || icon_picker::typing(cx)
             || boost_editor::typing(cx)
             || folder_preview::typing(cx)
@@ -2020,11 +2016,8 @@ impl Browser for Engine {
 
     fn find(&self, tab: u64, cx: &mut App) {
         let window = self.window;
-        if woven_ui::enabled() && crate::woven2::finds(window) {
-            unsafe { bc::bc_tab_find_open(tab, std::ptr::null_mut(), 0) };
-            return crate::woven2::find(window, tab, cx);
-        }
-        with_overlays(move |cx| find_bar::show(window, tab, cx), cx);
+        unsafe { bc::bc_tab_find_open(tab, std::ptr::null_mut(), 0) };
+        crate::woven2::find(window, tab, cx);
     }
 
     fn site_controls(
@@ -2135,8 +2128,7 @@ impl Browser for Engine {
     }
 
     fn find_next(&self, tab: u64, forward: bool, cx: &mut App) {
-        let window = self.window;
-        with_overlays(move |cx| find_bar::find_next(window, tab, forward, cx), cx);
+        crate::woven2::find_next(self.window, tab, forward, cx);
     }
 
     fn jump_to_selection(&self, tab: u64, _: &mut App) {
@@ -2398,41 +2390,16 @@ impl Browser for Engine {
         settings::set_search_engine(unsafe { bc::bc_space_profile(space) }, keyword, name);
     }
 
-    fn show_first_run(&self, window: gpui::AnyWindowHandle, cx: &mut App) {
-        let view = window.update(cx, |_, window, _| crate::ns_view(window));
-        if let Ok(view) = view {
-            unsafe {
-                platform::host_add_first_run(view);
-                platform::host_show_first_run();
-            }
-        }
-    }
-
-    fn shape_first_run(&self, width: f32, height: f32, radius: f32, frame: u64) {
-        unsafe {
-            platform::host_set_first_run_frame(width.into(), height.into(), radius.into(), frame)
-        }
-    }
-
-    fn grows_first_run(&self) -> bool {
-        #[cfg(target_os = "macos")]
+    fn welcome(&self, cx: &mut App) {
+        let shell = WINDOWS.with_borrow(|windows| {
+            (windows.iter())
+                .find(|each| each.id == self.window)
+                .map(|each| each.shell.clone())
+        });
+        if let Some(browser) =
+            shell.and_then(|shell| shell.read_with(cx, |shell, _| shell.browser()).ok())
         {
-            let reveal = browser::tokens::shell::onboarding::exit::REVEAL;
-            unsafe { platform::host_grow_first_run(reveal.into()) }
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            false
-        }
-    }
-
-    fn end_first_run(&self, window: Option<gpui::AnyWindowHandle>, cx: &mut App) {
-        show_window_held_for_first_run(cx);
-        unsafe { platform::host_close_first_run() };
-        if let Some(window) = window {
-            window
-                .update(cx, |_, window, _| window.remove_window())
-                .ok();
+            crate::open_woven_onboarding(self.window, browser, cx);
         }
     }
 

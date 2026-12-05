@@ -549,6 +549,7 @@ impl Account {
         cx.notify();
     }
 
+    #[cfg(test)]
     pub(crate) fn google_unfinished(&self) -> bool {
         self.google_unfinished && self.state.problem.is_none()
     }
@@ -681,34 +682,6 @@ impl Account {
             cx.emit(AccountEvent::Finished);
         }
         cx.notify();
-    }
-
-    pub(crate) fn shown_words(&self) -> Option<&[String]> {
-        self.words.as_ref().map(|words| words.words.as_slice())
-    }
-
-    pub(crate) fn copied(&self, now: Instant) -> (bool, bool) {
-        let at = self.words.as_ref().and_then(|words| words.copied);
-        let within = |kept: Duration| at.is_some_and(|at| now - at < kept);
-        (within(COPIED), within(WORDS_KEPT))
-    }
-
-    pub(crate) fn asked(&self) -> bool {
-        self.asked
-    }
-
-    pub(crate) fn entering(&self) -> Option<(Entity<TextInput>, bool)> {
-        (self.entering.as_ref()).map(|field| (field.input.clone(), field.refused))
-    }
-
-    pub(crate) fn cancel(&mut self, cx: &mut Context<Self>) {
-        self.host.cancel();
-        cx.notify();
-    }
-
-    pub(crate) fn showing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.ask_what_shows();
-        self.focus_field(window, cx);
     }
 
     fn sign_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {

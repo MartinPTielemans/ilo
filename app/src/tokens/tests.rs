@@ -12,16 +12,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the glow's white fading out, not a colour",
     ),
     (
-        "preview.rs",
-        "Some(0xbf556a)",
-        "the preview's made-up Space colour",
-    ),
-    (
-        "preview.rs",
-        "const MORE_COLORS",
-        "the preview's made-up Space colours",
-    ),
-    (
         "shell/undo_tests.rs",
         "Some(0xff0000)",
         "a test's made-up Space colour",
@@ -603,7 +593,6 @@ const ONE_LOOK: &[&str] = &[
     "site_controls.rs",
     "toast.rs",
     "zoom_hud.rs",
-    "find_bar.rs",
     "link_preview.rs",
     "shell.rs",
     "shell/rows.rs",

@@ -130,25 +130,6 @@ pub(crate) fn open_window_after(id: bc::bc_id, cx: &mut App) -> Option<bc::bc_id
 
 thread_local! {
     static DRAWN_BEFORE_SHOWN: Cell<Option<Instant>> = const { Cell::new(None) };
-    static HELD_FOR_FIRST_RUN: Cell<Option<*mut c_void>> = const { Cell::new(None) };
-}
-
-pub(crate) fn show_window_held_for_first_run(cx: &mut App) {
-    if let Some(ui_view) = HELD_FOR_FIRST_RUN.take() {
-        #[cfg(target_os = "macos")]
-        if let Some(handle) = WINDOWS.with_borrow(|windows| {
-            (windows.iter())
-                .find(|each| each.ui_view == ui_view)
-                .map(|each| each.handle)
-        }) {
-            cx.update_window(handle, |_, window, cx| window.draw_and_present(cx))
-                .ok();
-        }
-        #[cfg(not(target_os = "macos"))]
-        let _ = cx;
-        unsafe { platform::host_show_window(ui_view) };
-        log!("browser: window on screen after first run");
-    }
 }
 
 pub(crate) fn drawn_before_shown() -> Option<Instant> {
@@ -376,13 +357,7 @@ pub(crate) fn open_window_as(
             .is_ok();
     #[cfg(not(target_os = "macos"))]
     let drawn = false;
-    let held = first && window.read(cx).is_ok_and(|shell| shell.first_run_open());
     match (&from, saved) {
-        _ if held => unsafe {
-            platform::host_hold_window(ui_view);
-            HELD_FOR_FIRST_RUN.set(Some(ui_view));
-            log!("browser: window held for first run");
-        },
         (Some(from), Some(_)) => unsafe {
             platform::host_show_window_behind(ui_view, from.ui_view)
         },
@@ -525,43 +500,14 @@ pub(crate) fn finish_opening(
         let selected = shell.read(cx).selected();
         offer::tab_shown(id, selected, cx);
     }
-    let woven: Vec<AnyWindowHandle> = match woven_ui::enabled() {
-        true => woven2::open(
-            id,
-            shell.clone(),
-            engine(id, ui_view, window, cx),
-            ui_view,
-            cx,
-        ),
-        false => Vec::new(),
-    };
-    let children: Vec<AnyWindowHandle> = [
-        (!woven_ui::enabled())
-            .then(|| {
-                find_bar::open(
-                    id,
-                    ui_view,
-                    {
-                        let shell = shell.downgrade();
-                        move |cx, right, top, width| {
-                            let shell = shell.upgrade()?;
-                            Some(shell.read(cx).at_page_corner(right, top, width))
-                        }
-                    },
-                    cx,
-                )
-            })
-            .flatten(),
-        prompt.map(Into::into),
-        (!woven_ui::enabled())
-            .then(|| reveal::open(shell.clone(), ui_view, cx))
-            .flatten(),
-        edge_knot::open(shell.clone(), ui_view, cx),
-    ]
-    .into_iter()
-    .flatten()
-    .chain(woven)
-    .collect();
+    let woven = woven2::open(
+        id,
+        shell.clone(),
+        engine(id, ui_view, window, cx),
+        ui_view,
+        cx,
+    );
+    let children: Vec<AnyWindowHandle> = prompt.map(Into::into).into_iter().chain(woven).collect();
     WINDOWS.with_borrow_mut(|windows| {
         if let Some(window) = windows.iter_mut().find(|window| window.id == id) {
             window.children = children;
@@ -618,16 +564,7 @@ pub(crate) fn finish_opening(
     };
     #[cfg(target_os = "linux")]
     reduce_motion::watch(cx);
-    if woven_ui::enabled() {
-        if let Some(view) = woven2::open_modal(cx) {
-            make_room(view, command_bar::ROOM);
-        }
-    } else if let Some(bar) = command_bar::open(Rc::new(Bar), cx)
-        && let Ok(view) = bar.update(cx, |_, window, _| ns_view(window))
-    {
-        let radius = command_bar::RADIUS.into();
-        elevate(COMMAND_BAR, Level::Modal);
-        unsafe { platform::host_add_overlay(COMMAND_BAR, view, radius, command_bar_dismissed) };
+    if let Some(view) = woven2::open_modal(cx) {
         make_room(view, command_bar::ROOM);
     }
     use browser::lazy_window::when_asked;
@@ -928,7 +865,6 @@ pub(crate) unsafe extern "C" fn window_closed(_: *mut c_void, id: bc::bc_id) {
         unsafe { platform::host_forget_window(window.ui_view) };
         woven2::closed(id);
         update_app(|cx| {
-            find_bar::window_closed(id, cx);
             offer::window_closed(id, cx);
             broom_host::window_closed(id, cx);
             for child in window.children {

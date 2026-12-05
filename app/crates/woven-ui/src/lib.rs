@@ -29,7 +29,3 @@ pub use model::{
     Snapshot, SpaceSummary, TabInfo, Tier,
 };
 pub use view::{Host, SheetAction, WovenShell};
-
-pub fn enabled() -> bool {
-    std::env::var("BROWSER_UI").is_ok_and(|ui| ui.trim() == "2")
-}

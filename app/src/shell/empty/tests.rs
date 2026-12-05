@@ -227,21 +227,6 @@ fn the_welcome_opens_a_new_tab(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_welcomes_hint_shows_only_under_the_bar(cx: &mut TestAppContext) {
-    let (shell, cx, _) = window_with_no_tab(cx);
-    shell.update(cx, |shell, cx| {
-        shell.set_welcome(cx);
-        shell.show_hint(cx);
-    });
-    let drawn = |cx: &mut VisualTestContext| {
-        shell.update(cx, |shell, cx| shell.welcome_hint(0., 600., cx).is_some())
-    };
-    assert!(!drawn(cx), "drawn with no bar over the card");
-    shell.update(cx, |shell, cx| shell.set_bar_over_card(true, cx));
-    assert!(drawn(cx), "not drawn under the bar");
-}
-
-#[gpui::test]
 #[cfg_attr(
     not(debug_assertions),
     ignore = "GPUI records debug selectors only in debug builds"

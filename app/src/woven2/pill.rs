@@ -11,7 +11,7 @@ use browser::woven2_settings::Ui2Prefs;
 use gpui::{
     AnyWindowHandle, App, Bounds, Context, Entity, IntoElement, Render, TitlebarOptions,
     WeakEntity, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
-    WindowOptions, point, prelude::*, px, size,
+    WindowOptions, div, point, prelude::*, px, size,
 };
 use woven_ui::capsule::{
     self, CapsuleAction, CapsuleHost, CapsuleView, FindStep, POPOVER_WIDTH, Popover,
@@ -95,9 +95,9 @@ pub(super) fn frame(page_width: f32, shape: Shape, host: &str, popover: f32) -> 
         false => rect.width,
     };
     Rect {
-        x: rect.x + (rect.width - width) / 2.,
+        x: rect.x + (rect.width - width) / 2. - SHADOW,
         y: 0.,
-        width,
+        width: width + 2. * SHADOW,
         height: rect.y + rect.height + popover + SHADOW,
     }
 }
@@ -107,7 +107,7 @@ struct PillHost {
     ui_view: *mut c_void,
     shell: WeakEntity<Shell>,
     engine: Rc<Engine>,
-    query: RefCell<String>,
+    query: Rc<RefCell<String>>,
 }
 
 impl PillHost {
@@ -124,12 +124,15 @@ impl PillHost {
     }
 
     fn find(&self, tab: u64, forward: bool) {
-        let query = self.query.borrow();
-        if let Ok(text) = CString::new(query.as_str())
-            && tab != 0
-        {
-            unsafe { bc::bc_tab_find(tab, text.as_ptr(), forward) };
-        }
+        find_in(tab, &self.query.borrow(), forward);
+    }
+}
+
+fn find_in(tab: u64, query: &str, forward: bool) {
+    if let Ok(text) = CString::new(query)
+        && tab != 0
+    {
+        unsafe { bc::bc_tab_find(tab, text.as_ptr(), forward) };
     }
 }
 
@@ -192,6 +195,7 @@ pub(crate) struct Pill {
     rest: RestPreference,
     placed: Option<Rect>,
     peek: Option<Entity<PeekView>>,
+    query: Rc<RefCell<String>>,
 }
 
 pub(super) fn peek_frame(page_width: f32) -> Rect {
@@ -270,7 +274,11 @@ impl Render for Pill {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         match &self.peek {
             Some(peek) => peek.clone().into_any_element(),
-            None => self.capsule.clone().into_any_element(),
+            None => div()
+                .size_full()
+                .px(px(SHADOW))
+                .child(self.capsule.clone())
+                .into_any_element(),
         }
     }
 }
@@ -294,25 +302,26 @@ pub(crate) fn open_pill(
     engine: Rc<Engine>,
     cx: &mut App,
 ) -> Option<AnyWindowHandle> {
+    let query = Rc::new(RefCell::default());
     let host: Rc<dyn CapsuleHost> = Rc::new(PillHost {
         window,
         ui_view,
         shell: shell.downgrade(),
         engine,
-        query: RefCell::default(),
+        query: query.clone(),
     });
     let width = capsule::WHISPER_MAX;
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
             point(px(0.), px(0.)),
-            size(px(width), px(sizes::PILL + SHADOW)),
+            size(px(width + 2. * SHADOW), px(sizes::PILL + SHADOW)),
         ))),
         titlebar: Some(TitlebarOptions {
             title: None,
             appears_transparent: true,
             traffic_light_position: None,
         }),
-        kind: WindowKind::Floating,
+        kind: WindowKind::PopUp,
         show: false,
         focus: false,
         is_movable: false,
@@ -352,6 +361,7 @@ pub(crate) fn open_pill(
                 rest,
                 placed: None,
                 peek: None,
+                query,
             }
         })
     });
@@ -389,6 +399,20 @@ pub(crate) fn find(window: bc::bc_id, tab: u64, cx: &mut App) {
             .update(cx, |capsule, cx| capsule.start_find(window, cx));
         unsafe { platform::host_show_find_bar(pill.ui_view, true) };
     });
+}
+
+pub(crate) fn find_next(window: bc::bc_id, tab: u64, forward: bool, cx: &mut App) {
+    let query = pill_of(window)
+        .and_then(|pill| pill.read(cx).ok())
+        .map(|pill| pill.query.borrow().clone())
+        .unwrap_or_default();
+    match query.is_empty() {
+        true => {
+            unsafe { bc::bc_tab_find_open(tab, std::ptr::null_mut(), 0) };
+            find(window, tab, cx);
+        }
+        false => find_in(tab, &query, forward),
+    }
 }
 
 pub(crate) fn found(tab: u64, find: &Find, cx: &mut App) {
@@ -458,16 +482,19 @@ mod tests {
     #[test]
     fn the_pill_window_hugs_its_shape_so_the_page_keeps_its_clicks() {
         let whisper = frame(1200., Shape::Whisper { top: 10. }, "github.com", 0.);
-        assert_eq!(whisper.width, capsule::whisper_width("github.com"));
+        assert_eq!(
+            whisper.width,
+            capsule::whisper_width("github.com") + 2. * SHADOW
+        );
         assert_eq!(whisper.x + whisper.width / 2., 600.);
         assert_eq!(whisper.height, 10. + capsule::WHISPER + SHADOW);
         let notch = frame(1200., Shape::Notch, "github.com", 0.);
-        assert_eq!(notch.width, capsule::NOTCH_WIDTH);
+        assert_eq!(notch.width, capsule::NOTCH_WIDTH + 2. * SHADOW);
         let open = frame(1200., Shape::Pill { top: 8. }, "github.com", 0.);
-        assert_eq!(open.width, capsule::MAX_WIDTH);
+        assert_eq!(open.width, capsule::MAX_WIDTH + 2. * SHADOW);
         let controls = popover_height(Some(Popover::SiteControls), 0);
         let popped = frame(500., Shape::Pill { top: 8. }, "a.example", controls);
-        assert!(popped.width >= POPOVER_WIDTH);
+        assert!(popped.width >= POPOVER_WIDTH + 2. * SHADOW);
         assert_eq!(popped.height, 8. + sizes::PILL + controls + SHADOW);
         assert_eq!(popover_height(None, 3), 0.);
         let peeking = peek_frame(1200.);
@@ -496,7 +523,7 @@ mod tests {
         let busy = capsule::rest(probe(true, 52.), RestPreference::Smart);
         assert_eq!(
             frame(1200., busy, "github.com", 0.).width,
-            capsule::NOTCH_WIDTH
+            capsule::NOTCH_WIDTH + 2. * SHADOW
         );
         let minimal = capsule::rest(header, rest_of(AddressPill::Minimal));
         assert_eq!(minimal, Shape::Notch);

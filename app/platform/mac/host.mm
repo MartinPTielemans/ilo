@@ -3703,7 +3703,7 @@ void host_add_find_bar(void* ui_view, void* find_bar_view, double right, double 
   browser->find_bar_top = top;
   MakeOverlay(browser->find_bar);
   browser->find_bar.styleMask = NSWindowStyleMaskBorderless;
-  browser->find_bar.hasShadow = YES;
+  browser->find_bar.hasShadow = NO;
 }
 
 void host_show_find_bar(void* ui_view, bool keyboard) {

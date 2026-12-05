@@ -194,7 +194,6 @@ pub(crate) unsafe extern "C" fn window_selected(_: *mut c_void, window: bc::bc_i
             shell.set_tab_background(tab, background, cx);
         }
         shell.set_selected(tab, cx);
-        find_bar::tab_shown(window, tab, cx);
         zoom_hud::tab_shown(tab, cx);
         offer::tab_shown(window, tab, cx);
     });
@@ -521,7 +520,6 @@ pub(crate) unsafe extern "C" fn tab_closed(_: *mut c_void, tab: bc::bc_id) {
     log!("browser: tab {tab} closed");
     browser::title_log::closed(tab);
     crate::woven2::tab_closed(tab);
-    find_bar::forget(tab);
     offer::forget(tab);
     if let Some(cx) = CX.with_borrow(Clone::clone) {
         let executor = cx.foreground_executor().clone();
@@ -546,7 +544,7 @@ pub(crate) unsafe extern "C" fn tab_find_changed(
     state: *const bc::bc_find_state,
 ) {
     let state = unsafe { &*state };
-    let find = find_bar::Find {
+    let find = browser::find_status::Find {
         open: state.open,
         text: unsafe { CStr::from_ptr(state.text) }
             .to_string_lossy()
@@ -554,12 +552,7 @@ pub(crate) unsafe extern "C" fn tab_find_changed(
         matches: state.matches,
         selected: state.selected,
     };
-    update_app(|cx| {
-        if woven_ui::enabled() {
-            crate::woven2::found(tab, &find, cx);
-        }
-        find_bar::changed(tab, find, cx)
-    });
+    update_app(|cx| crate::woven2::found(tab, &find, cx));
 }
 
 pub(crate) unsafe extern "C" fn tab_fullscreen_changed(

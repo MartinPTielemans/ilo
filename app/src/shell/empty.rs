@@ -1,8 +1,10 @@
 use std::time::Instant;
 
-use gpui::{Context, MouseButton, Pixels, Point, Stateful, Window, div, prelude::*, px, rgba};
+use gpui::{
+    BoxShadow, Context, FontWeight, MouseButton, Pixels, Point, Rgba, SharedString, Stateful,
+    Window, div, point, prelude::*, px, rgb, rgba,
+};
 
-use super::onboarding;
 use super::{
     Command, SECONDARY, Shell,
     display_face::{cap_top, display_text},
@@ -92,8 +94,7 @@ impl Shell {
     }
 
     pub(super) fn card_opacity(&self, now: Instant) -> f32 {
-        let flow = (self.onboarding.as_ref()).is_some_and(|flow| flow.ending.is_none());
-        if self.bar_over_card || flow {
+        if self.bar_over_card {
             return 0.;
         }
         let back = self.card_back.map_or(1., |back| {
@@ -233,11 +234,74 @@ fn welcome(palette: &Palette, cx: &mut Context<Shell>) -> gpui::Div {
             .mt(px(MARK_GAP - cap_top(WELCOME_SIZE, WELCOME_LINE)))
             .text_color(palette.text(rgba(NAME).a)),
         )
-        .child(onboarding::main_button(
-            button,
-            keys,
-            palette.tone == Tone::Light,
-        ))
+        .child(main_button(button, keys, palette.tone == Tone::Light))
+}
+
+fn main_button(
+    button: Stateful<gpui::Div>,
+    key: Option<SharedString>,
+    light: bool,
+) -> Stateful<gpui::Div> {
+    use crate::tokens::shell::onboarding::card as t;
+    let (text, on_main) = match light {
+        true => (t::LIGHT_TEXT, t::LIGHT_ON_MAIN),
+        false => (t::TEXT, t::ON_MAIN),
+    };
+    let ink = |alpha: f32| Rgba {
+        a: alpha,
+        ..rgb(text)
+    };
+    let on_main = rgb(on_main);
+    let [height, radius, inset, gap] = t::BUTTON_SIZE;
+    let [cap, cap_radius, cap_text, cap_alpha] = t::CAP;
+    let rest = ink(1.);
+    let (hovered, pressed) = crate::palette::ink_states(rest, on_main);
+    let ring = BoxShadow {
+        color: ink(t::RING_ALPHA).into(),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(t::RING),
+        inset: false,
+    };
+    let end = if key.is_some() { t::MAIN_END } else { inset };
+    let chip = key.map(|key| {
+        div()
+            .flex_none()
+            .h(px(cap))
+            .min_w(px(cap))
+            .px(px(t::CAP_INSET))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(cap_radius))
+            .bg(Rgba {
+                a: cap_alpha,
+                ..on_main
+            })
+            .text_size(px(cap_text))
+            .font_weight(FontWeight::NORMAL)
+            .child(key)
+    });
+    button
+        .flex_none()
+        .relative()
+        .h(px(height))
+        .pl(px(inset))
+        .pr(px(end))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(gap))
+        .rounded(px(radius))
+        .bg(rest)
+        .text_color(on_main)
+        .text_size(px(t::BUTTON_TEXT))
+        .font_weight(FontWeight::SEMIBOLD)
+        .hover(move |style| style.bg(hovered))
+        .active(move |style| style.bg(pressed))
+        .focus_visible(move |style| style.shadow(vec![ring]))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .children(chip)
 }
 
 pub(super) mod composer;

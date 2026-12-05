@@ -8,20 +8,6 @@ use crate::tokens::shell::empty::{HINT_GAP, WORDS_SIZE};
 const BRINGS_IT_BACK: &str = "brings this back anywhere.";
 
 impl Shell {
-    pub(in crate::shell) fn show_hint(&mut self, cx: &mut Context<Self>) {
-        self.in_hint = true;
-        self.hint_keys = Some(cx.observe_keystrokes(|shell, event, _, cx| {
-            let key = event.keystroke.key.as_str();
-            if ["shift", "control", "alt", "platform", "function"].contains(&key) {
-                return;
-            }
-            shell.in_hint = false;
-            let keys = shell.hint_keys.take();
-            cx.defer(move |_| drop(keys));
-            cx.notify();
-        }));
-    }
-
     pub(in crate::shell) fn drop_hint(&mut self) {
         self.in_hint = false;
         self.hint_keys = None;
