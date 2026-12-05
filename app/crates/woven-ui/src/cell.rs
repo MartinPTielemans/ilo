@@ -1,6 +1,6 @@
 use gpui::{
-    App, BoxShadow, ClickEvent, ElementId, IntoElement, MouseButton, MouseDownEvent, ParentElement,
-    RenderOnce, SharedString, Styled, Window, div, point, prelude::*, px, rgba,
+    App, BoxShadow, ClickEvent, ElementId, FontWeight, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, RenderOnce, SharedString, Styled, Window, div, point, prelude::*, px, rgba,
 };
 
 use crate::icon::{Icon, icon};
@@ -37,6 +37,8 @@ pub fn glyph(theme: &Theme, side: f32, glyph: Glyph) -> gpui::AnyElement {
     }
 }
 
+pub const CLOSE: f32 = 20.;
+pub const CLOSE_ROOM: f32 = CLOSE + 4.;
 pub const LABEL_LEFT: f32 = space::CELL_PAD + size::ICON + space::CELL_GAP;
 pub const LIST_WIDTH: f32 = size::SHEET - 2. * space::SHEET_PAD;
 pub const TILE_WIDTH: f32 = (LIST_WIDTH - space::GRID_GAP) / 2.;
@@ -150,14 +152,16 @@ pub fn monogram(theme: &Theme, side: f32, letter: impl Into<SharedString>) -> im
 impl RenderOnce for Cell {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let theme = self.theme;
-        let label_color = match self.look {
-            Look::Quiet => theme.ink2,
-            _ => theme.ink,
+        let (label_color, weight) = match self.look {
+            Look::Lifted | Look::Well => (theme.ink, FontWeight::MEDIUM),
+            Look::Plain | Look::Quiet => (theme.ink2, FontWeight::NORMAL),
         };
+        let closes = self.on_close.is_some();
         let close_id = (self.id.clone(), "close");
         let cell = div()
             .id(self.id)
             .group("woven-cell")
+            .relative()
             .flex_none()
             .w(px(self.width))
             .h(px(size::CELL))
@@ -168,8 +172,18 @@ impl RenderOnce for Cell {
             .rounded(px(radius::CELL))
             .text_size(px(text::LABEL))
             .text_color(rgba(label_color))
+            .font_weight(weight)
             .child(glyph(theme, size::ICON, self.icon))
-            .child(div().flex_1().min_w_0().truncate().child(self.label))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .when(closes, |label| {
+                        label.group_hover("woven-cell", |label| label.pr(px(CLOSE_ROOM)))
+                    })
+                    .child(self.label),
+            )
             .when_some(self.cue, |cell, (cue, color)| {
                 cell.child(
                     div()
@@ -183,8 +197,10 @@ impl RenderOnce for Cell {
                 cell.child(
                     div()
                         .id(close_id)
-                        .flex_none()
-                        .size(px(20.))
+                        .absolute()
+                        .right(px(space::CELL_PAD - 3.))
+                        .top(px((size::CELL - CLOSE) / 2.))
+                        .size(px(CLOSE))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -201,19 +217,12 @@ impl RenderOnce for Cell {
                 )
             });
         let cell = match self.look {
-            Look::Lifted => cell.bg(rgba(theme.lift)).shadow(vec![
-                line(theme.lift_line),
-                BoxShadow {
-                    color: rgba(theme.lift_shadow).into(),
-                    offset: point(px(0.), px(1.)),
-                    blur_radius: px(4.),
-                    spread_radius: px(0.),
-                    inset: false,
-                },
-            ]),
+            Look::Lifted => cell
+                .bg(rgba(theme.lift))
+                .shadow(crate::glass::lifted(theme)),
             Look::Well => cell
                 .bg(rgba(theme.well))
-                .shadow(vec![line(theme.well_line)]),
+                .shadow(crate::glass::recessed(theme)),
             Look::Plain | Look::Quiet => cell,
         };
         let cell = match self.on_press {

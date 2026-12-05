@@ -49,12 +49,15 @@ pub enum Icon {
     Sync,
     Info,
     Log,
+    ChevronUp,
+    ExternalLink,
+    EyeOff,
 }
 
 const C: [f32; 2] = [8., 8.];
 
 impl Icon {
-    pub const ALL: [Icon; 36] = [
+    pub const ALL: [Icon; 39] = [
         Icon::Search,
         Icon::Ask,
         Icon::Tune,
@@ -91,6 +94,9 @@ impl Icon {
         Icon::Sync,
         Icon::Info,
         Icon::Log,
+        Icon::ChevronUp,
+        Icon::ExternalLink,
+        Icon::EyeOff,
     ];
 
     pub fn strokes(self) -> &'static [Stroke] {
@@ -193,6 +199,32 @@ impl Icon {
             ],
             Icon::ChevronDown => &[Poly(&[[4., 6.], [8., 10.], [12., 6.]], false)],
             Icon::ChevronRight => &[Poly(&[[6., 4.], [10., 8.], [6., 12.]], false)],
+            Icon::ChevronUp => &[Poly(&[[4., 10.], [8., 6.], [12., 10.]], false)],
+            Icon::ExternalLink => &[
+                Poly(
+                    &[[7., 3.], [3., 3.], [3., 13.], [13., 13.], [13., 9.]],
+                    false,
+                ),
+                Line([8., 8.], [13.5, 2.5]),
+                Poly(&[[9.5, 2.5], [13.5, 2.5], [13.5, 6.5]], false),
+            ],
+            Icon::EyeOff => &[
+                Poly(
+                    &[
+                        [1.5, 8.],
+                        [4., 4.8],
+                        [8., 3.5],
+                        [12., 4.8],
+                        [14.5, 8.],
+                        [12., 11.2],
+                        [8., 12.5],
+                        [4., 11.2],
+                    ],
+                    true,
+                ),
+                Ring(C, 2.2),
+                Line([2.5, 2.5], [13.5, 13.5]),
+            ],
             Icon::ArrowUp => &[
                 Line([8., 13.], [8., 3.]),
                 Poly(&[[4., 7.], [8., 3.], [12., 7.]], false),

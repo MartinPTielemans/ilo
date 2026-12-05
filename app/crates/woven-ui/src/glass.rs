@@ -67,53 +67,80 @@ pub fn translucent(style: SurfaceStyle) -> bool {
 
 pub fn fill(theme: &Theme, style: SurfaceStyle) -> Background {
     match translucent(style) {
-        true => linear_gradient(
-            155.,
-            linear_color_stop(rgba(theme.glass_top), 0.),
-            linear_color_stop(rgba(theme.glass_bottom), 1.),
-        ),
+        true => tint(theme),
         false => rgba(theme.glass_solid).into(),
     }
 }
 
-pub fn shadows(theme: &Theme) -> Vec<BoxShadow> {
+pub fn tint(theme: &Theme) -> Background {
+    linear_gradient(
+        155.,
+        linear_color_stop(rgba(theme.glass_top), 0.),
+        linear_color_stop(rgba(theme.glass_bottom), 1.),
+    )
+}
+
+pub fn rims(theme: &Theme) -> Vec<BoxShadow> {
     vec![
-        BoxShadow {
-            color: rgba(theme.glass_rim).into(),
-            offset: point(px(0.), px(1.)),
-            blur_radius: px(0.),
-            spread_radius: px(0.),
-            inset: true,
-        },
+        inset(theme.glass_rim, 0., 1.),
+        inset(theme.glass_side, 1., 0.),
         line(theme.glass_line),
+    ]
+}
+
+pub fn inset(color: u32, x: f32, y: f32) -> BoxShadow {
+    BoxShadow {
+        color: rgba(color).into(),
+        offset: point(px(x), px(y)),
+        blur_radius: px(0.),
+        spread_radius: px(0.),
+        inset: true,
+    }
+}
+
+pub const DEEP_DROP: f32 = 22.;
+pub const DEEP_BLUR: f32 = 54.;
+pub const PILL_DROP: f32 = 6.;
+pub const PILL_BLUR: f32 = 16.;
+
+fn drop(theme: &Theme, y: f32, blur: f32) -> BoxShadow {
+    BoxShadow {
+        color: rgba(theme.glass_shadow).into(),
+        offset: point(px(0.), px(y)),
+        blur_radius: px(blur),
+        spread_radius: px(0.),
+        inset: false,
+    }
+}
+
+pub fn shadows(theme: &Theme) -> Vec<BoxShadow> {
+    let mut shadows = rims(theme);
+    shadows.push(drop(theme, DEEP_DROP, DEEP_BLUR));
+    shadows
+}
+
+pub fn pill_shadows(theme: &Theme) -> Vec<BoxShadow> {
+    let mut shadows = rims(theme);
+    shadows.push(drop(theme, PILL_DROP, PILL_BLUR));
+    shadows
+}
+
+pub fn lifted(theme: &Theme) -> Vec<BoxShadow> {
+    vec![
+        inset(theme.lift_rim, 0., 1.),
+        line(theme.lift_line),
         BoxShadow {
-            color: rgba(theme.glass_shadow).into(),
-            offset: point(px(0.), px(6.)),
-            blur_radius: px(16.),
+            color: rgba(theme.lift_shadow).into(),
+            offset: point(px(0.), px(2.)),
+            blur_radius: px(6.),
             spread_radius: px(0.),
             inset: false,
         },
     ]
 }
 
-pub fn pill_shadows(theme: &Theme) -> Vec<BoxShadow> {
-    vec![
-        BoxShadow {
-            color: rgba(theme.glass_rim).into(),
-            offset: point(px(0.), px(1.)),
-            blur_radius: px(0.),
-            spread_radius: px(0.),
-            inset: true,
-        },
-        line(theme.glass_line),
-        BoxShadow {
-            color: rgba(theme.glass_shadow).into(),
-            offset: point(px(0.), px(2.)),
-            blur_radius: px(8.),
-            spread_radius: px(0.),
-            inset: false,
-        },
-    ]
+pub fn recessed(theme: &Theme) -> Vec<BoxShadow> {
+    vec![inset(theme.well_rim, 0., 1.), line(theme.well_line)]
 }
 
 pub fn dark(theme: &Theme) -> bool {

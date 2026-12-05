@@ -7,7 +7,7 @@ use gpui::{
 };
 use woven_text_input::{Colors, TextInput};
 
-use crate::cell::{line, monogram};
+use crate::cell::monogram;
 use crate::glass;
 use crate::icon::{Icon, icon};
 use crate::layout::Rect;
@@ -18,9 +18,34 @@ use crate::view::theme_of;
 pub const CHIPS: usize = 6;
 pub const MENU_WIDTH: f32 = 240.;
 pub const SUGGESTIONS: usize = 6;
-pub const TREFOIL: f32 = 40.;
-pub const TREFOIL_GAP: f32 = 28.;
-pub const SEND: f32 = 30.;
+pub const TREFOIL: f32 = 38.;
+pub const TREFOIL_GAP: f32 = 29.;
+pub const SEND: f32 = 34.;
+pub const SEND_DIM: f32 = 0.28;
+pub const BAR_LEFT: f32 = 18.;
+pub const BAR_RIGHT: f32 = 8.;
+pub const BAR_GAP: f32 = 10.;
+pub const BAR_GLYPH: f32 = 13.;
+pub const SEGMENTS: f32 = 32.;
+pub const SEGMENT: f32 = 26.;
+pub const SEGMENT_TEXT: f32 = 12.;
+pub const KEY_TEXT: f32 = 10.5;
+pub const CHIP: f32 = 28.;
+pub const CHIP_GAP: f32 = 8.;
+pub const CHIPS_GAP: f32 = 30.;
+pub const COMPOSER_GAP: f32 = 7.;
+pub const PANEL_GAP: f32 = 10.;
+pub const SUGGESTION_ROW: f32 = 33.;
+pub const SUGGESTION_PAD: f32 = 7.;
+pub const SUGGESTION_RADIUS: f32 = 18.;
+pub const ADDRESS_TOP: f32 = 12.;
+pub const SCRIM_ADDRESS: u32 = 0x00000038;
+pub const SCRIM_NEW_TAB: u32 = 0x00000061;
+pub const PLACEHOLDER: &str = "Search or enter address…";
+pub const PRIVATE_TITLE: &str = "Private Window";
+pub const PRIVATE_COPY: &str = "Pages opened here leave no history or cookies when closed. Agents are off by default in Private windows and never see Private tabs.";
+pub const PRIVATE_TILE: f32 = 46.;
+pub const PRIVATE_GAP: f32 = 16.;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FieldMode {
@@ -55,7 +80,7 @@ impl FieldMode {
 
     pub fn placeholder(self) -> &'static str {
         match self {
-            FieldMode::Search => "Search or enter an address",
+            FieldMode::Search => PLACEHOLDER,
             FieldMode::Ask => "Ask an agent to do something",
         }
     }
@@ -109,9 +134,9 @@ impl Effort {
 
     pub fn label(self) -> &'static str {
         match self {
-            Effort::Low => "Low effort",
-            Effort::Medium => "Medium effort",
-            Effort::High => "High effort",
+            Effort::Low => "Low",
+            Effort::Medium => "Medium",
+            Effort::High => "High",
         }
     }
 }
@@ -124,6 +149,31 @@ pub enum Pill {
 }
 
 pub const PILLS: [Pill; 3] = [Pill::Model, Pill::Effort, Pill::Tier];
+
+pub fn tier_label(tier: Tier) -> &'static str {
+    match tier {
+        Tier::Look => "Read only",
+        Tier::Work => "Guard",
+        Tier::Full => "Full access",
+    }
+}
+
+pub fn provider_color(provider: &str) -> Option<u32> {
+    let provider = provider.to_lowercase();
+    match () {
+        _ if provider.contains("claude") || provider.contains("anthropic") => Some(0xD97757FF),
+        _ if provider.contains("codex") || provider.contains("openai") => Some(0x10A37FFF),
+        _ => None,
+    }
+}
+
+pub fn scrim(placement: Placement) -> Option<u32> {
+    match placement {
+        Placement::Address => Some(SCRIM_ADDRESS),
+        Placement::NewTab => Some(SCRIM_NEW_TAB),
+        Placement::EmptySpace => None,
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Composer {
@@ -171,7 +221,7 @@ impl ComposerState {
                 |model| model.label.to_string(),
             ),
             Pill::Effort => self.composer.effort.label().into(),
-            Pill::Tier => self.composer.tier.label().into(),
+            Pill::Tier => tier_label(self.composer.tier).into(),
         }
     }
 
@@ -184,7 +234,7 @@ impl ComposerState {
                 .map(|effort| (effort.label().into(), String::new()))
                 .collect(),
             Pill::Tier => (Tier::ALL.iter())
-                .map(|tier| (tier.label().into(), String::new()))
+                .map(|tier| (tier_label(*tier).into(), tier.label().into()))
                 .collect(),
         }
     }
@@ -287,72 +337,296 @@ pub struct OneField {
     focus_handle: FocusHandle,
 }
 
-fn trefoil(color: u32) -> impl IntoElement {
+pub const KNOT_STROKE: f32 = 12. / 85.;
+pub const KNOT_GAP: f32 = 10.5 / 85.;
+const KNOT_SPAN: f32 = 6.4;
+const KNOT_STEPS: usize = 180;
+
+fn knot_point(t: f32) -> [f32; 2] {
+    let x = t.sin() + 2. * (2. * t).sin();
+    let y = t.cos() - 2. * (2. * t).cos();
+    [x / KNOT_SPAN, -y / KNOT_SPAN]
+}
+
+fn crossing(a: [f32; 2], b: [f32; 2], c: [f32; 2], d: [f32; 2]) -> Option<[f32; 2]> {
+    let cross = |u: [f32; 2], v: [f32; 2]| u[0] * v[1] - u[1] * v[0];
+    let r = [b[0] - a[0], b[1] - a[1]];
+    let q = [d[0] - c[0], d[1] - c[1]];
+    let denominator = cross(r, q);
+    if denominator.abs() < 1e-9 {
+        return None;
+    }
+    let ac = [c[0] - a[0], c[1] - a[1]];
+    let t = cross(ac, q) / denominator;
+    let u = cross(ac, r) / denominator;
+    ((0. ..1.).contains(&t) && (0. ..1.).contains(&u)).then(|| [a[0] + t * r[0], a[1] + t * r[1]])
+}
+
+pub fn knot_strands() -> Vec<Vec<[f32; 2]>> {
+    let n = KNOT_STEPS;
+    let points: Vec<[f32; 2]> = (0..n)
+        .map(|step| knot_point(step as f32 * std::f32::consts::TAU / n as f32))
+        .collect();
+    let segment = |i: usize| (points[i], points[(i + 1) % n]);
+    let mut crossings: Vec<(usize, usize, [f32; 2])> = Vec::new();
+    for i in 0..n {
+        for j in i + 2..n {
+            if i == 0 && j == n - 1 {
+                continue;
+            }
+            let ((a, b), (c, d)) = (segment(i), segment(j));
+            let Some(at) = crossing(a, b, c, d) else {
+                continue;
+            };
+            let seen = (crossings.iter())
+                .any(|(.., p)| (p[0] - at[0]).abs() + (p[1] - at[1]).abs() < 1e-3);
+            if !seen {
+                crossings.push((i, j, at));
+            }
+        }
+    }
+    let mut passes: Vec<(usize, [f32; 2])> = (crossings.iter())
+        .flat_map(|&(i, j, at)| [(i, at), (j, at)])
+        .collect();
+    passes.sort_by_key(|(index, _)| *index);
+    let unders: Vec<(usize, [f32; 2])> = passes.iter().skip(1).step_by(2).copied().collect();
+    let reach = n / 12;
+    let near = |index: usize| {
+        let p = points[index];
+        (unders.iter()).any(|&(at, u)| {
+            let apart = index.abs_diff(at).min(n - index.abs_diff(at));
+            apart <= reach && ((p[0] - u[0]).powi(2) + (p[1] - u[1]).powi(2)).sqrt() < KNOT_GAP
+        })
+    };
+    let Some(start) = (0..n).find(|&i| near(i)) else {
+        return vec![points];
+    };
+    let mut strands = Vec::new();
+    let mut strand = Vec::new();
+    for step in 0..=n {
+        let index = (start + step) % n;
+        let point = points[index];
+        match near(index) {
+            true if !strand.is_empty() => strands.push(std::mem::take(&mut strand)),
+            true => {}
+            false => strand.push(point),
+        }
+    }
+    if !strand.is_empty() {
+        strands.push(strand);
+    }
+    strands
+}
+
+static STRANDS: std::sync::LazyLock<Vec<Vec<[f32; 2]>>> = std::sync::LazyLock::new(knot_strands);
+
+pub fn knot(color: u32, side: f32) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
             let side = f32::from(bounds.size.width);
-            let k = side / 6.4;
-            let centre = (side / 2., side / 2. + 0.3 * k);
-            let at = |t: f32| {
-                let x = t.sin() + 2. * (2. * t).sin();
-                let y = t.cos() - 2. * (2. * t).cos();
-                point(
-                    bounds.origin.x + px(centre.0 + x * k),
-                    bounds.origin.y + px(centre.1 - y * k),
-                )
-            };
-            let steps = 96;
-            let points: Vec<_> = (0..steps)
-                .map(|step| at(step as f32 * std::f32::consts::TAU / steps as f32))
-                .collect();
-            let mut builder = PathBuilder::stroke(px(side / 22.));
-            builder.add_polygon(&points, true);
-            if let Ok(path) = builder.build() {
-                window.paint_path(path, rgba(color));
+            let centre = (side / 2., side / 2. + side * 0.05);
+            for strand in STRANDS.iter() {
+                let points: Vec<_> = (strand.iter())
+                    .map(|[x, y]| {
+                        point(
+                            bounds.origin.x + px(centre.0 + x * side),
+                            bounds.origin.y + px(centre.1 + y * side),
+                        )
+                    })
+                    .collect();
+                let mut builder = PathBuilder::stroke(px(KNOT_STROKE * side));
+                builder.add_polygon(&points, false);
+                if let Ok(path) = builder.build() {
+                    window.paint_path(path, rgba(color));
+                }
             }
         },
     )
     .flex_none()
-    .size(px(TREFOIL))
+    .size(px(side))
+}
+
+fn keycap(theme: &Theme, keys: &'static str) -> impl IntoElement {
+    div()
+        .flex_none()
+        .px(px(6.))
+        .py(px(3.))
+        .rounded(px(6.))
+        .bg(rgba(theme.fill2))
+        .font_family(text::MONO)
+        .text_size(px(KEY_TEXT))
+        .text_color(rgba(theme.ink3))
+        .child(keys)
+}
+
+type Pick = Rc<dyn Fn(FieldMode, &mut App)>;
+
+fn segments(theme: &Theme, picked: FieldMode, pick: Option<Pick>) -> gpui::Div {
+    div()
+        .flex_none()
+        .h(px(SEGMENTS))
+        .p(px((SEGMENTS - SEGMENT) / 2.))
+        .flex()
+        .items_center()
+        .gap(px(2.))
+        .rounded(px(SEGMENTS / 2.))
+        .bg(rgba(theme.fill))
+        .text_size(px(SEGMENT_TEXT))
+        .children(FieldMode::ALL.into_iter().map(|mode| {
+            let on = mode == picked;
+            div()
+                .id(("woven-field-mode", mode as usize))
+                .h(px(SEGMENT))
+                .px(px(11.))
+                .flex()
+                .items_center()
+                .rounded(px(SEGMENT / 2.))
+                .font_weight(match on {
+                    true => FontWeight::SEMIBOLD,
+                    false => FontWeight::MEDIUM,
+                })
+                .text_color(rgba(match on {
+                    true => theme.ink,
+                    false => theme.ink3,
+                }))
+                .when(on, |segment| {
+                    segment.bg(rgba(theme.lift)).shadow(glass::lifted(theme))
+                })
+                .when_some(pick.clone(), |segment, pick| {
+                    segment.on_click(move |_, _, cx| pick(mode, cx))
+                })
+                .child(mode.label())
+        }))
+}
+
+fn send_button(theme: &Theme, ready: bool) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id("woven-field-send")
+        .flex_none()
+        .size(px(SEND))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(SEND / 2.))
+        .bg(rgba(theme.button))
+        .text_color(rgba(theme.button_ink))
+        .text_size(px(text::LABEL))
+        .font_weight(FontWeight::BOLD)
+        .when(!ready, |send| send.opacity(SEND_DIM))
+        .child("↩")
+}
+
+fn bar(theme: &'static Theme) -> gpui::Div {
+    div()
+        .relative()
+        .flex_none()
+        .w_full()
+        .h(px(size::FIELD))
+        .pl(px(BAR_LEFT))
+        .pr(px(BAR_RIGHT))
+        .flex()
+        .items_center()
+        .gap(px(BAR_GAP))
+        .rounded(px(radius::FIELD))
+        .bg(glass::tint(theme))
+        .shadow(glass::shadows(theme))
+}
+
+fn chip(theme: &Theme, id: impl Into<gpui::ElementId>, title: &str) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id.into())
+        .flex_none()
+        .h(px(CHIP))
+        .max_w(px(180.))
+        .px(px(10.))
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .rounded(px(CHIP / 2.))
+        .bg(glass::tint(theme))
+        .shadow(glass::pill_shadows(theme))
+        .hover(|chip| chip.bg(rgba(theme.lift)))
+        .text_size(px(SEGMENT_TEXT))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(rgba(theme.ink2))
+        .child(monogram(theme, size::ICON, model::monogram(title)))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .child(SharedString::from(title.to_string())),
+        )
 }
 
 pub fn empty_canvas(
     dark: bool,
-    space_name: SharedString,
+    private: bool,
     on_open: impl Fn(&mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let theme = Theme::of(dark);
-    let hint = |keys: &'static str, label: &'static str| {
-        div()
+    let theme = Theme::of(dark || private);
+    let field = bar(theme)
+        .id("woven-empty-field")
+        .cursor_text()
+        .child(icon(Icon::Search, BAR_GLYPH, theme.ink3))
+        .child(
+            div()
+                .flex_1()
+                .text_size(px(text::FIELD))
+                .text_color(rgba(theme.ink3))
+                .child(PLACEHOLDER),
+        )
+        .child(keycap(theme, "Tab"))
+        .child(segments(theme, FieldMode::Search, None))
+        .child(send_button(theme, false))
+        .on_click(move |_, window, cx| on_open(window, cx));
+    let above = match private {
+        true => div()
             .flex()
+            .flex_col()
             .items_center()
-            .gap(px(6.))
+            .gap(px(PRIVATE_GAP))
             .child(
                 div()
-                    .h(px(size::KEYCAP))
-                    .px(px(6.))
-                    .rounded(px(radius::KEYCAP))
-                    .bg(rgba(theme.fill))
+                    .size(px(PRIVATE_TILE))
                     .flex()
                     .items_center()
-                    .text_size(px(text::BADGE + 1.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgba(theme.ink3))
-                    .child(keys),
+                    .justify_center()
+                    .rounded(px(14.))
+                    .bg(rgba(theme.fill))
+                    .border(px(0.5))
+                    .border_color(rgba(theme.hair))
+                    .child(icon(Icon::EyeOff, size::ICON, theme.ink2)),
             )
             .child(
                 div()
-                    .text_size(px(text::CUE))
-                    .text_color(rgba(theme.ink3))
-                    .child(label),
+                    .text_size(px(20.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgba(theme.ink))
+                    .child(PRIVATE_TITLE),
             )
+            .child(
+                div()
+                    .max_w(px(440.))
+                    .text_center()
+                    .text_size(px(text::LABEL))
+                    .line_height(px(20.))
+                    .text_color(rgba(theme.ink3))
+                    .child(PRIVATE_COPY),
+            )
+            .into_any_element(),
+        false => knot(theme.knot, TREFOIL).into_any_element(),
+    };
+    let gap = match private {
+        true => PRIVATE_GAP + 8.,
+        false => TREFOIL_GAP,
     };
     div()
         .relative()
         .size_full()
+        .when(private, |canvas| canvas.bg(rgba(theme.private_page)))
+        .px(px(space::FIELD_PAD))
         .flex()
-        .flex_col()
         .items_center()
         .justify_center()
         .child(
@@ -365,68 +639,12 @@ pub fn empty_canvas(
                         .absolute()
                         .left_0()
                         .right_0()
-                        .top(px(-(TREFOIL + TREFOIL_GAP)))
+                        .bottom(px(size::FIELD + gap))
                         .flex()
                         .justify_center()
-                        .child(trefoil(theme.ink4)),
+                        .child(above),
                 )
-                .child(
-                    div()
-                        .id("woven-empty-field")
-                        .w_full()
-                        .h(px(size::FIELD))
-                        .pl(px(space::FIELD_PAD))
-                        .pr(px(space::PILL_PAD + 2.))
-                        .rounded(px(radius::FIELD))
-                        .bg(rgba(theme.glass_solid))
-                        .shadow(glass::shadows(theme))
-                        .hover(|bar| bar.bg(rgba(theme.lift)))
-                        .flex()
-                        .items_center()
-                        .gap(px(space::PILL_GAP + 2.))
-                        .child(icon(Icon::Search, size::ICON + 2., theme.ink3))
-                        .child(
-                            div()
-                                .flex_1()
-                                .text_size(px(text::FIELD))
-                                .text_color(rgba(theme.ink3))
-                                .child("Search or enter website…"),
-                        )
-                        .child(
-                            div()
-                                .h(px(size::KEYCAP + 4.))
-                                .px(px(8.))
-                                .rounded(px(radius::KEYCAP))
-                                .bg(rgba(theme.fill))
-                                .flex()
-                                .items_center()
-                                .text_size(px(text::CUE))
-                                .text_color(rgba(theme.ink3))
-                                .child("⌘T"),
-                        )
-                        .on_click(move |_, window, cx| on_open(window, cx)),
-                ),
-        )
-        .child(
-            div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .bottom(px(28.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .gap(px(18.))
-                .child(
-                    div()
-                        .text_size(px(text::CUE))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(rgba(theme.ink3))
-                        .child(space_name),
-                )
-                .child(hint("⌘T", "Search or ask"))
-                .child(hint("⌘S", "Sidebar"))
-                .child(hint("⌘,", "Settings")),
+                .child(field),
         )
 }
 
@@ -601,53 +819,12 @@ impl OneField {
         cx.stop_propagation();
     }
 
-    fn keycap(theme: &'static Theme) -> impl IntoElement {
-        div()
-            .flex_none()
-            .h(px(size::KEYCAP))
-            .min_w(px(size::KEYCAP))
-            .px(px(5.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(radius::KEYCAP))
-            .shadow(vec![line(theme.hair)])
-            .text_size(px(text::CUE))
-            .text_color(rgba(theme.ink3))
-            .child("⇥")
-    }
-
     fn toggle(&self, theme: &'static Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        div()
-            .flex_none()
-            .flex()
-            .p(px(2.))
-            .gap(px(2.))
-            .rounded(px(radius::PILL))
-            .bg(rgba(theme.fill))
-            .children(FieldMode::ALL.into_iter().map(|mode| {
-                let picked = mode == self.mode;
-                div()
-                    .id(("woven-field-mode", mode as usize))
-                    .h(px(size::COMPOSER - 4.))
-                    .px(px(space::CELL_PAD + 2.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(radius::PILL))
-                    .text_size(px(text::CUE))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgba(match picked {
-                        true => theme.ink,
-                        false => theme.ink3,
-                    }))
-                    .when(picked, |segment| {
-                        segment
-                            .bg(rgba(theme.lift))
-                            .shadow(vec![line(theme.lift_line)])
-                    })
-                    .child(mode.label())
-                    .on_click(cx.listener(move |field, _, _, cx| field.set_mode(mode, cx)))
-            }))
+        let entity = cx.entity().downgrade();
+        let pick: Pick = Rc::new(move |mode, cx| {
+            _ = entity.update(cx, |field, cx| field.set_mode(mode, cx));
+        });
+        segments(theme, self.mode, Some(pick))
     }
 
     fn composer_pills(
@@ -655,37 +832,56 @@ impl OneField {
         theme: &'static Theme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let surface = self.surface;
+        let provider = self.composer.model().map(|model| model.provider.clone());
         div()
-            .mt(px(space::DETACHED))
+            .mt(px(PANEL_GAP))
             .flex()
             .justify_center()
-            .gap(px(space::DETACHED))
+            .gap(px(COMPOSER_GAP))
             .children(PILLS.into_iter().enumerate().map(|(at, pill)| {
                 let label = self.composer.label(pill);
                 let connect = pill == Pill::Model && self.composer.models.is_empty();
                 #[cfg(test)]
                 crate::button::BUILT.with_borrow_mut(|built| built.push(label.clone()));
+                let lead = match (pill, connect) {
+                    (_, true) => icon(Icon::Plus, 11., theme.ink2).into_any_element(),
+                    (Pill::Model, false) => {
+                        let color = (provider.as_deref())
+                            .and_then(provider_color)
+                            .unwrap_or(theme.ink3);
+                        div()
+                            .flex_none()
+                            .size(px(15.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(4.))
+                            .bg(rgba(color))
+                            .child(icon(Icon::Ask, 9., 0xFFFFFFFF))
+                            .into_any_element()
+                    }
+                    (Pill::Effort, false) => icon(Icon::Tune, 12., theme.ink3).into_any_element(),
+                    (Pill::Tier, false) => icon(Icon::Shield, 12., theme.ink3).into_any_element(),
+                };
                 div()
                     .id(("woven-composer", at))
-                    .h(px(size::COMPOSER))
-                    .px(px(space::CELL_PAD + 3.))
+                    .h(px(CHIP))
+                    .px(px(10.))
                     .flex()
                     .items_center()
-                    .gap(px(4.))
-                    .rounded(px(radius::PILL))
-                    .bg(glass::fill(theme, surface))
-                    .shadow(glass::shadows(theme))
-                    .hover(|row| row.bg(rgba(theme.lift)))
-                    .text_size(px(text::CUE))
+                    .gap(px(6.))
+                    .rounded(px(CHIP / 2.))
+                    .hover(|row| row.bg(rgba(theme.fill)))
+                    .text_size(px(SEGMENT_TEXT))
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(rgba(match connect {
                         true => theme.ink,
                         false => theme.ink2,
                     }))
-                    .when(connect, |row| row.child(icon(Icon::Plus, 11., theme.ink2)))
+                    .child(lead)
                     .child(label)
                     .when(!connect, |row| {
-                        row.child(icon(Icon::ChevronDown, 11., theme.ink3))
+                        row.child(icon(Icon::ChevronDown, 10., theme.ink3))
                     })
                     .on_click(cx.listener(move |field, _, _, cx| field.toggle_menu(pill, cx)))
             }))
@@ -741,24 +937,9 @@ impl OneField {
         crate::button::BUILT.with_borrow_mut(|built| {
             built.push(format!("Send {}", if ready { "ready" } else { "dim" }))
         });
-        div()
-            .id("woven-field-send")
-            .flex_none()
-            .size(px(SEND))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(SEND / 2.))
-            .text_size(px(text::LABEL))
-            .font_weight(FontWeight::SEMIBOLD)
-            .map(|send| match ready {
-                true => send
-                    .bg(rgba(theme.button))
-                    .text_color(rgba(theme.button_ink))
-                    .on_click(cx.listener(|field, _, _, cx| field.enter(cx))),
-                false => send.bg(rgba(theme.fill)).text_color(rgba(theme.ink4)),
-            })
-            .child("↩")
+        send_button(theme, ready).when(ready, |send| {
+            send.on_click(cx.listener(|field, _, _, cx| field.enter(cx)))
+        })
     }
 
     fn suggestions(
@@ -766,49 +947,72 @@ impl OneField {
         theme: &'static Theme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let picked = self.picked.unwrap_or(0);
         div()
-            .mt(px(space::DETACHED))
-            .p(px(space::PILL_PAD))
+            .mt(px(PANEL_GAP))
+            .p(px(SUGGESTION_PAD))
             .flex()
             .flex_col()
             .gap(px(space::LIST_GAP))
-            .rounded(px(radius::CARD))
-            .bg(glass::fill(theme, self.surface))
+            .rounded(px(SUGGESTION_RADIUS))
+            .bg(glass::tint(theme))
             .shadow(glass::shadows(theme))
             .children(self.suggestions.iter().take(SUGGESTIONS).enumerate().map(
                 |(at, suggestion)| {
                     let url = suggestion.url.to_string();
+                    let on = at == picked;
                     #[cfg(test)]
                     crate::button::BUILT
                         .with_borrow_mut(|built| built.push(suggestion.title.to_string()));
                     div()
                         .id(("woven-field-suggestion", at))
-                        .h(px(size::CELL))
+                        .h(px(SUGGESTION_ROW))
                         .px(px(space::CELL_PAD))
                         .flex()
                         .items_center()
-                        .gap(px(space::CELL_GAP))
+                        .gap(px(space::PILL_GAP))
                         .rounded(px(radius::CELL))
-                        .when(self.picked == Some(at), |row| row.bg(rgba(theme.fill)))
-                        .hover(|row| row.bg(rgba(theme.fill)))
-                        .text_size(px(text::LABEL))
-                        .text_color(rgba(theme.ink))
-                        .child(icon(Icon::Globe, size::ICON, theme.ink3))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .child(SharedString::from(suggestion.title.to_string())),
-                        )
+                        .when(on, |row| {
+                            row.bg(rgba(theme.lift)).shadow(glass::lifted(theme))
+                        })
+                        .when(!on, |row| row.hover(|row| row.bg(rgba(theme.fill))))
+                        .text_size(px(12.5))
+                        .text_color(rgba(match on {
+                            true => theme.ink,
+                            false => theme.ink2,
+                        }))
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .truncate()
-                                .text_size(px(text::CUE))
-                                .text_color(rgba(theme.ink3))
-                                .child(SharedString::from(suggestion.url.to_string())),
+                                .flex()
+                                .gap(px(4.))
+                                .whitespace_nowrap()
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .max_w(px(260.))
+                                        .truncate()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(SharedString::from(suggestion.title.to_string())),
+                                )
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_color(rgba(theme.ink3))
+                                        .child(SharedString::from(format!("· {}", suggestion.url))),
+                                ),
                         )
+                        .when(on, |row| {
+                            row.child(
+                                div()
+                                    .flex_none()
+                                    .text_size(px(11.))
+                                    .text_color(rgba(theme.ink3))
+                                    .child("↩"),
+                            )
+                        })
                         .on_click(cx.listener(move |field, _, _, cx| {
                             let go = FieldAction::Submit(Submit::Search(url.clone()));
                             field.host.field(go, cx)
@@ -819,37 +1023,16 @@ impl OneField {
 
     fn chips(&self, theme: &'static Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         div()
-            .mt(px(space::SHEET_SECTION))
+            .mt(px(CHIPS_GAP))
             .flex()
             .flex_wrap()
             .justify_center()
-            .gap(px(space::DETACHED))
+            .gap(px(CHIP_GAP))
             .children(self.pinned.iter().take(CHIPS).map(|tab| {
                 let id = tab.id;
-                div()
-                    .id(("woven-field-chip", tab.id))
-                    .h(px(size::CELL))
-                    .max_w(px(180.))
-                    .px(px(space::CELL_PAD))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::CELL_GAP))
-                    .rounded(px(radius::CELL))
-                    .bg(rgba(theme.well))
-                    .shadow(vec![line(theme.well_line)])
-                    .hover(|chip| chip.bg(rgba(theme.fill)))
-                    .text_size(px(text::LABEL))
-                    .text_color(rgba(theme.ink))
-                    .child(monogram(theme, size::ICON, model::monogram(&tab.title)))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .child(SharedString::from(tab.title.to_string())),
-                    )
-                    .on_click(cx.listener(move |field, _, _, cx| {
-                        field.host.field(FieldAction::OpenPinned(id), cx)
-                    }))
+                chip(theme, ("woven-field-chip", tab.id), &tab.title).on_click(cx.listener(
+                    move |field, _, _, cx| field.host.field(FieldAction::OpenPinned(id), cx),
+                ))
             }))
     }
 }
@@ -864,18 +1047,14 @@ impl Render for OneField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme_of(window);
         placeholder_ink(&self.input, theme, cx);
-        let bar = div()
-            .rounded(px(radius::FIELD))
-            .bg(rgba(theme.glass_solid))
-            .shadow(glass::shadows(theme))
-            .h(px(size::FIELD))
-            .w_full()
-            .pl(px(space::FIELD_PAD))
-            .pr(px(space::PILL_PAD + 2.))
-            .flex()
-            .items_center()
-            .gap(px(space::PILL_GAP + 2.))
-            .child(icon(self.mode.icon(), size::ICON + 2., theme.ink2))
+        let field = bar(theme)
+            .when(glass::translucent(self.surface), |bar| {
+                bar.child(glass::plate(radius::FIELD, glass::dark(theme)))
+            })
+            .when(!glass::translucent(self.surface), |bar| {
+                bar.bg(rgba(theme.glass_solid))
+            })
+            .child(icon(self.mode.icon(), BAR_GLYPH, theme.ink3))
             .child(
                 div()
                     .flex_1()
@@ -884,7 +1063,7 @@ impl Render for OneField {
                     .text_color(rgba(theme.ink))
                     .child(self.input.clone()),
             )
-            .child(Self::keycap(theme))
+            .child(keycap(theme, "Tab"))
             .child(self.toggle(theme, cx))
             .child(self.send(theme, cx));
         let asking = self.mode == FieldMode::Ask;
@@ -894,7 +1073,8 @@ impl Render for OneField {
             .filter(|pill| asking && !self.composer.options(*pill).is_empty()))
         .map(|pill| self.menu(theme, pill, cx));
         let empty_space = self.placement == Placement::EmptySpace;
-        let chips = (empty_space && !self.pinned.is_empty()).then(|| self.chips(theme, cx));
+        let chips =
+            (empty_space && !asking && !self.pinned.is_empty()).then(|| self.chips(theme, cx));
         let suggestions = (self.anchor() == FieldAnchor::Top && !self.suggestions.is_empty())
             .then(|| self.suggestions(theme, cx));
         let knot = empty_space.then(|| {
@@ -907,18 +1087,18 @@ impl Render for OneField {
                 .top(px(-(TREFOIL + TREFOIL_GAP)))
                 .flex()
                 .justify_center()
-                .child(trefoil(theme.ink4))
+                .child(knot(theme.knot, TREFOIL))
         });
         div()
             .id("woven-field")
             .track_focus(&self.focus_handle)
             .relative()
-            .size_full()
+            .w_full()
             .flex()
             .flex_col()
             .capture_key_down(cx.listener(Self::key_down))
             .children(knot)
-            .child(bar)
+            .child(field)
             .children(suggestions)
             .when(asking, |field| field.child(self.composer_pills(theme, cx)))
             .children(menu)
@@ -961,8 +1141,12 @@ mod tests {
         let mut state = ComposerState::new(models(), Composer::default());
         let labels: Vec<String> = PILLS.iter().map(|pill| state.label(*pill)).collect();
         assert_eq!(labels[0], "Opus 5.5");
-        assert_eq!(labels[1], "Medium effort");
-        assert_eq!(labels[2], Tier::default().label());
+        assert_eq!(labels[1], "Medium");
+        assert_eq!(labels[2], tier_label(Tier::default()));
+        assert_eq!(
+            Tier::ALL.map(tier_label),
+            ["Read only", "Guard", "Full access"]
+        );
         for label in &labels {
             assert!(!label.contains('|'), "{label} reads as a provider toggle");
         }
@@ -1109,7 +1293,7 @@ mod tests {
         cx.simulate_input("find me a train");
         cx.simulate_keystrokes("tab");
         assert_eq!(field.read_with(cx, |field, _| field.mode()), FieldMode::Ask);
-        assert!(drawn("Opus 5.5", &field, cx) && drawn("Medium effort", &field, cx));
+        assert!(drawn("Opus 5.5", &field, cx) && drawn("Medium", &field, cx));
         assert_eq!(
             field.read_with(cx, |field, cx| field.input().read(cx).text().to_string()),
             "find me a train",
@@ -1125,6 +1309,31 @@ mod tests {
             (prompt.as_str(), *effort),
             ("find me a train", Effort::High)
         );
+    }
+
+    #[test]
+    fn the_knot_breaks_into_three_strands_at_its_under_crossings() {
+        let strands = knot_strands();
+        assert_eq!(
+            strands.len(),
+            3,
+            "a trefoil passes under itself three times"
+        );
+        for strand in &strands {
+            assert!(strand.len() > 20);
+            for [x, y] in strand {
+                assert!(x.abs() < 0.5 && y.abs() < 0.5, "{x},{y} leaves the tile");
+            }
+        }
+        assert_eq!((TREFOIL, TREFOIL_GAP), (38., 29.));
+    }
+
+    #[test]
+    fn providers_wear_their_badge_colours_and_scrims_follow_the_placement() {
+        assert_eq!(provider_color("claude"), Some(0xD97757FF));
+        assert_eq!(provider_color("Codex"), Some(0x10A37FFF));
+        assert_eq!(provider_color("local"), None);
+        assert_eq!(scrim(Placement::EmptySpace), None);
     }
 
     #[gpui::test]

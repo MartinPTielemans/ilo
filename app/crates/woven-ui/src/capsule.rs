@@ -3,29 +3,63 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton,
-    NavigationDirection, PathBuilder, Render, SharedString, Window, canvas, div, point, prelude::*,
-    px, rgba,
+    App, Context, Entity, FocusHandle, Focusable, Font, FontWeight, Hsla, KeyDownEvent,
+    MouseButton, NavigationDirection, PathBuilder, Render, SharedString, TextRun, Window, canvas,
+    div, point, prelude::*, px, rgba,
 };
 use woven_text_input::TextInput;
 
-use crate::button::{Weight, button, icon_button};
+use crate::button::{Weight, button};
+use crate::cell::monogram;
 use crate::glass;
 use crate::icon::{Icon, icon};
 use crate::layout::Rect;
-use crate::model::{Matches, PageState, SecurityVerdict, SurfaceStyle};
+use crate::model::{self, Matches, PageState, SecurityVerdict, SurfaceStyle};
 use crate::tokens::{Theme, motion, radius, size, space, text};
 use crate::view::theme_of;
 
 pub const MAX_WIDTH: f32 = 560.;
-pub const MIN_WIDTH: f32 = 300.;
 pub const POPOVER_WIDTH: f32 = 300.;
+pub const EXTENSIONS_WIDTH: f32 = 280.;
 pub const NOT_SECURE: &str = "Not Secure";
 pub const WHISPER: f32 = 22.;
 pub const WHISPER_PAD: f32 = 12.;
-pub const WHISPER_MIN: f32 = 72.;
+pub const WHISPER_MIN: f32 = 48.;
 pub const WHISPER_MAX: f32 = 240.;
-pub const WHISPER_GLYPH: f32 = 8.0;
+pub const WHISPER_TEXT: f32 = 11.;
+pub const WHISPER_GLYPH: f32 = 6.2;
+pub const PAD: f32 = 10.;
+pub const BUTTON: f32 = 22.;
+pub const GLYPH: f32 = 13.;
+pub const HAIRLINE: f32 = 0.5;
+pub const HAIRLINE_HEIGHT: f32 = 14.;
+pub const PILL_TEXT: f32 = 12.5;
+pub const CHIP: f32 = 24.;
+pub const CHIP_PAD: f32 = 9.;
+pub const CHIP_TEXT: f32 = 11.5;
+pub const CHIP_CHEVRON: f32 = 10.;
+pub const FIND_PAD: f32 = 14.;
+pub const FIND_GAP: f32 = 10.;
+pub const FIND_MIN: f32 = 140.;
+pub const CALL_WIDTH: f32 = 340.;
+pub const ZOOM_WIDTH: f32 = 300.;
+pub const PRIVATE: &str = "PRIVATE";
+pub const PRIVATE_LINE: &str = "New Private Tab";
+pub const PRIVATE_HEIGHT: f32 = 30.;
+pub const PRIVATE_TOP: f32 = 6.;
+pub const PRIVATE_PAD: f32 = 12.;
+pub const PRIVATE_BADGE_PAD: f32 = 6.;
+pub const POPOVER_PAD: f32 = 8.;
+pub const POPOVER_RADIUS: f32 = 16.;
+pub const ROW: f32 = 30.;
+pub const ROW_PAD: f32 = 10.;
+pub const ROW_RADIUS: f32 = 8.;
+pub const ROW_GAP: f32 = 2.;
+pub const SITE_HEADER: f32 = 44.;
+pub const EXTENSIONS_HEADER: f32 = 24.;
+pub const SEPARATOR: f32 = 8.5;
+pub const MANAGE_EXTENSIONS: &str = "Manage Extensions…";
+pub const CLEAR_SITE_DATA: &str = "Clear site data…";
 const PILL_MORPH: Duration = Duration::from_millis(180);
 pub const NOTCH_WIDTH: f32 = 56.;
 pub const NOTCH_HEIGHT: f32 = 4.;
@@ -50,6 +84,7 @@ pub enum RestPreference {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Shape {
     Notch,
+    Private,
     Whisper { top: f32 },
     Pill { top: f32 },
 }
@@ -93,9 +128,64 @@ pub fn space_step(button: MouseButton) -> Option<SpaceStep> {
     }
 }
 
-pub fn whisper_width(host: &str) -> f32 {
-    let glyphs = host.chars().count() as f32 * WHISPER_GLYPH;
-    (glyphs + 2. * WHISPER_PAD).clamp(WHISPER_MIN, WHISPER_MAX)
+pub fn whisper_width(text_width: f32) -> f32 {
+    (text_width + 2. * WHISPER_PAD).clamp(WHISPER_MIN, WHISPER_MAX)
+}
+
+pub fn estimate(text: &str, size: f32) -> f32 {
+    text.chars().count() as f32 * size * WHISPER_GLYPH / WHISPER_TEXT
+}
+
+pub fn measure(window: &Window, text: &str, size: f32, weight: FontWeight) -> f32 {
+    if text.is_empty() {
+        return 0.;
+    }
+    let run = TextRun {
+        len: text.len(),
+        font: Font {
+            weight,
+            ..window.text_style().font()
+        },
+        color: Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = (window.text_system()).shape_line(text.to_string().into(), px(size), &[run], None);
+    f32::from(line.width).ceil()
+}
+
+pub fn row_width(widths: &[f32], pad: f32, gap: f32) -> f32 {
+    let gaps = widths.len().saturating_sub(1) as f32 * gap;
+    widths.iter().sum::<f32>() + gaps + 2. * pad
+}
+
+pub fn popover_width(popover: Popover) -> f32 {
+    match popover {
+        Popover::SiteControls => POPOVER_WIDTH,
+        Popover::Extensions => EXTENSIONS_WIDTH,
+    }
+}
+
+pub fn popover_height(popover: Popover, extensions: usize) -> f32 {
+    let (head, rows, separators) = match popover {
+        Popover::SiteControls => (SITE_HEADER, 4, 1),
+        Popover::Extensions => (EXTENSIONS_HEADER, extensions + 1, 1),
+    };
+    let children = 1 + rows + separators;
+    2. * POPOVER_PAD
+        + head
+        + rows as f32 * ROW
+        + separators as f32 * SEPARATOR
+        + (children - 1) as f32 * ROW_GAP
+}
+
+pub fn private_width(badge: f32, line: f32) -> f32 {
+    row_width(
+        &[badge + 2. * PRIVATE_BADGE_PAD, line],
+        PRIVATE_PAD,
+        space::PILL_GAP,
+    )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,6 +230,7 @@ pub enum CapsuleAction {
     ShowSecurity,
     BlockAgents(bool),
     Extension(Arc<str>),
+    ManageExtensions,
 }
 
 pub trait CapsuleHost {
@@ -151,6 +242,7 @@ pub struct Capsule {
     finding: bool,
     zooming: bool,
     hovered: bool,
+    private: bool,
     popover: Option<Popover>,
 }
 
@@ -170,12 +262,18 @@ impl Capsule {
 
     pub fn shape(&self, page: &PageState, probe: TopBarProbe, preference: RestPreference) -> Shape {
         let open = self.hovered || self.popover.is_some() || self.morph(page) != Morph::Page;
-        match open {
-            true => Shape::Pill {
+        match (open, page.host.is_empty(), self.private) {
+            (true, ..) => Shape::Pill {
                 top: pill_top(probe.header_height_px),
             },
-            false => rest(probe, preference),
+            (false, true, true) => Shape::Private,
+            (false, true, false) => Shape::Notch,
+            (false, false, _) => rest(probe, preference),
         }
+    }
+
+    pub fn set_private(&mut self, private: bool) {
+        self.private = private;
     }
 
     pub fn hover(&mut self, hovered: bool) -> bool {
@@ -215,6 +313,7 @@ impl Capsule {
         if before.host != after.host {
             *self = Capsule {
                 finding: self.finding,
+                private: self.private,
                 ..Capsule::default()
             };
         }
@@ -256,14 +355,15 @@ pub fn count(matches: Option<Matches>) -> String {
     }
 }
 
-pub fn frame(viewport_width: f32, page_left: f32, shape: Shape, host: &str) -> Rect {
+pub fn frame(viewport_width: f32, page_left: f32, shape: Shape, width: f32) -> Rect {
     let page = (viewport_width - page_left).max(0.);
     let (y, width, height) = match shape {
         Shape::Notch => (NOTCH_TOP, NOTCH_WIDTH, NOTCH_HEIGHT),
-        Shape::Whisper { top } => (top, whisper_width(host).min(page), WHISPER),
+        Shape::Private => (PRIVATE_TOP, width.min(page), PRIVATE_HEIGHT),
+        Shape::Whisper { top } => (top, width.min(page), WHISPER),
         Shape::Pill { top } => (
             top,
-            (page - 2. * space::TOP).clamp(MIN_WIDTH.min(page), MAX_WIDTH),
+            width.min(MAX_WIDTH).min((page - 2. * space::TOP).max(0.)),
             size::PILL,
         ),
     };
@@ -295,7 +395,40 @@ fn chevron(back: bool, color: u32) -> impl IntoElement {
         },
     )
     .flex_none()
-    .size(px(size::ICON))
+    .size(px(GLYPH))
+}
+
+fn hairline(theme: &Theme) -> gpui::AnyElement {
+    div()
+        .flex_none()
+        .w(px(HAIRLINE))
+        .h(px(HAIRLINE_HEIGHT))
+        .bg(rgba(theme.hair))
+        .into_any_element()
+}
+
+fn glyph_button(
+    id: impl Into<gpui::ElementId>,
+    theme: &Theme,
+    shape: Icon,
+    side: f32,
+    color: u32,
+    label: &'static str,
+) -> gpui::Stateful<gpui::Div> {
+    #[cfg(test)]
+    crate::button::BUILT.with_borrow_mut(|built| built.push(label.to_string()));
+    #[cfg(not(test))]
+    let _ = label;
+    div()
+        .id(id.into())
+        .flex_none()
+        .size(px(BUTTON))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(BUTTON / 2.))
+        .hover(|button| button.bg(rgba(theme.fill)))
+        .child(icon(shape, side, color))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -346,6 +479,7 @@ impl CapsuleView {
             if view.capsule.morph(&view.page) == Morph::Find && typed != view.query {
                 view.query = typed.clone();
                 view.host.capsule(CapsuleAction::Find(typed), cx);
+                cx.notify();
             }
         })
         .detach();
@@ -402,6 +536,11 @@ impl CapsuleView {
             to,
             started: now,
         });
+    }
+
+    pub fn set_private(&mut self, private: bool, cx: &mut Context<Self>) {
+        self.capsule.set_private(private);
+        cx.notify();
     }
 
     pub fn set_title(&mut self, title: Arc<str>, cx: &mut Context<Self>) {
@@ -529,21 +668,20 @@ impl CapsuleView {
         div()
             .id("woven-capsule-space")
             .flex_none()
-            .h(px(size::PILL - 2. * space::PILL_PAD + 4.))
-            .pl(px(space::CELL_PAD))
-            .pr(px(space::PILL_PAD))
+            .h(px(CHIP))
+            .px(px(CHIP_PAD))
             .flex()
             .items_center()
             .gap(px(4.))
-            .rounded(px(radius::PILL))
+            .rounded(px(CHIP / 2.))
             .bg(rgba(theme.fill))
             .hover(|pill| pill.bg(rgba(theme.fill2)))
-            .text_size(px(text::CUE))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgba(theme.ink))
+            .text_size(px(CHIP_TEXT))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(rgba(theme.ink2))
             .whitespace_nowrap()
             .child(SharedString::from(self.space.to_string()))
-            .child(icon(Icon::ChevronDown, 12., theme.ink3))
+            .child(icon(Icon::ChevronDown, CHIP_CHEVRON, theme.ink3))
             .on_click(self.on(CapsuleAction::Spaces, cx))
             .on_mouse_down(Self::BACK, self.step_on(Self::BACK, cx))
             .on_mouse_down(Self::FORWARD, self.step_on(Self::FORWARD, cx))
@@ -564,17 +702,73 @@ impl CapsuleView {
         })
     }
 
-    fn whisper(&self, theme: &'static Theme) -> impl IntoElement + use<> {
+    pub fn width(&self, shape: Shape, window: &Window) -> f32 {
+        match shape {
+            Shape::Notch => NOTCH_WIDTH,
+            Shape::Private => private_width(
+                measure(window, PRIVATE, text::BADGE + 0.5, FontWeight::BOLD),
+                measure(window, PRIVATE_LINE, CHIP_TEXT, FontWeight::NORMAL),
+            ),
+            Shape::Whisper { .. } => whisper_width(measure(
+                window,
+                &self.page.host,
+                WHISPER_TEXT,
+                FontWeight::MEDIUM,
+            )),
+            Shape::Pill { .. } => self.open_width(window).min(MAX_WIDTH),
+        }
+    }
+
+    pub fn open_width(&self, window: &Window) -> f32 {
+        let text =
+            |words: &str, size: f32, weight: FontWeight| measure(window, words, size, weight);
+        match self.morph() {
+            Morph::Page => {
+                let mut widths = vec![BUTTON, BUTTON, HAIRLINE];
+                match badge(self.page.security) {
+                    Some(words) => {
+                        widths.push(text(words, PILL_TEXT, FontWeight::SEMIBOLD));
+                        widths.push(text("·", PILL_TEXT, FontWeight::NORMAL));
+                    }
+                    None => widths.push(BUTTON),
+                }
+                if !self.page.host.is_empty() {
+                    widths.push(text(&self.page.host, PILL_TEXT, FontWeight::MEDIUM) + 1.);
+                }
+                if !self.title.is_empty() {
+                    widths.push(text(&self.title, PILL_TEXT, FontWeight::NORMAL) + 1.);
+                }
+                if !self.page.extensions.is_empty() {
+                    widths.push(BUTTON);
+                }
+                widths.push(HAIRLINE);
+                let chip = text(&self.space, CHIP_TEXT, FontWeight::MEDIUM);
+                widths.push(chip + 2. * CHIP_PAD + 4. + CHIP_CHEVRON + 1.);
+                row_width(&widths, PAD, space::PILL_GAP)
+            }
+            Morph::Find => {
+                let typed = text(&self.query, text::LABEL, FontWeight::NORMAL).max(FIND_MIN);
+                let counted = text(&count(self.page.matches), CHIP_TEXT, FontWeight::NORMAL);
+                let widths = [GLYPH, typed, counted, HAIRLINE, BUTTON, BUTTON, BUTTON];
+                row_width(&widths, PAD, FIND_GAP) + FIND_PAD - PAD
+            }
+            Morph::Call => CALL_WIDTH,
+            Morph::Zoom => ZOOM_WIDTH,
+        }
+    }
+
+    fn whisper(&self, theme: &'static Theme, width: f32) -> impl IntoElement + use<> {
         glass::pill_pane(theme, self.surface, radius::PILL)
             .h(px(WHISPER))
-            .w(px(whisper_width(&self.page.host)))
+            .w(px(width))
             .px(px(WHISPER_PAD))
             .flex()
             .items_center()
             .justify_center()
-            .text_size(px(text::CUE))
+            .text_size(px(WHISPER_TEXT))
             .font_weight(FontWeight::MEDIUM)
             .text_color(rgba(theme.ink2))
+            .whitespace_nowrap()
             .child(
                 div()
                     .min_w_0()
@@ -588,7 +782,38 @@ impl CapsuleView {
             .w(px(NOTCH_WIDTH))
             .h(px(NOTCH_HEIGHT))
             .rounded(px(NOTCH_HEIGHT / 2.))
-            .bg(rgba(theme.ink4))
+            .bg(rgba(theme.notch))
+    }
+
+    fn private_pill(&self, theme: &'static Theme, width: f32) -> impl IntoElement + use<> {
+        #[cfg(test)]
+        crate::button::BUILT.with_borrow_mut(|built| built.push(PRIVATE.into()));
+        glass::pill_pane(theme, self.surface, PRIVATE_HEIGHT / 2.)
+            .h(px(PRIVATE_HEIGHT))
+            .w(px(width))
+            .px(px(PRIVATE_PAD))
+            .flex()
+            .items_center()
+            .gap(px(space::PILL_GAP))
+            .whitespace_nowrap()
+            .child(
+                div()
+                    .flex_none()
+                    .px(px(PRIVATE_BADGE_PAD))
+                    .py(px(2.))
+                    .rounded(px(radius::KEYCAP))
+                    .bg(rgba(theme.fill2))
+                    .text_size(px(text::BADGE + 0.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgba(theme.ink))
+                    .child(PRIVATE),
+            )
+            .child(
+                div()
+                    .text_size(px(CHIP_TEXT))
+                    .text_color(rgba(theme.ink3))
+                    .child(PRIVATE_LINE),
+            )
     }
 
     fn travel(
@@ -605,17 +830,17 @@ impl CapsuleView {
             false => (CapsuleAction::Forward, self.page.can_forward),
         };
         let color = match enabled {
-            true => theme.ink2,
+            true => theme.ink3,
             false => theme.ink4,
         };
         div()
             .id(id)
             .flex_none()
-            .size(px(size::BUTTON - 4.))
+            .size(px(BUTTON))
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px((size::BUTTON - 4.) / 2.))
+            .rounded(px(BUTTON / 2.))
             .when(enabled, |button| {
                 button
                     .hover(|button| button.bg(rgba(theme.fill)))
@@ -626,98 +851,150 @@ impl CapsuleView {
     }
 
     fn page_row(&self, theme: &'static Theme, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
-        let title = (!self.title.is_empty()).then(|| {
-            div()
-                .min_w_0()
-                .truncate()
-                .text_color(rgba(theme.ink3))
-                .child(SharedString::from(format!("· {}", self.title)))
-        });
-        let host = div()
-            .id("woven-capsule-host")
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap(px(4.))
-            .text_size(px(text::LABEL))
-            .text_color(rgba(theme.ink2))
-            .child(
-                div()
-                    .flex_none()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(SharedString::from(self.page.host.to_string())),
-            )
-            .children(title)
-            .on_click(self.on(CapsuleAction::OpenField, cx));
-        let site = match badge(self.page.security) {
-            Some(words) => div()
-                .id("woven-capsule-not-secure")
-                .flex_none()
-                .h(px(size::BADGE + 4.))
-                .px(px(space::CELL_PAD))
-                .flex()
-                .items_center()
-                .rounded(px(radius::PILL))
-                .bg(rgba(theme.alert_wash))
-                .text_size(px(text::CUE))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgba(theme.alert))
-                .child(words)
-                .on_click(cx.listener(|view, _, _, cx| view.toggle(Popover::SiteControls, cx)))
-                .into_any_element(),
-            None => icon_button("woven-capsule-tune", theme, Icon::Tune, "Site Controls")
-                .on_click(cx.listener(|view, _, _, cx| view.toggle(Popover::SiteControls, cx)))
-                .into_any_element(),
-        };
-        let extensions = (!self.page.extensions.is_empty()).then(|| {
-            icon_button(
-                "woven-capsule-extensions",
-                theme,
-                Icon::Puzzle,
-                "Extensions",
-            )
-            .on_click(cx.listener(|view, _, _, cx| view.toggle(Popover::Extensions, cx)))
-            .into_any_element()
-        });
+        let controls =
+            |view: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx: &mut Context<Self>| {
+                view.toggle(Popover::SiteControls, cx)
+            };
         let mut row = vec![
             self.travel(theme, "woven-capsule-back", true, cx),
             self.travel(theme, "woven-capsule-forward", false, cx),
-            site,
-            host.into_any_element(),
+            hairline(theme),
         ];
-        row.extend(extensions);
+        match badge(self.page.security) {
+            Some(words) => {
+                row.push(
+                    div()
+                        .id("woven-capsule-not-secure")
+                        .flex_none()
+                        .text_size(px(PILL_TEXT))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba(theme.signal))
+                        .child(words)
+                        .on_click(cx.listener(controls))
+                        .into_any_element(),
+                );
+                row.push(
+                    div()
+                        .flex_none()
+                        .text_size(px(PILL_TEXT))
+                        .text_color(rgba(theme.ink4))
+                        .child("·")
+                        .into_any_element(),
+                );
+            }
+            None => row.push(
+                glyph_button(
+                    "woven-capsule-tune",
+                    theme,
+                    Icon::Tune,
+                    GLYPH,
+                    theme.ink3,
+                    "Site Controls",
+                )
+                .on_click(cx.listener(controls))
+                .into_any_element(),
+            ),
+        }
+        let title = (!self.title.is_empty()).then(|| {
+            div()
+                .flex_shrink(1.)
+                .min_w_0()
+                .truncate()
+                .text_color(rgba(theme.ink3))
+                .child(SharedString::from(self.title.to_string()))
+        });
+        row.push(
+            div()
+                .id("woven-capsule-host")
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .flex()
+                .items_center()
+                .gap(px(space::PILL_GAP))
+                .text_size(px(PILL_TEXT))
+                .text_color(rgba(theme.ink))
+                .whitespace_nowrap()
+                .child(
+                    div()
+                        .flex_none()
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(SharedString::from(self.page.host.to_string())),
+                )
+                .children(title)
+                .on_click(self.on(CapsuleAction::OpenField, cx))
+                .into_any_element(),
+        );
+        if !self.page.extensions.is_empty() {
+            row.push(
+                glyph_button(
+                    "woven-capsule-extensions",
+                    theme,
+                    Icon::Puzzle,
+                    GLYPH,
+                    theme.ink,
+                    "Extensions",
+                )
+                .on_click(cx.listener(|view, _, _, cx| view.toggle(Popover::Extensions, cx)))
+                .into_any_element(),
+            );
+        }
+        row.push(hairline(theme));
         row.push(self.space_pill(theme, cx).into_any_element());
         row
     }
 
     fn find_row(&self, theme: &'static Theme, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
         vec![
-            icon(Icon::Search, size::ICON, theme.ink3).into_any_element(),
+            div()
+                .w(px(FIND_PAD - PAD - FIND_GAP).max(px(0.)))
+                .into_any_element(),
+            icon(Icon::Search, GLYPH, theme.ink3).into_any_element(),
             div()
                 .flex_1()
-                .min_w_0()
+                .min_w(px(FIND_MIN))
                 .text_size(px(text::LABEL))
+                .font_weight(FontWeight::MEDIUM)
                 .text_color(rgba(theme.ink))
                 .child(self.find_input.clone())
                 .into_any_element(),
             div()
                 .flex_none()
-                .text_size(px(text::CUE))
+                .text_size(px(CHIP_TEXT))
                 .text_color(rgba(theme.ink3))
                 .child(count(self.page.matches))
                 .into_any_element(),
-            icon_button("woven-find-up", theme, Icon::ArrowUp, "Previous")
-                .on_click(self.on(CapsuleAction::FindStep(FindStep::Previous), cx))
-                .into_any_element(),
-            icon_button("woven-find-down", theme, Icon::ArrowDown, "Next")
-                .on_click(self.on(CapsuleAction::FindStep(FindStep::Next), cx))
-                .into_any_element(),
-            icon_button("woven-find-close", theme, Icon::Close, "Close Find")
-                .on_click(self.on(CapsuleAction::FindStep(FindStep::Close), cx))
-                .into_any_element(),
+            hairline(theme),
+            glyph_button(
+                "woven-find-up",
+                theme,
+                Icon::ChevronUp,
+                12.,
+                theme.ink2,
+                "Previous",
+            )
+            .on_click(self.on(CapsuleAction::FindStep(FindStep::Previous), cx))
+            .into_any_element(),
+            glyph_button(
+                "woven-find-down",
+                theme,
+                Icon::ChevronDown,
+                12.,
+                theme.ink2,
+                "Next",
+            )
+            .on_click(self.on(CapsuleAction::FindStep(FindStep::Next), cx))
+            .into_any_element(),
+            glyph_button(
+                "woven-find-close",
+                theme,
+                Icon::Close,
+                11.,
+                theme.ink3,
+                "Close Find",
+            )
+            .on_click(self.on(CapsuleAction::FindStep(FindStep::Close), cx))
+            .into_any_element(),
         ]
     }
 
@@ -733,12 +1010,12 @@ impl CapsuleView {
             false => "Mute",
         };
         vec![
-            icon(shape, size::ICON, theme.ink2).into_any_element(),
+            icon(shape, GLYPH, theme.ink2).into_any_element(),
             div()
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_size(px(text::LABEL))
+                .text_size(px(PILL_TEXT))
                 .text_color(rgba(theme.ink2))
                 .child(format!("{words} · {}", self.page.host))
                 .into_any_element(),
@@ -750,10 +1027,10 @@ impl CapsuleView {
 
     fn zoom_row(&self, theme: &'static Theme, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
         vec![
-            icon(Icon::Zoom, size::ICON, theme.ink2).into_any_element(),
+            icon(Icon::Zoom, GLYPH, theme.ink2).into_any_element(),
             div()
                 .flex_1()
-                .text_size(px(text::LABEL))
+                .text_size(px(PILL_TEXT))
                 .text_color(rgba(theme.ink))
                 .child(format!("{}%", self.page.zoom))
                 .into_any_element(),
@@ -775,82 +1052,170 @@ impl CapsuleView {
         popover: Popover,
         cx: &mut Context<Self>,
     ) -> Vec<gpui::AnyElement> {
-        let row = |id: &'static str| {
+        let row = |id: gpui::ElementId, label: &str| {
+            #[cfg(test)]
+            if !label.is_empty() {
+                crate::button::BUILT.with_borrow_mut(|built| built.push(label.to_string()));
+            }
+            let label = label.to_string();
             div()
                 .id(id)
-                .h(px(size::CELL))
-                .px(px(space::CELL_PAD))
+                .flex_none()
+                .h(px(ROW))
+                .px(px(ROW_PAD))
                 .flex()
                 .items_center()
-                .gap(px(space::CELL_GAP))
-                .rounded(px(radius::CELL))
-                .text_size(px(text::LABEL))
-                .text_color(rgba(theme.ink))
+                .justify_between()
+                .gap(px(space::PILL_GAP))
+                .rounded(px(ROW_RADIUS))
+                .hover(|row| row.bg(rgba(theme.lift)).shadow(glass::lifted(theme)))
+                .text_size(px(PILL_TEXT))
+                .text_color(rgba(theme.ink2))
+                .whitespace_nowrap()
+                .when(!label.is_empty(), |row| {
+                    row.child(div().min_w_0().truncate().child(label))
+                })
+        };
+        let value = |words: &str, color: u32| {
+            div()
+                .flex_none()
+                .text_size(px(CHIP_TEXT))
+                .text_color(rgba(color))
+                .child(words.to_string())
+        };
+        let separator = || {
+            div()
+                .flex_none()
+                .h(px(HAIRLINE))
+                .mx(px(6.))
+                .my(px((SEPARATOR - HAIRLINE) / 2.))
+                .bg(rgba(theme.hair))
+                .into_any_element()
         };
         match popover {
             Popover::SiteControls => {
-                let blocked = self.page.agents_blocked;
-                let mut rows = vec![
-                    row("woven-site-host")
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(div().flex_1().truncate().child(self.page.host.to_string()))
-                        .children(security_link(self.page.security).map(|words| {
-                            let color = match self.page.security {
-                                SecurityVerdict::NotSecure => theme.alert,
-                                _ => theme.ink3,
-                            };
-                            div()
-                                .id("woven-site-security")
-                                .flex()
-                                .items_center()
-                                .text_size(px(text::CUE))
-                                .font_weight(FontWeight::NORMAL)
-                                .text_color(rgba(color))
-                                .child(words)
-                                .child(icon(Icon::ChevronRight, 12., color))
-                                .on_click(self.on(CapsuleAction::ShowSecurity, cx))
-                        }))
-                        .into_any_element(),
-                ];
-                #[cfg(test)]
-                crate::button::BUILT.with_borrow_mut(|built| built.push(AGENTS_ROW.into()));
-                rows.push(
-                    row("woven-site-agents")
-                        .hover(|row| row.bg(rgba(theme.fill)))
-                        .child(icon(Icon::Agent, size::ICON, theme.ink2))
-                        .child(div().flex_1().child(AGENTS_ROW))
+                let page = &self.page;
+                let blocked = page.agents_blocked;
+                let link = security_link(page.security).map(|words| {
+                    let color = match page.security {
+                        SecurityVerdict::NotSecure => theme.signal,
+                        _ => theme.ink3,
+                    };
+                    div()
+                        .id("woven-site-security")
+                        .text_size(px(WHISPER_TEXT))
+                        .text_color(rgba(color))
+                        .child(format!("{words} ›"))
+                        .on_click(self.on(CapsuleAction::ShowSecurity, cx))
+                });
+                let cookies = page.cookies.map(|cookies| {
+                    div()
+                        .flex_none()
+                        .text_size(px(WHISPER_TEXT))
+                        .text_color(rgba(theme.ink3))
+                        .child(format!("Cookies · {cookies}"))
+                });
+                vec![
+                    div()
+                        .flex_none()
+                        .h(px(SITE_HEADER))
+                        .px(px(ROW_PAD))
+                        .pt(px(6.))
+                        .pb(px(8.))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .border_b(px(HAIRLINE))
+                        .border_color(rgba(theme.hair))
                         .child(
                             div()
-                                .text_size(px(text::CUE))
-                                .text_color(rgba(theme.ink3))
-                                .child(agents_value(blocked)),
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(text::LABEL))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgba(theme.ink))
+                                        .child(page.host.to_string()),
+                                )
+                                .children(link),
                         )
-                        .child(crate::settings::switch(theme, !blocked))
+                        .children(cookies)
+                        .into_any_element(),
+                    row("woven-site-camera".into(), "Camera & Microphone")
+                        .child(value(page.camera.label(), theme.ink3))
+                        .on_click(self.on(CapsuleAction::ShowSecurity, cx))
+                        .into_any_element(),
+                    row("woven-site-notifications".into(), "Notifications")
+                        .child(value(page.notifications.label(), theme.ink3))
+                        .on_click(self.on(CapsuleAction::ShowSecurity, cx))
+                        .into_any_element(),
+                    separator(),
+                    row("woven-site-agents".into(), AGENTS_ROW)
+                        .child(value(agents_value(blocked), theme.ink2))
                         .on_click(self.on(CapsuleAction::BlockAgents(!blocked), cx))
+                        .into_any_element(),
+                    row("woven-site-clear".into(), CLEAR_SITE_DATA)
+                        .on_click(self.on(CapsuleAction::ShowSecurity, cx))
+                        .into_any_element(),
+                ]
+            }
+            Popover::Extensions => {
+                let mut rows = vec![
+                    div()
+                        .flex_none()
+                        .h(px(EXTENSIONS_HEADER))
+                        .px(px(ROW_PAD))
+                        .pt(px(4.))
+                        .pb(px(6.))
+                        .text_size(px(WHISPER_TEXT))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba(theme.ink3))
+                        .child("EXTENSIONS")
+                        .into_any_element(),
+                ];
+                rows.extend(self.page.extensions.iter().enumerate().map(|(at, name)| {
+                    let pinned = self.page.pinned_extensions.contains(name);
+                    let cue = match pinned {
+                        true => "Pinned",
+                        false => "On click",
+                    };
+                    #[cfg(test)]
+                    crate::button::BUILT.with_borrow_mut(|built| built.push(name.to_string()));
+                    row(("woven-extension", at).into(), "")
+                        .text_color(rgba(theme.ink))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .items_center()
+                                .gap(px(space::PILL_GAP))
+                                .child(monogram(theme, size::ICON, model::monogram(name)))
+                                .child(div().min_w_0().truncate().child(name.to_string())),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .font_family(text::MONO)
+                                .text_size(px(WHISPER_TEXT))
+                                .text_color(rgba(theme.ink3))
+                                .child(cue),
+                        )
+                        .on_click(self.on(CapsuleAction::Extension(name.clone()), cx))
+                        .into_any_element()
+                }));
+                rows.push(separator());
+                rows.push(
+                    row("woven-extensions-manage".into(), MANAGE_EXTENSIONS)
+                        .child(icon(Icon::ChevronRight, 11., theme.ink3))
+                        .on_click(self.on(CapsuleAction::ManageExtensions, cx))
                         .into_any_element(),
                 );
                 rows
             }
-            Popover::Extensions => (self.page.extensions.iter().enumerate())
-                .map(|(at, name)| {
-                    let name = name.clone();
-                    div()
-                        .id(("woven-extension", at))
-                        .h(px(size::CELL))
-                        .px(px(space::CELL_PAD))
-                        .flex()
-                        .items_center()
-                        .gap(px(space::CELL_GAP))
-                        .rounded(px(radius::CELL))
-                        .hover(|row| row.bg(rgba(theme.fill)))
-                        .text_size(px(text::LABEL))
-                        .text_color(rgba(theme.ink))
-                        .child(icon(Icon::Puzzle, size::ICON, theme.ink2))
-                        .child(SharedString::from(name.to_string()))
-                        .on_click(self.on(CapsuleAction::Extension(name), cx))
-                        .into_any_element()
-                })
-                .collect(),
         }
     }
 }
@@ -900,65 +1265,83 @@ impl Render for CapsuleView {
                 (resting, false)
             }
         };
-        let rest_shape = rest(self.probe, self.preference);
-        let (rest_w, rest_h, rest_top) = match rest_shape {
-            Shape::Notch => (NOTCH_WIDTH, NOTCH_HEIGHT, NOTCH_TOP),
-            Shape::Whisper { top } => (whisper_width(&self.page.host), WHISPER, top),
-            Shape::Pill { top } => (MAX_WIDTH, size::PILL, top),
+        let rest_shape = self.capsule.shape(&self.page, self.probe, self.preference);
+        let rest_shape = match rest_shape {
+            Shape::Pill { .. } => rest(self.probe, self.preference),
+            other => other,
+        };
+        let open_w = self.width(
+            Shape::Pill {
+                top: pill_top(self.probe.header_height_px),
+            },
+            window,
+        );
+        let rest_w = self.width(rest_shape, window);
+        let (rest_h, rest_top) = match rest_shape {
+            Shape::Notch => (NOTCH_HEIGHT, NOTCH_TOP),
+            Shape::Private => (PRIVATE_HEIGHT, PRIVATE_TOP),
+            Shape::Whisper { top } => (WHISPER, top),
+            Shape::Pill { top } => (size::PILL, top),
         };
         let open_top = pill_top(self.probe.header_height_px);
         let top = match moving {
             true => rest_top + (open_top - rest_top) * t,
             false => match shape {
                 Shape::Notch => NOTCH_TOP,
+                Shape::Private => PRIVATE_TOP,
                 Shape::Whisper { top } | Shape::Pill { top } => top,
             },
         };
+        let row = |view: &mut Self, cx: &mut Context<Self>| match view.morph() {
+            Morph::Page => view.page_row(theme, cx),
+            Morph::Find => view.find_row(theme, cx),
+            Morph::Call => view.call_row(theme, cx),
+            Morph::Zoom => view.zoom_row(theme, cx),
+        };
+        let gap = match self.morph() {
+            Morph::Find => FIND_GAP,
+            _ => space::PILL_GAP,
+        };
         let pill = match (moving, shape) {
             (false, Shape::Notch) => self.notch(theme).into_any_element(),
-            (false, Shape::Whisper { .. }) if self.page.host.is_empty() => div().into_any_element(),
-            (false, Shape::Whisper { .. }) => self.whisper(theme).into_any_element(),
+            (false, Shape::Private) => self.private_pill(theme, rest_w).into_any_element(),
+            (false, Shape::Whisper { .. }) => self.whisper(theme, rest_w).into_any_element(),
             (false, Shape::Pill { .. }) => glass::pill_pane(theme, self.surface, radius::PILL)
                 .h(px(size::PILL))
-                .w_full()
-                .max_w(px(MAX_WIDTH))
-                .px(px(space::PILL_PAD))
+                .w(px(open_w))
+                .max_w_full()
+                .px(px(PAD))
                 .flex()
                 .items_center()
-                .gap(px(space::PILL_GAP))
-                .children(match self.morph() {
-                    Morph::Page => self.page_row(theme, cx),
-                    Morph::Find => self.find_row(theme, cx),
-                    Morph::Call => self.call_row(theme, cx),
-                    Morph::Zoom => self.zoom_row(theme, cx),
-                })
+                .gap(px(gap))
+                .whitespace_nowrap()
+                .children(row(self, cx))
                 .into_any_element(),
             (true, _) => {
-                let width = rest_w + (MAX_WIDTH - rest_w) * t;
+                let width = rest_w + (open_w - rest_w) * t;
                 let height = rest_h + (size::PILL - rest_h) * t;
                 let controls = ((t - 0.25) / 0.75).clamp(0., 1.);
                 let body = match target_open || t >= 0.4 {
                     true => div()
-                        .size_full()
+                        .w(px(open_w - 2. * PAD))
+                        .flex_none()
+                        .h_full()
                         .flex()
                         .items_center()
-                        .gap(px(space::PILL_GAP))
+                        .gap(px(gap))
+                        .whitespace_nowrap()
                         .opacity(controls)
-                        .children(match self.morph() {
-                            Morph::Page => self.page_row(theme, cx),
-                            Morph::Find => self.find_row(theme, cx),
-                            Morph::Call => self.call_row(theme, cx),
-                            Morph::Zoom => self.zoom_row(theme, cx),
-                        })
+                        .children(row(self, cx))
                         .into_any_element(),
                     false => div()
                         .size_full()
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_size(px(text::CUE))
+                        .text_size(px(WHISPER_TEXT))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgba(theme.ink2))
+                        .whitespace_nowrap()
                         .opacity(1. - controls)
                         .child(SharedString::from(self.page.host.to_string()))
                         .into_any_element(),
@@ -966,12 +1349,11 @@ impl Render for CapsuleView {
                 glass::pill_pane(theme, self.surface, radius::PILL)
                     .h(px(height))
                     .w(px(width))
-                    .px(px(
-                        space::PILL_PAD + (WHISPER_PAD - space::PILL_PAD) * (1. - t)
-                    ))
+                    .px(px(PAD + (WHISPER_PAD - PAD) * (1. - t)))
                     .overflow_hidden()
                     .flex()
                     .items_center()
+                    .justify_center()
                     .child(body)
                     .into_any_element()
             }
@@ -980,21 +1362,18 @@ impl Render for CapsuleView {
             .id("woven-capsule-pill")
             .flex()
             .justify_center()
-            .when(matches!(shape, Shape::Pill { .. }) && !moving, |pill| {
-                pill.w_full()
-            })
             .on_hover(cx.listener(|view, hovered: &bool, _, cx| view.hover(*hovered, cx)))
             .child(pill);
         let popover = self.capsule.popover().map(|popover| {
             div()
                 .mt(px(space::DETACHED))
-                .w(px(POPOVER_WIDTH))
-                .p(px(space::PILL_PAD))
+                .w(px(popover_width(popover)))
+                .p(px(POPOVER_PAD))
                 .flex()
                 .flex_col()
-                .gap(px(space::LIST_GAP))
-                .rounded(px(radius::CARD))
-                .bg(glass::fill(theme, self.surface))
+                .gap(px(ROW_GAP))
+                .rounded(px(POPOVER_RADIUS))
+                .bg(glass::tint(theme))
                 .shadow(glass::shadows(theme))
                 .children(self.popover_rows(theme, popover, cx))
         });
@@ -1030,7 +1409,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_engines_verdict_can_raise_the_red_badge() {
+    fn only_the_engines_verdict_can_raise_the_amber_badge() {
         assert_eq!(badge(SecurityVerdict::NotSecure), Some(NOT_SECURE));
         assert_eq!(badge(SecurityVerdict::Secure), None);
         assert_eq!(badge(SecurityVerdict::Internal), None);
@@ -1102,15 +1481,35 @@ mod tests {
     }
 
     #[test]
-    fn the_pill_centres_over_the_page_and_never_outgrows_it() {
+    fn the_pill_hugs_its_row_centres_over_the_page_and_never_outgrows_it() {
         let shape = Shape::Pill { top: pill_top(0.) };
         for left in [56., 20., 0.] {
-            let rect = frame(1400., left, shape, "github.com");
-            assert_eq!(rect.width, MAX_WIDTH);
+            let rect = frame(1400., left, shape, 380.);
+            assert_eq!(rect.width, 380., "the pill hugs its content");
             assert!(((rect.x - left) - (1400. - rect.right())).abs() < 0.01);
         }
-        let narrow = frame(420., 56., shape, "github.com");
-        assert!(narrow.width >= MIN_WIDTH && narrow.right() <= 420.);
+        assert_eq!(frame(1400., 0., shape, 900.).width, MAX_WIDTH);
+        let narrow = frame(420., 56., shape, 500.);
+        assert!(narrow.right() <= 420. - space::TOP + 0.01);
+        let row = row_width(&[BUTTON, BUTTON, HAIRLINE, 80.], PAD, space::PILL_GAP);
+        assert_eq!(
+            row,
+            2. * PAD + 2. * BUTTON + HAIRLINE + 80. + 3. * space::PILL_GAP
+        );
+    }
+
+    #[test]
+    fn popovers_keep_their_blueprint_widths_and_grow_with_extensions() {
+        assert_eq!(popover_width(Popover::SiteControls), 300.);
+        assert_eq!(popover_width(Popover::Extensions), 280.);
+        let two = popover_height(Popover::Extensions, 2);
+        let three = popover_height(Popover::Extensions, 3);
+        assert_eq!(three - two, ROW + ROW_GAP);
+        let site = popover_height(Popover::SiteControls, 0);
+        assert_eq!(
+            site,
+            2. * POPOVER_PAD + SITE_HEADER + 4. * ROW + SEPARATOR + 5. * ROW_GAP
+        );
     }
 
     #[test]
@@ -1131,8 +1530,8 @@ mod tests {
             top_center_occupied: false,
             header_height_px: 48.,
         };
-        let whisper = frame(1400., 56., rest(probe, RestPreference::Smart), "github.com");
-        let pill = frame(1400., 56., Shape::Pill { top: pill_top(48.) }, "github.com");
+        let whisper = frame(1400., 56., rest(probe, RestPreference::Smart), 90.);
+        let pill = frame(1400., 56., Shape::Pill { top: pill_top(48.) }, 400.);
         assert_eq!((whisper.y, whisper.height), (13., WHISPER));
         assert_eq!((pill.y, pill.height), (6., size::PILL));
         let centre = |rect: Rect| (rect.x + rect.width / 2., rect.y + rect.height / 2.);
@@ -1155,7 +1554,7 @@ mod tests {
             rest(open, RestPreference::Smart),
             Shape::Whisper { top: 13. }
         );
-        let notch = frame(1400., 56., Shape::Notch, "github.com");
+        let notch = frame(1400., 56., Shape::Notch, 90.);
         assert_eq!(
             (notch.y, notch.width, notch.height),
             (NOTCH_TOP, NOTCH_WIDTH, NOTCH_HEIGHT)
@@ -1217,10 +1616,36 @@ mod tests {
     }
 
     #[test]
-    fn the_whisper_fits_its_domain_within_bounds() {
-        assert_eq!(whisper_width(""), WHISPER_MIN);
-        assert!(whisper_width("github.com") < whisper_width("accounts.nordicbank.example"));
-        assert_eq!(whisper_width(&"a".repeat(200)), WHISPER_MAX);
+    fn the_whisper_fits_its_measured_domain_within_bounds() {
+        assert_eq!(whisper_width(0.), WHISPER_MIN);
+        assert_eq!(whisper_width(60.), 60. + 2. * WHISPER_PAD);
+        assert!(whisper_width(estimate("github.com", WHISPER_TEXT)) < 100.);
+        assert_eq!(whisper_width(1000.), WHISPER_MAX);
+    }
+
+    #[test]
+    fn an_empty_space_rests_as_a_notch_and_a_private_one_as_the_private_pill() {
+        let blank = PageState::default();
+        let probe = TopBarProbe::default();
+        let mut capsule = Capsule::default();
+        assert_eq!(
+            capsule.shape(&blank, probe, RestPreference::Smart),
+            Shape::Notch
+        );
+        capsule.set_private(true);
+        assert_eq!(
+            capsule.shape(&blank, probe, RestPreference::Smart),
+            Shape::Private
+        );
+        assert!(matches!(
+            capsule.shape(&secure(), probe, RestPreference::Smart),
+            Shape::Whisper { .. }
+        ));
+        let private = frame(1400., 0., Shape::Private, 180.);
+        assert_eq!(
+            (private.y, private.height, private.width),
+            (PRIVATE_TOP, PRIVATE_HEIGHT, 180.)
+        );
     }
 
     #[derive(Default)]
