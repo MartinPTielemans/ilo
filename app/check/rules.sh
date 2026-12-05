@@ -635,6 +635,24 @@ VIEW
         if [ "$focus" = RenderWidgetHostViewCocoa ]; then
           asks "watched, with the page focused"
           ended
+          if [ -z "$up" ]; then
+            tries=$((tries + 1))
+            post click $(in_page 13 10)
+            if on_screen 1; then
+              send dismiss
+              on_screen 0 || fail "the watched page's list the user opened stayed up: $(others)"
+            else
+              missed "the user's own click on the select of the watched page opened no list"
+            fi
+            tries=$((tries + 1))
+            post click $(in_page 61 10)
+            if on_screen 1 && at_rest; then
+              post click $(in_page 85 90)
+              on_screen 0 || fail "the watched page's picker the user opened stayed up: $(others)"
+            else
+              missed "the user's own click on the colour field of the watched page opened no picker"
+            fi
+          fi
         else
           missed "the user's press in the watched page left the keyboard with $key, $focus"
         fi

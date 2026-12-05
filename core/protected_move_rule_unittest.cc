@@ -146,5 +146,24 @@ TEST(ProtectedMoveRuleTest, KeysSentBeforeThePageLeftTheFirstAreAllTakenBack) {
   EXPECT_EQ(AnswerProtectedAsk(ask), Answer::kNote);
 }
 
+TEST(ProtectedMoveRuleTest, TheUsersFreshPressIsTheLast) {
+  const base::TimeTicks now = base::TimeTicks() + base::Hours(1);
+  DocumentPresses presses;
+  EXPECT_FALSE(presses.UsersLast(7, now));
+  presses.Users(7, now - base::Seconds(1), std::nullopt);
+  EXPECT_TRUE(presses.UsersLast(7, now));
+  EXPECT_FALSE(presses.UsersLast(8, now));
+  EXPECT_FALSE(presses.UsersLast(7, now + kPressLifespan));
+}
+
+TEST(ProtectedMoveRuleTest, AnAgentsPressAfterTheUsersIsTheLast) {
+  const base::TimeTicks now = base::TimeTicks() + base::Hours(1);
+  DocumentPresses presses;
+  presses.Users(7, now - base::Seconds(2), std::nullopt);
+  presses.Agents(7, now - base::Seconds(1));
+  EXPECT_FALSE(presses.UsersLast(7, now));
+  presses.Users(7, now, std::nullopt);
+  EXPECT_TRUE(presses.UsersLast(7, now));
+}
 }
 }

@@ -7,6 +7,7 @@
 #include "base/location.h"
 #include "base/logging.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/time/time.h"
 #include "browser_core/agent_space_page.h"
 #include "browser_core/cast_dialog.h"
 #include "browser_core/handed.h"
@@ -280,9 +281,17 @@ bool NoClientCertificate(content::WebContents* contents, bool any_to_offer) {
 
 bool NoPagePopup(content::RenderFrameHost* frame, bool system_menu) {
   using agent_permission_rule::PagePopup;
-  return frame && agent_permission_rule::RefusesPagePopup(
-                      system_menu ? PagePopup::kSystemMenu : PagePopup::kWindow,
-                      RuleTabOf(content::WebContents::FromRenderFrameHost(frame)));
+  if (!frame) {
+    return false;
+  }
+  // The user's own press in a thread's page opens its popups, which a click there doesn't take
+  // over (#4811); an agent's press, or the page alone, opens none.
+  content::WebContents* contents = content::WebContents::FromRenderFrameHost(frame);
+  const Tab* tab = contents ? Tab::FromWebContents(contents->GetOutermostWebContents()) : nullptr;
+  const bool users_press =
+      tab && tab->presses().UsersLast(frame->GetPageUkmSourceId(), base::TimeTicks::Now());
+  return agent_permission_rule::RefusesPagePopup(
+      system_menu ? PagePopup::kSystemMenu : PagePopup::kWindow, RuleTabOf(contents), users_press);
 }
 
 bool TakesDownloadQuestion(download::DownloadItem* download,

@@ -438,27 +438,32 @@ TEST(AgentPermissionRule, ALoadWithNoCertificateToOfferGoesOnInAnyTab) {
 }
 
 TEST(AgentPermissionRule, AUsersTabOpensASelectsSystemMenu) {
-  EXPECT_FALSE(RefusesPagePopup(PagePopup::kSystemMenu, kUsers));
+  EXPECT_FALSE(RefusesPagePopup(PagePopup::kSystemMenu, kUsers, false));
 }
 
 TEST(AgentPermissionRule, APageInAnAgentsSpaceOpensNoSystemMenu) {
-  EXPECT_TRUE(RefusesPagePopup(PagePopup::kSystemMenu, kAgents));
+  EXPECT_TRUE(RefusesPagePopup(PagePopup::kSystemMenu, kAgents, false));
 }
 
 TEST(AgentPermissionRule, AHeldTabOpensASelectsSystemMenu) {
-  EXPECT_FALSE(RefusesPagePopup(PagePopup::kSystemMenu, kHeld));
+  EXPECT_FALSE(RefusesPagePopup(PagePopup::kSystemMenu, kHeld, false));
 }
 
 TEST(AgentPermissionRule, AUsersTabOpensAPagesPopupWindow) {
-  EXPECT_FALSE(RefusesPagePopup(PagePopup::kWindow, kUsers));
+  EXPECT_FALSE(RefusesPagePopup(PagePopup::kWindow, kUsers, false));
 }
 
 TEST(AgentPermissionRule, APageInAnAgentsSpaceOpensNoPopupWindow) {
-  EXPECT_TRUE(RefusesPagePopup(PagePopup::kWindow, kAgents));
+  EXPECT_TRUE(RefusesPagePopup(PagePopup::kWindow, kAgents, false));
 }
 
 TEST(AgentPermissionRule, AHeldTabOpensAPagesPopupWindow) {
-  EXPECT_FALSE(RefusesPagePopup(PagePopup::kWindow, kHeld));
+  EXPECT_FALSE(RefusesPagePopup(PagePopup::kWindow, kHeld, false));
+}
+
+TEST(AgentPermissionRule, TheUsersOwnPressInAnAgentsPageOpensItsPopups) {
+  EXPECT_FALSE(RefusesPagePopup(PagePopup::kSystemMenu, kAgents, true));
+  EXPECT_FALSE(RefusesPagePopup(PagePopup::kWindow, kAgents, true));
 }
 
 constexpr Markup kSelect{.tag = "SELECT"};
@@ -659,7 +664,8 @@ TEST(AgentPermissionRule, EveryAnswerInEveryStateOfATabKeepsTheAgentsSpaceShut) 
       EXPECT_EQ(agent_space_rule::Refuses(always, tab), tab.agents) << tab_bits;
     }
     for (PagePopup popup : {PagePopup::kSystemMenu, PagePopup::kWindow}) {
-      EXPECT_EQ(RefusesPagePopup(popup, tab), shut) << tab_bits;
+      EXPECT_EQ(RefusesPagePopup(popup, tab, false), shut) << tab_bits;
+      EXPECT_FALSE(RefusesPagePopup(popup, tab, true)) << tab_bits;
     }
     for (const Markup& field : kShutFields) {
       EXPECT_EQ(ShutFieldClicked(field, tab) != ShutField::kNone, shut) << tab_bits;

@@ -104,7 +104,9 @@ enum class PagePopup {
   kWindow,
 };
 
-bool RefusesPagePopup(PagePopup popup, const agent_space_rule::Tab& tab);
+// |users_press| says the page's last press is the user's (protected_move_rule.h), so the user,
+// not an agent or the page alone, opens it.
+bool RefusesPagePopup(PagePopup popup, const agent_space_rule::Tab& tab, bool users_press);
 
 enum class ShutField {
   kNone,

@@ -124,11 +124,11 @@ bool RefusesClientCertificate(bool any_to_offer, const agent_space_rule::Tab& ta
   return any_to_offer && Refuses(Kind::kClientCertificate, tab);
 }
 
-bool RefusesPagePopup(PagePopup popup, const agent_space_rule::Tab& tab) {
+bool RefusesPagePopup(PagePopup popup, const agent_space_rule::Tab& tab, bool users_press) {
   switch (popup) {
     case PagePopup::kSystemMenu:
     case PagePopup::kWindow:
-      return tab.agents && !tab.held;
+      return tab.agents && !tab.held && !users_press;
   }
   return false;
 }
@@ -195,10 +195,14 @@ ShutField ShutFieldClicked(const Markup& element, const agent_space_rule::Tab& t
     case ShutField::kNone:
       return field;
     case ShutField::kSelect:
-      return RefusesPagePopup(PagePopup::kSystemMenu, tab) ? field : ShutField::kNone;
+      return RefusesPagePopup(PagePopup::kSystemMenu, tab, /*users_press=*/false)
+                 ? field
+                 : ShutField::kNone;
     case ShutField::kDateOrTime:
     case ShutField::kColor:
-      return RefusesPagePopup(PagePopup::kWindow, tab) ? field : ShutField::kNone;
+      return RefusesPagePopup(PagePopup::kWindow, tab, /*users_press=*/false)
+                 ? field
+                 : ShutField::kNone;
   }
   return ShutField::kNone;
 }

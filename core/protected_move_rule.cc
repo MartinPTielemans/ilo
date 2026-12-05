@@ -8,10 +8,7 @@ ProtectedAnswer AnswerProtectedAsk(const ProtectedAsk& ask) {
   if (!ask.allowed || ask.preview || ask.kept_in_chromium || !ask.own_site) {
     return ProtectedAnswer::kNote;
   }
-  const bool users_press = !ask.users_input.is_null() && ask.users_input <= ask.now &&
-                           ask.now - ask.users_input <= kPressLifespan &&
-                           (ask.agents_input.is_null() || ask.users_input > ask.agents_input);
-  if (!users_press) {
+  if (!UsersPressLast(ask.now, ask.users_input, ask.agents_input)) {
     return ProtectedAnswer::kNote;
   }
   if (ask.capturing) {
@@ -21,6 +18,13 @@ ProtectedAnswer AnswerProtectedAsk(const ProtectedAsk& ask) {
     return ProtectedAnswer::kAskTyped;
   }
   return ProtectedAnswer::kMove;
+}
+
+bool UsersPressLast(base::TimeTicks now,
+                    base::TimeTicks users_input,
+                    base::TimeTicks agents_input) {
+  return !users_input.is_null() && users_input <= now && now - users_input <= kPressLifespan &&
+         (agents_input.is_null() || users_input > agents_input);
 }
 
 void DocumentPresses::Users(int64_t document,
@@ -48,4 +52,9 @@ void DocumentPresses::Fill(int64_t document, ProtectedAsk& ask) const {
   ask.agents_input = agents_.document == document ? agents_.at : base::TimeTicks();
 }
 
+bool DocumentPresses::UsersLast(int64_t document, base::TimeTicks now) const {
+  ProtectedAsk ask;
+  Fill(document, ask);
+  return UsersPressLast(now, ask.users_input, ask.agents_input);
+}
 }

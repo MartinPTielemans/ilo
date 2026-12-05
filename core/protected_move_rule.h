@@ -37,6 +37,7 @@ class DocumentPresses {
   void Agents(int64_t document, base::TimeTicks at);
   void TakenBack(base::TimeTicks key);
   void Fill(int64_t document, ProtectedAsk& ask) const;
+  bool UsersLast(int64_t document, base::TimeTicks now) const;
 
  private:
   struct Press {
@@ -51,6 +52,9 @@ class DocumentPresses {
 
 ProtectedAnswer AnswerProtectedAsk(const ProtectedAsk& ask);
 
+// The page's last press is the user's: within kPressLifespan of |now|, as a page's transient
+// activation is, and after any of an agent's.
+bool UsersPressLast(base::TimeTicks now, base::TimeTicks users_input, base::TimeTicks agents_input);
 }
 
 #endif

@@ -1085,9 +1085,10 @@ void AgentPage::ReadTrees(uint64_t request, std::vector<Frame> frames, TreesRead
 
 void AgentPage::Click() {
   const agent_space_rule::Tab tab = RuleTabOf(&GetWebContents());
-  if (!agent_permission_rule::RefusesPagePopup(agent_permission_rule::PagePopup::kWindow, tab) &&
-      !agent_permission_rule::RefusesPagePopup(agent_permission_rule::PagePopup::kSystemMenu,
-                                               tab)) {
+  using agent_permission_rule::PagePopup;
+  if (!agent_permission_rule::RefusesPagePopup(PagePopup::kWindow, tab, /*users_press=*/false) &&
+      !agent_permission_rule::RefusesPagePopup(PagePopup::kSystemMenu, tab,
+                                               /*users_press=*/false)) {
     Press(false);
     return;
   }
