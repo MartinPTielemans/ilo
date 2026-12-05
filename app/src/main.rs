@@ -396,7 +396,12 @@ pub(crate) fn open_woven_onboarding(
         }
         log!("browser: onboarding finished");
     };
-    woven2_onboarding::open_onboarding_window(backend, done, cx);
+    if let Some(onboarding) = woven2_onboarding::open_onboarding_window(backend, done, cx) {
+        cx.defer(move |cx| {
+            _ = onboarding.update(cx, |_, window, _| window.activate_window());
+            log!("browser: onboarding window in front");
+        });
+    }
 }
 
 unsafe extern "C" fn tab_top_bar_changed(

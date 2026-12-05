@@ -31,6 +31,14 @@ fi
 expect_find() {
   expect "^browser: find $1 $2\$" "$3: $(grep "^browser: find $1 " "$log" | tail -1)"
 }
+in_find() {
+  for _ in $(seq 20); do
+    send state
+    [ "$key" = GPUIPanel ] && return 0
+    sleep 0.1
+  done
+  fail "$1: the keyboard is in $key, on $focus, not the Top Pill's find"
+}
 in_page() {
   send state
   [ "$key" = BrowserCoreNSWindow ] && [ "$focus" = RenderWidgetHostViewCocoa ] ||
@@ -70,7 +78,7 @@ grep -q "^browser: find $first open [0-9-]* of [0-9-]* applex" "$log" &&
   fail "x typed with the page focused went to the find"
 
 send key f cmd
-expect '^browser: field Find on page has the keyboard$' "⌘F with the find open didn't give it the keyboard"
+in_find "⌘F with the find open"
 send key escape
 expect_find "$first" "closed" "escape didn't close the find"
 in_page "after escape closed the find"
@@ -80,7 +88,7 @@ expect '^browser: title [0-9]* typed k$' "the page didn't get a key typed after 
 top="key up cmd"
 [ "$(uname)" = Darwin ] || top="key home"
 send key f cmd
-expect '^browser: field Find on page has the keyboard$' "⌘F didn't open the find again"
+in_find "⌘F after escape"
 for _ in 1 2 3 4 5; do send key backspace; done
 send type far
 expect_find "$first" "open 1 of 1 far" "the find didn't find the text below the fold"

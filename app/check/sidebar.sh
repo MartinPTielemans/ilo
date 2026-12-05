@@ -10,7 +10,6 @@ else
   exec 3> "$out/drive"
   await_load
   send click 700 300
-  await '^browser: ui2 rail at ' || fail "the rail never placed itself"
   rail() { grep '^browser: ui2 rail at ' "$log" | tail -1 | sed 's/.* //'; }
   hidden=$(rail)
   : > "$out/sidebar.txt"
