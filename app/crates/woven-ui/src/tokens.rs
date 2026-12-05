@@ -12,12 +12,15 @@ pub struct Theme {
     pub lift: u32,
     pub lift_line: u32,
     pub lift_shadow: u32,
+    pub lift_rim: u32,
     pub well: u32,
     pub well_line: u32,
+    pub well_rim: u32,
     pub glass_top: u32,
     pub glass_bottom: u32,
     pub glass_line: u32,
     pub glass_rim: u32,
+    pub glass_side: u32,
     pub glass_shadow: u32,
     pub glass_solid: u32,
     pub button: u32,
@@ -27,6 +30,10 @@ pub struct Theme {
     pub signal_halo: u32,
     pub alert: u32,
     pub alert_wash: u32,
+    pub ok: u32,
+    pub notch: u32,
+    pub knot: u32,
+    pub private_page: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -44,58 +51,72 @@ impl SurfaceStyle {
 
 pub const LIGHT: Theme = Theme {
     ink: 0x1D1D1FFF,
-    ink2: 0x1D1D1FCC,
-    ink3: 0x1D1D1F99,
-    ink4: 0x1D1D1F3D,
-    hair: 0x0F172A1A,
-    fill: 0x0F172A0D,
-    fill2: 0x0F172A17,
-    lift: 0xFFFFFFE0,
-    lift_line: 0x0F172A12,
-    lift_shadow: 0x0F172A14,
-    well: 0xFFFFFF57,
-    well_line: 0x0F172A12,
-    glass_top: 0xFCFDFFC2,
-    glass_bottom: 0xFAFCFFAD,
-    glass_line: 0x0F172A1F,
-    glass_rim: 0xFFFFFFF5,
-    glass_shadow: 0x0F172A24,
+    ink2: 0x1D1D1FC2,
+    ink3: 0x1D1D1F7A,
+    ink4: 0x1D1D1F38,
+    hair: 0x0F172A17,
+    fill: 0x0F172A0A,
+    fill2: 0x0F172A13,
+    lift: 0xFFFFFFF5,
+    lift_line: 0x0F172A17,
+    lift_shadow: 0x0F172A0F,
+    lift_rim: 0xFFFFFFFF,
+    well: 0x0F172A0A,
+    well_line: 0x0F172A0F,
+    well_rim: 0xFFFFFFCC,
+    glass_top: 0xFEFEFFF0,
+    glass_bottom: 0xFBFCFFEB,
+    glass_line: 0x0F172A21,
+    glass_rim: 0xFFFFFFFA,
+    glass_side: 0xFFFFFF00,
+    glass_shadow: 0x0F172A1C,
     glass_solid: 0xF4F7FCF2,
     button: 0x1D1D1FFF,
     button_ink: 0xFFFFFFFF,
-    signal: 0xD58A3CFF,
-    signal_glow: 0xD58A3C21,
-    signal_halo: 0xD58A3C33,
+    signal: 0xD97706FF,
+    signal_glow: 0xD9770621,
+    signal_halo: 0xD9770633,
     alert: 0xD63B3BFF,
     alert_wash: 0xD63B3B1A,
+    ok: 0x059669FF,
+    notch: 0x0F172A42,
+    knot: 0x94A3B8FF,
+    private_page: 0x0A0B0FFF,
 };
 
 pub const DARK: Theme = Theme {
-    ink: 0xEDEDF0FF,
-    ink2: 0xEDEDF0C2,
-    ink3: 0xEDEDF085,
-    ink4: 0xEDEDF033,
-    hair: 0xEDEDF01A,
-    fill: 0xEDEDF012,
-    fill2: 0xEDEDF021,
-    lift: 0xFFFFFF26,
+    ink: 0xF3F4F6FF,
+    ink2: 0xF3F4F6C2,
+    ink3: 0xF3F4F67A,
+    ink4: 0xF3F4F638,
+    hair: 0xFFFFFF16,
+    fill: 0xFFFFFF0B,
+    fill2: 0xFFFFFF17,
+    lift: 0xFFFFFF1C,
     lift_line: 0xFFFFFF1A,
-    lift_shadow: 0x00000042,
-    well: 0xFFFFFF11,
+    lift_shadow: 0x00000000,
+    lift_rim: 0xFFFFFF26,
+    well: 0xFFFFFF0D,
     well_line: 0xFFFFFF12,
-    glass_top: 0x3C3C40B3,
-    glass_bottom: 0x2C2C2FAD,
-    glass_line: 0x0000009E,
-    glass_rim: 0xFFFFFF29,
-    glass_shadow: 0x00000080,
-    glass_solid: 0x202023F2,
-    button: 0xEDEDF0FF,
-    button_ink: 0x1D1D1FFF,
-    signal: 0xE3A05AFF,
-    signal_glow: 0xE3A05A26,
-    signal_halo: 0xE3A05A38,
+    well_rim: 0xFFFFFF14,
+    glass_top: 0x1C1F26EB,
+    glass_bottom: 0x181B22E6,
+    glass_line: 0xFFFFFF1C,
+    glass_rim: 0xFFFFFF1F,
+    glass_side: 0xFFFFFF0D,
+    glass_shadow: 0x0000007A,
+    glass_solid: 0x16181EF5,
+    button: 0xF3F4F6FF,
+    button_ink: 0x111319FF,
+    signal: 0xD99B38FF,
+    signal_glow: 0xD99B3826,
+    signal_halo: 0xD99B3838,
     alert: 0xF06A6AFF,
     alert_wash: 0xF06A6A24,
+    ok: 0x34D399FF,
+    notch: 0xFFFFFF33,
+    knot: 0x474D5CFF,
+    private_page: 0x0A0B0FFF,
 };
 
 impl Theme {
@@ -106,7 +127,7 @@ impl Theme {
         }
     }
 
-    pub fn neutral_colors(&self) -> [u32; 20] {
+    pub fn neutral_colors(&self) -> [u32; 26] {
         [
             self.ink,
             self.ink2,
@@ -118,16 +139,22 @@ impl Theme {
             self.lift,
             self.lift_line,
             self.lift_shadow,
+            self.lift_rim,
             self.well,
             self.well_line,
+            self.well_rim,
             self.glass_top,
             self.glass_bottom,
             self.glass_line,
             self.glass_rim,
+            self.glass_side,
             self.glass_shadow,
+            self.notch,
+            self.knot,
             self.glass_solid,
             self.button,
             self.button_ink,
+            self.private_page,
         ]
     }
 
@@ -143,8 +170,8 @@ impl Theme {
 pub mod radius {
     pub const CELL: f32 = 10.;
     pub const PILL: f32 = 18.;
-    pub const FIELD: f32 = 20.;
-    pub const PEEK: f32 = 18.;
+    pub const FIELD: f32 = 25.;
+    pub const PEEK: f32 = 20.;
     pub const KEYCAP: f32 = 5.;
     pub const RIBBON: f32 = 22.;
     pub const NEED: f32 = 26.;
@@ -187,8 +214,8 @@ pub mod space {
 
 pub mod size {
     pub const PILL: f32 = 36.;
-    pub const FIELD: f32 = 52.;
-    pub const FIELD_WIDTH: f32 = 640.;
+    pub const FIELD: f32 = 50.;
+    pub const FIELD_WIDTH: f32 = 620.;
     pub const COMPOSER: f32 = 30.;
     pub const KEYCAP: f32 = 20.;
     pub const FOOT_ICON: f32 = 28.;
@@ -218,8 +245,14 @@ pub mod size {
 }
 
 pub mod text {
+    #[cfg(target_os = "macos")]
+    pub const MONO: &str = "Menlo";
+    #[cfg(target_os = "windows")]
+    pub const MONO: &str = "Consolas";
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    pub const MONO: &str = "DejaVu Sans Mono";
     pub const LABEL: f32 = 13.;
-    pub const FIELD: f32 = 17.;
+    pub const FIELD: f32 = 14.;
     pub const BADGE: f32 = 9.5;
     pub const CUE: f32 = 12.;
     pub const SPACE: f32 = 15.;
@@ -370,10 +403,30 @@ mod tests {
         for theme in [&LIGHT, &DARK] {
             for tint in [theme.glass_top, theme.glass_bottom] {
                 let alpha = channels(tint).3;
-                assert!((0x80..0xD0).contains(&alpha), "{tint:08X}");
+                assert!((0xD0..0xF8).contains(&alpha), "{tint:08X}");
             }
             assert!(channels(theme.glass_solid).3 >= 0xF0);
         }
+    }
+
+    #[test]
+    fn dark_glass_is_cool_slate_with_a_bright_hairline_and_light_wells_recess() {
+        for stop in [DARK.glass_top, DARK.glass_bottom] {
+            let (r, g, b, _) = channels(stop);
+            assert!(r < g && g < b && b < 0x30, "{stop:08X}");
+        }
+        assert_eq!(
+            DARK.glass_line >> 8,
+            0xFFFFFF,
+            "the dark rim is a white hairline"
+        );
+        assert_eq!(
+            LIGHT.well >> 8,
+            0x0F172A,
+            "a light well is a recessed slate"
+        );
+        assert_eq!((LIGHT.ok, DARK.ok), (0x059669FF, 0x34D399FF));
+        assert!(channels(LIGHT.ink3).3 == 0x7A && channels(DARK.ink3).3 == 0x7A);
     }
 
     #[test]

@@ -14,13 +14,13 @@ use gpui::{
     WindowOptions, div, point, prelude::*, px, size,
 };
 use woven_ui::capsule::{
-    self, CapsuleAction, CapsuleHost, CapsuleView, FindStep, POPOVER_WIDTH, Popover,
-    RestPreference, Shape, SpaceStep, TopBarProbe, ZoomStep,
+    self, CapsuleAction, CapsuleHost, CapsuleView, FindStep, Popover, RestPreference, Shape,
+    SpaceStep, TopBarProbe, ZoomStep,
 };
 use woven_ui::layout::Rect;
 use woven_ui::model::Matches;
 use woven_ui::model::SurfaceStyle;
-use woven_ui::peek::{Peek, PeekHost, PeekView};
+use woven_ui::peek::{Peek, PeekHost, PeekKind, PeekView};
 use woven_ui::settings::AddressPill;
 use woven_ui::tokens::{size as sizes, space};
 use woven_ui::{PageState, Snapshot};
@@ -29,6 +29,7 @@ use crate::engine::Engine;
 use crate::{bc, ns_view, platform};
 
 pub(super) const SHADOW: f32 = 24.;
+pub(super) const DEEP_SHADOW: f32 = woven_ui::glass::DEEP_DROP + woven_ui::glass::DEEP_BLUR;
 
 pub(super) fn zoom_step(step: ZoomStep) -> i32 {
     match step {
@@ -46,12 +47,9 @@ pub(super) fn matches_of(find: &Find) -> Option<Matches> {
 }
 
 pub(super) fn popover_height(popover: Option<Popover>, extensions: usize) -> f32 {
-    let rows = match popover {
-        None => return 0.,
-        Some(Popover::SiteControls) => 2,
-        Some(Popover::Extensions) => extensions.max(1),
-    } as f32;
-    space::DETACHED + 2. * space::PILL_PAD + rows * sizes::CELL + (rows - 1.) * space::LIST_GAP
+    popover.map_or(0., |popover| {
+        space::DETACHED + capsule::popover_height(popover, extensions)
+    })
 }
 
 pub(super) fn probe(top_center_occupied: bool, header_height: f64) -> TopBarProbe {
@@ -88,17 +86,26 @@ pub(super) fn forget_probe(tab: u64) {
     PROBES.with_borrow_mut(|probes| probes.remove(&tab));
 }
 
-pub(super) fn frame(page_width: f32, shape: Shape, host: &str, popover: f32) -> Rect {
-    let rect = capsule::frame(page_width, 0., shape, host);
-    let width = match popover > 0. {
-        true => rect.width.max(POPOVER_WIDTH),
-        false => rect.width,
+pub(super) fn frame(
+    page_width: f32,
+    shape: Shape,
+    width: f32,
+    popover: Option<(Popover, f32)>,
+) -> Rect {
+    let rect = capsule::frame(page_width, 0., shape, width);
+    let (width, height, room) = match popover {
+        Some((popover, height)) => (
+            rect.width.max(capsule::popover_width(popover)),
+            height,
+            DEEP_SHADOW,
+        ),
+        None => (rect.width, 0., SHADOW),
     };
     Rect {
-        x: rect.x + (rect.width - width) / 2. - SHADOW,
+        x: rect.x + (rect.width - width) / 2. - room,
         y: 0.,
-        width: width + 2. * SHADOW,
-        height: rect.y + rect.height + popover + SHADOW,
+        width: width + 2. * room,
+        height: rect.y + rect.height + height + room,
     }
 }
 
@@ -215,13 +222,23 @@ impl CapsuleHost for PillHost {
                     });
                 }
             }
-            CapsuleAction::Extension(_) => self.run(Command::ManageExtensions, cx),
+            CapsuleAction::Extension(name) => {
+                let run = (browser::shell::bar_commands(&name, cx).into_iter())
+                    .find(|row| {
+                        row.name.as_ref() == name.as_ref()
+                            && matches!(row.command, Command::RunExtension(_))
+                    })
+                    .map(|row| row.command);
+                self.run(run.unwrap_or(Command::ManageExtensions), cx);
+            }
+            CapsuleAction::ManageExtensions => self.run(Command::ManageExtensions, cx),
         }
     }
 }
 
 pub(crate) struct Pill {
     capsule: Entity<CapsuleView>,
+    shell: WeakEntity<Shell>,
     ui_view: *mut c_void,
     page_width: f32,
     page: PageState,
@@ -234,30 +251,42 @@ pub(crate) struct Pill {
     peek: Option<Entity<PeekView>>,
     query: Rc<RefCell<String>>,
     hidden: bool,
+    bare: bool,
 }
 
-pub(super) fn peek_frame(page_width: f32) -> Rect {
+pub(super) fn peek_frame(kind: PeekKind, page_width: f32, page_height: f32) -> Rect {
+    let controls = woven_ui::peek::frame(kind, page_width, page_height).controls;
     Rect {
         x: 0.,
         y: 0.,
         width: page_width,
-        height: space::PEEK_INSET + sizes::PILL + SHADOW,
+        height: controls.bottom() + SHADOW,
     }
 }
 
 impl Pill {
     fn place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let capsule = self.capsule.read(cx);
-        let popover = popover_height(capsule.capsule().popover(), self.page.extensions.len());
+        let popover = (capsule.capsule().popover()).map(|popover| {
+            let height = popover_height(Some(popover), self.page.extensions.len());
+            (popover, height)
+        });
         let shape = match capsule.animating() {
             true => Shape::Pill {
                 top: capsule::pill_top(probe_of(self.tab).header_height_px),
             },
             false => capsule.shape(),
         };
-        let shown = match self.peek.is_some() {
-            true => peek_frame(self.page_width),
-            false => frame(self.page_width, shape, &self.page.host, popover),
+        let width = match capsule.animating() {
+            true => capsule
+                .width(shape, window)
+                .max(capsule.width(capsule.shape(), window)),
+            false => capsule.width(shape, window),
+        };
+        let peeking = (self.peek.as_ref()).map(|peek| peek.read(cx).peek().kind);
+        let shown = match peeking {
+            Some(kind) => peek_frame(kind, self.page_width, self.window_height(cx)),
+            None => frame(self.page_width, shape, width, popover),
         };
         if self.placed == Some(shown) || self.page_width <= 0. {
             return;
@@ -290,11 +319,19 @@ impl Pill {
         let title = (snapshot.selected_tab()).map_or_else(|| "".into(), |tab| tab.title.clone());
         let (space, page, surface) = (snapshot.space.clone(), self.page(), snapshot.surface);
         let (probe, rest) = (probe_of(self.tab), self.rest);
+        let private = (self.shell.upgrade()).is_some_and(|shell| shell.read(cx).private());
         self.capsule.update(cx, |capsule, cx| {
+            capsule.set_private(private, cx);
             capsule.set_page(space, page, surface, cx);
             capsule.set_title(title, cx);
             capsule.set_probe(probe, rest, cx);
         });
+    }
+
+    fn window_height(&self, cx: &App) -> f32 {
+        (self.shell.upgrade()).map_or(0., |shell| {
+            f32::from(shell.read(cx).at_page_corner(0., 0., 0.).1.height)
+        })
     }
 
     fn probed(&mut self, cx: &mut Context<Self>) {
@@ -316,17 +353,19 @@ impl Pill {
 
 impl Render for Pill {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let blank = self.hidden
-            || (self.peek.is_none()
-                && self.page.host.is_empty()
-                && !self.capsule.read(cx).animating()
-                && !matches!(self.capsule.read(cx).shape(), Shape::Pill { .. }));
-        if blank {
+        let bare = self.peek.is_some()
+            || (!self.capsule.read(cx).animating()
+                && self.capsule.read(cx).shape() == Shape::Notch);
+        let bare = self.hidden || bare;
+        if bare && !self.bare {
             woven_ui::glass::clear(window);
             #[cfg(target_os = "macos")]
             unsafe {
                 platform::host_set_glass(ns_view(window), 0., 0., 0., 0., 0., 0., false);
             }
+        }
+        self.bare = bare;
+        if self.hidden {
             return div().size_full().into_any_element();
         }
         match &self.peek {
@@ -408,6 +447,7 @@ pub(crate) fn open_pill(
             .detach();
             Pill {
                 capsule,
+                shell: shell.downgrade(),
                 ui_view,
                 page_width: 0.,
                 page: PageState::default(),
@@ -420,6 +460,7 @@ pub(crate) fn open_pill(
                 peek: None,
                 query,
                 hidden: false,
+                bare: false,
             }
         })
     });
@@ -502,10 +543,14 @@ pub(super) fn peek(window: bc::bc_id, shown: Option<Peek>, host: Rc<dyn PeekHost
         return;
     };
     _ = pill.update(cx, |pill, window, cx| {
+        let height = pill.window_height(cx);
         pill.peek = shown.map(|shown| {
             let surface = Default::default();
             let view = cx.new(|cx| PeekView::new(host, shown.clone(), cx));
-            view.update(cx, |view, cx| view.set_peek(shown, surface, cx));
+            view.update(cx, |view, cx| {
+                view.set_peek(shown, surface, cx);
+                view.set_page_height(height, cx);
+            });
             view
         });
         pill.placed = None;
@@ -566,32 +611,33 @@ mod tests {
 
     #[test]
     fn the_pill_window_hugs_its_shape_so_the_page_keeps_its_clicks() {
-        let whisper = frame(1200., Shape::Whisper { top: 10. }, "github.com", 0.);
-        assert_eq!(
-            whisper.width,
-            capsule::whisper_width("github.com") + 2. * SHADOW
-        );
+        let whisper = frame(1200., Shape::Whisper { top: 10. }, 80., None);
+        assert_eq!(whisper.width, 80. + 2. * SHADOW);
         assert_eq!(whisper.x + whisper.width / 2., 600.);
         assert_eq!(whisper.height, 10. + capsule::WHISPER + SHADOW);
-        let notch = frame(1200., Shape::Notch, "github.com", 0.);
+        let notch = frame(1200., Shape::Notch, 80., None);
         assert_eq!(notch.width, capsule::NOTCH_WIDTH + 2. * SHADOW);
-        let open = frame(1200., Shape::Pill { top: 8. }, "github.com", 0.);
-        assert_eq!(open.width, capsule::MAX_WIDTH + 2. * SHADOW);
+        let open = frame(1200., Shape::Pill { top: 8. }, 410., None);
+        assert_eq!(open.width, 410. + 2. * SHADOW, "the open pill hugs its row");
+        let long = frame(1200., Shape::Pill { top: 8. }, 900., None);
+        assert_eq!(long.width, capsule::MAX_WIDTH + 2. * SHADOW);
         let controls = popover_height(Some(Popover::SiteControls), 0);
-        let popped = frame(500., Shape::Pill { top: 8. }, "a.example", controls);
-        assert!(popped.width >= POPOVER_WIDTH + 2. * SHADOW);
-        assert_eq!(popped.height, 8. + sizes::PILL + controls + SHADOW);
+        let site = Some((Popover::SiteControls, controls));
+        let popped = frame(500., Shape::Pill { top: 8. }, 200., site);
+        assert_eq!(popped.width, capsule::POPOVER_WIDTH + 2. * DEEP_SHADOW);
+        assert_eq!(popped.height, 8. + sizes::PILL + controls + DEEP_SHADOW);
         assert_eq!(popover_height(None, 3), 0.);
-        let peeking = peek_frame(1200.);
-        assert_eq!((peeking.x, peeking.width), (0., 1200.));
-        assert_eq!(peeking.height, space::PEEK_INSET + sizes::PILL + SHADOW);
+        let peeking = peek_frame(PeekKind::Link, 1440., 900.);
+        assert_eq!((peeking.x, peeking.width), (0., 1440.));
+        let row = woven_ui::peek::frame(PeekKind::Link, 1440., 900.).controls;
+        assert_eq!(peeking.height, row.bottom() + SHADOW);
     }
 
     #[test]
     fn the_resting_pill_centres_on_the_page_header_it_was_told_about() {
         let header = probe(false, 52.);
         let shape = capsule::rest(header, RestPreference::Smart);
-        let whisper = frame(1200., shape, "github.com", 0.);
+        let whisper = frame(1200., shape, 80., None);
         assert_eq!(whisper.y, 0.);
         let Shape::Whisper { top } = shape else {
             panic!("a free header rests as a whisper, not {shape:?}");
@@ -607,7 +653,7 @@ mod tests {
         );
         let busy = capsule::rest(probe(true, 52.), RestPreference::Smart);
         assert_eq!(
-            frame(1200., busy, "github.com", 0.).width,
+            frame(1200., busy, 80., None).width,
             capsule::NOTCH_WIDTH + 2. * SHADOW
         );
         let minimal = capsule::rest(header, rest_of(AddressPill::Minimal));

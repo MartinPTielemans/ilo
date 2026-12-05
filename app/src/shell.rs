@@ -3379,12 +3379,7 @@ impl Shell {
         }
         let (frame, _) = self.page_frame(self.viewport);
         let dark = self.palette.tone == Tone::Dark;
-        let name: SharedString = self
-            .spaces
-            .iter()
-            .find(|space| space.id == self.space)
-            .map(|space| space.name.clone())
-            .unwrap_or_else(|| "Space".into());
+        let private = self.private;
         let entity = cx.entity().downgrade();
         Some(
             div()
@@ -3393,12 +3388,15 @@ impl Shell {
                 .top(frame.origin.y)
                 .w(frame.size.width)
                 .h(frame.size.height)
-                .px(px(24.))
-                .child(woven_ui::field::empty_canvas(dark, name, move |_, cx| {
-                    _ = entity.update(cx, |shell, cx| {
-                        shell.run(Command::NewTab, "empty", cx);
-                    });
-                })),
+                .child(woven_ui::field::empty_canvas(
+                    dark,
+                    private,
+                    move |_, cx| {
+                        _ = entity.update(cx, |shell, cx| {
+                            shell.run(Command::NewTab, "empty", cx);
+                        });
+                    },
+                )),
         )
     }
 

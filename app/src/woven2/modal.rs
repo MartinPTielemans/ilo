@@ -8,20 +8,20 @@ use browser::shell::{Browser, Command};
 use browser::suggestions::Suggestion as Row;
 use browser::woven2_thread::WovenThreadHost;
 use gpui::{
-    App, Bounds, Context, Entity, Focusable, IntoElement, Render, SharedString, Subscription,
-    TitlebarOptions, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle,
-    WindowKind, WindowOptions, div, point, prelude::*, px, size,
+    App, Bounds, Context, Entity, Focusable, IntoElement, MouseButton, Render, SharedString,
+    Subscription, TitlebarOptions, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds,
+    WindowHandle, WindowKind, WindowOptions, div, point, prelude::*, px, rgba, size,
 };
 use woven_ui::field::{
-    self, Composer, ComposerState, Effort, FieldAction, FieldAnchor, FieldHost, FieldMode,
-    ModelChoice, OneField, Placement, SUGGESTIONS, Submit, Suggestion, TREFOIL, TREFOIL_GAP,
+    self, ADDRESS_TOP, CHIP, CHIP_GAP, CHIPS_GAP, Composer, ComposerState, Effort, FieldAction,
+    FieldAnchor, FieldHost, FieldMode, ModelChoice, OneField, PANEL_GAP, Placement, SUGGESTION_PAD,
+    SUGGESTION_ROW, SUGGESTIONS, Submit, Suggestion, TREFOIL, TREFOIL_GAP,
 };
 use woven_ui::layout::Rect;
 use woven_ui::stage::{Command as StageCommand, Stage, StageHost, StageView};
 use woven_ui::tokens::{size as sizes, space};
 use woven_ui::{AgentSummary, Snapshot};
 
-use super::pill::SHADOW;
 use crate::{Bar, COMMAND_BAR, bc, ns_view, platform, update_app};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -63,55 +63,54 @@ pub(super) fn field_height(
     menu: Option<usize>,
     chips: usize,
 ) -> f32 {
-    let list = |rows: usize, row: f32| {
+    let list = |rows: usize, row: f32, pad: f32, gap: f32| {
         let rows = rows as f32;
-        space::DETACHED + 2. * space::PILL_PAD + rows * row + (rows - 1.).max(0.) * space::LIST_GAP
+        gap + 2. * pad + rows * row + (rows - 1.).max(0.) * space::LIST_GAP
     };
     let mut height = sizes::FIELD;
     if placement.anchor() == FieldAnchor::Top && suggestions > 0 {
-        height += list(suggestions.min(SUGGESTIONS), sizes::CELL);
+        let rows = suggestions.min(SUGGESTIONS);
+        height += list(rows, SUGGESTION_ROW, SUGGESTION_PAD, PANEL_GAP);
     }
     if mode == FieldMode::Ask {
-        height += space::DETACHED + sizes::COMPOSER;
+        height += PANEL_GAP + CHIP;
         if let Some(rows) = menu {
-            height += list(rows, sizes::CELL - 4.);
+            height += list(rows, sizes::CELL - 4., space::PILL_PAD, space::DETACHED);
         }
     }
-    if placement == Placement::EmptySpace && chips > 0 {
-        let rows = chips.min(field::CHIPS).div_ceil(3) as f32;
-        height += space::SHEET_SECTION + rows * sizes::CELL + (rows - 1.) * space::DETACHED;
+    if placement == Placement::EmptySpace && mode == FieldMode::Search && chips > 0 {
+        let rows = chips.min(field::CHIPS).div_ceil(4) as f32;
+        height += CHIPS_GAP + rows * CHIP + (rows - 1.) * CHIP_GAP;
     }
     height + knot_room(placement)
 }
 
-pub(super) fn top_pad(placement: Placement) -> f32 {
-    match placement {
-        Placement::Address => woven_ui::capsule::pill_top(0.).min(SHADOW),
-        Placement::NewTab | Placement::EmptySpace => SHADOW,
-    }
-}
-
-pub(super) fn field_window(
+pub(super) fn field_rect(
     placement: Placement,
     viewport_width: f32,
     viewport_height: f32,
     height: f32,
 ) -> Rect {
-    let pill_top = woven_ui::capsule::pill_top(0.);
     let bar = field::frame(
         placement.anchor(),
         viewport_width,
         viewport_height,
         0.,
-        pill_top,
+        ADDRESS_TOP,
     );
-    let pad_top = top_pad(placement);
-    let top = (bar.y - knot_room(placement) - pad_top).max(0.);
     Rect {
-        x: (bar.x - SHADOW).max(0.),
-        y: top,
-        width: bar.width + 2. * SHADOW,
-        height: (height + pad_top + SHADOW).min(viewport_height - top),
+        x: bar.x,
+        y: bar.y - knot_room(placement),
+        width: bar.width,
+        height,
+    }
+}
+
+pub(super) fn placement_of(editing: bool, empty: bool, private: bool) -> Placement {
+    match (editing, empty, private) {
+        (true, ..) => Placement::Address,
+        (false, true, false) => Placement::EmptySpace,
+        (false, true, true) | (false, false, _) => Placement::NewTab,
     }
 }
 
@@ -177,19 +176,20 @@ pub(crate) struct Modal {
 }
 
 impl Modal {
-    fn fit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Shown::Field { placement, .. }) = self.shown else {
-            return;
-        };
+    fn fit(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.shown, Some(Shown::Field { .. })) {
+            cx.notify();
+        }
+    }
+
+    fn field_rect(&self, placement: Placement, cx: &App) -> Rect {
         let field = self.field.read(cx);
         let menu = (field.composer().menu)
             .map(|pill| field.composer().options(pill).len())
             .filter(|rows| *rows > 0);
         let height = field_height(placement, field.mode(), self.suggested, menu, self.chips);
         let (width, viewport_height) = self.viewport;
-        let shown = field_window(placement, width, viewport_height, height);
-        window.resize(size(px(shown.width), px(shown.height)));
-        unsafe { platform::host_set_overlay_height(COMMAND_BAR, shown.height.into()) };
+        field_rect(placement, width, viewport_height, height)
     }
 
     fn typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -234,7 +234,7 @@ impl Modal {
 }
 
 impl Render for Modal {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let root = div().id("ui2-modal").size_full();
         match (self.shown, &self.stage) {
             (Some(Shown::Stage { .. }), Some(stage)) => root.child(stage.clone()),
@@ -242,11 +242,31 @@ impl Render for Modal {
                 Some((thread, _)) => root.child(thread.clone()),
                 None => root,
             },
-            (Some(Shown::Field { placement, .. }), _) => root
-                .px(px(SHADOW))
-                .pb(px(SHADOW))
-                .pt(px(top_pad(placement) + knot_room(placement)))
-                .child(self.field.clone()),
+            (Some(Shown::Field { placement, .. }), _) => {
+                let rect = self.field_rect(placement, cx);
+                root.relative()
+                    .when_some(field::scrim(placement), |root, scrim| root.bg(rgba(scrim)))
+                    .child(
+                        div()
+                            .id("ui2-field-scrim")
+                            .absolute()
+                            .inset_0()
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|modal, _, _, cx| modal.hide(cx)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(rect.x))
+                            .top(px(rect.y))
+                            .w(px(rect.width))
+                            .h(px(rect.height))
+                            .pt(px(knot_room(placement)))
+                            .child(self.field.clone()),
+                    )
+            }
             _ => root,
         }
     }
@@ -508,11 +528,8 @@ pub(crate) fn field(window: bc::bc_id, editing: Option<(u64, SharedString)>, cx:
     else {
         return;
     };
-    let placement = match (&editing, snapshot.tabs.is_empty()) {
-        (Some(_), _) => Placement::Address,
-        (None, true) => Placement::EmptySpace,
-        (None, false) => Placement::NewTab,
-    };
+    let private = (super::live(window)).is_some_and(|(shell, ..)| shell.read(cx).private());
+    let placement = placement_of(editing.is_some(), snapshot.tabs.is_empty(), private);
     log!("browser: ui2 field shown {placement:?}");
     let pinned: Vec<_> = snapshot.pinned().cloned().collect();
     let viewport = viewport(&snapshot, cx, window);
@@ -540,19 +557,11 @@ pub(crate) fn field(window: bc::bc_id, editing: Option<(u64, SharedString)>, cx:
             let input = modal.field.read(cx).input().clone();
             input.update(cx, |input, cx| input.reset(url, window_of, cx));
         }
-        let height = field_height(
-            placement,
-            FieldMode::Search,
-            modal.suggested,
-            None,
-            modal.chips,
-        );
-        let rect = field_window(placement, viewport.0, viewport.1, height);
-        window_of.resize(size(px(rect.width), px(rect.height)));
-        show(ui_view, rect);
+        window_of.resize(size(px(viewport.0), px(viewport.1)));
+        show(ui_view, full(viewport));
         cx.notify();
     });
-    super::pill::set_hidden(window, true, cx);
+    super::pill::set_hidden(window, placement == Placement::Address, cx);
 }
 
 pub(crate) fn suggested(text: String, rows: Vec<Row>, cx: &mut App) {
@@ -713,50 +722,59 @@ mod tests {
     use super::*;
 
     #[test]
-    fn new_tab_opens_dead_centre_and_the_address_opens_from_the_pill() {
+    fn new_tab_opens_dead_centre_and_the_address_opens_twelve_points_down() {
         let height = field_height(Placement::NewTab, FieldMode::Search, 0, None, 0);
         assert_eq!(height, sizes::FIELD);
-        let centre = field_window(Placement::NewTab, 1200., 800., height);
-        assert_eq!(centre.y + SHADOW + sizes::FIELD / 2., 400.);
+        let centre = field_rect(Placement::NewTab, 1200., 800., height);
+        assert_eq!(centre.y + sizes::FIELD / 2., 400.);
         assert_eq!(centre.x + centre.width / 2., 600.);
-        let empty = field_window(
+        assert_eq!(centre.width, sizes::FIELD_WIDTH);
+        let empty = field_rect(
             Placement::EmptySpace,
             1200.,
             800.,
             field_height(Placement::EmptySpace, FieldMode::Search, 0, None, 0),
         );
         assert_eq!(
-            empty.y + SHADOW + TREFOIL + TREFOIL_GAP,
-            centre.y + SHADOW,
+            empty.y + TREFOIL + TREFOIL_GAP,
+            centre.y,
             "the bar sits at the Empty Space height, the knot above it"
         );
-        let top = field_window(Placement::Address, 1200., 800., height);
-        assert_eq!(
-            top.y + top_pad(Placement::Address),
-            woven_ui::capsule::pill_top(0.)
-        );
+        let top = field_rect(Placement::Address, 1200., 800., height);
+        assert_eq!(top.y, ADDRESS_TOP);
     }
 
     #[test]
-    fn the_window_grows_with_suggestions_composer_menu_and_chips() {
+    fn address_and_new_tab_dim_the_page_and_a_private_window_never_hangs_the_knot() {
+        assert_eq!(field::scrim(Placement::Address), Some(field::SCRIM_ADDRESS));
+        assert_eq!(field::scrim(Placement::NewTab), Some(field::SCRIM_NEW_TAB));
+        assert_eq!(field::scrim(Placement::EmptySpace), None);
+        assert_eq!(placement_of(true, true, true), Placement::Address);
+        assert_eq!(placement_of(false, true, false), Placement::EmptySpace);
+        assert_eq!(placement_of(false, true, true), Placement::NewTab);
+        assert_eq!(placement_of(false, false, false), Placement::NewTab);
+    }
+
+    #[test]
+    fn the_field_grows_with_suggestions_composer_menu_and_chips() {
         let bare = field_height(Placement::Address, FieldMode::Search, 0, None, 0);
         let listed = field_height(Placement::Address, FieldMode::Search, 3, None, 0);
         assert_eq!(
             listed - bare,
-            space::DETACHED + 2. * space::PILL_PAD + 3. * sizes::CELL + 2. * space::LIST_GAP
+            PANEL_GAP + 2. * SUGGESTION_PAD + 3. * SUGGESTION_ROW + 2. * space::LIST_GAP
         );
         let centred = field_height(Placement::NewTab, FieldMode::Search, 3, None, 0);
         assert_eq!(centred, bare, "a centred field never lists suggestions");
         let asking = field_height(Placement::NewTab, FieldMode::Ask, 0, None, 0);
-        assert_eq!(asking - bare, space::DETACHED + sizes::COMPOSER);
+        assert_eq!(asking - bare, PANEL_GAP + CHIP);
         let menu = field_height(Placement::NewTab, FieldMode::Ask, 0, Some(3), 0);
         assert!(menu > asking);
         let chips = field_height(Placement::EmptySpace, FieldMode::Search, 0, None, 4);
         let none = field_height(Placement::EmptySpace, FieldMode::Search, 0, None, 0);
-        assert_eq!(
-            chips - none,
-            space::SHEET_SECTION + 2. * sizes::CELL + space::DETACHED
-        );
+        assert_eq!(chips - none, CHIPS_GAP + CHIP);
+        let asked = field_height(Placement::EmptySpace, FieldMode::Ask, 0, None, 4);
+        let asked_bare = field_height(Placement::EmptySpace, FieldMode::Ask, 0, None, 0);
+        assert_eq!(asked, asked_bare, "chips step aside while asking");
     }
 
     #[test]

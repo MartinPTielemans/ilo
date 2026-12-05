@@ -158,6 +158,24 @@ pub struct Matches {
     pub of: usize,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SiteValue {
+    #[default]
+    Ask,
+    Allowed,
+    Blocked,
+}
+
+impl SiteValue {
+    pub fn label(self) -> &'static str {
+        match self {
+            SiteValue::Ask => "Ask",
+            SiteValue::Allowed => "Allowed",
+            SiteValue::Blocked => "Blocked",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PageState {
     pub host: Arc<str>,
@@ -169,6 +187,10 @@ pub struct PageState {
     pub matches: Option<Matches>,
     pub agents_blocked: bool,
     pub extensions: Vec<Arc<str>>,
+    pub pinned_extensions: Vec<Arc<str>>,
+    pub cookies: Option<u32>,
+    pub camera: SiteValue,
+    pub notifications: SiteValue,
     pub edge: Option<Edge>,
 }
 
@@ -184,6 +206,10 @@ impl Default for PageState {
             matches: None,
             agents_blocked: false,
             extensions: Vec::new(),
+            pinned_extensions: Vec::new(),
+            cookies: None,
+            camera: SiteValue::Ask,
+            notifications: SiteValue::Ask,
             edge: None,
         }
     }
