@@ -63,6 +63,7 @@ pub struct Cell {
     look: Look,
     on_click: Option<OnClick>,
     on_press: Option<OnPress>,
+    on_close: Option<OnClick>,
 }
 
 impl Cell {
@@ -83,6 +84,7 @@ impl Cell {
             look: Look::Plain,
             on_click: None,
             on_press: None,
+            on_close: None,
         }
     }
 
@@ -109,6 +111,14 @@ impl Cell {
         on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_click = Some(Box::new(on_click));
+        self
+    }
+
+    pub fn on_close(
+        mut self,
+        on_close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_close = Some(Box::new(on_close));
         self
     }
 }
@@ -144,8 +154,10 @@ impl RenderOnce for Cell {
             Look::Quiet => theme.ink2,
             _ => theme.ink,
         };
+        let close_id = (self.id.clone(), "close");
         let cell = div()
             .id(self.id)
+            .group("woven-cell")
             .flex_none()
             .w(px(self.width))
             .h(px(size::CELL))
@@ -165,6 +177,27 @@ impl RenderOnce for Cell {
                         .text_size(px(text::CUE))
                         .text_color(rgba(color))
                         .child(cue),
+                )
+            })
+            .when_some(self.on_close, |cell, on_close| {
+                cell.child(
+                    div()
+                        .id(close_id)
+                        .flex_none()
+                        .size(px(20.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(radius::ICON))
+                        .opacity(0.)
+                        .group_hover("woven-cell", |button| button.opacity(1.))
+                        .hover(|button| button.bg(rgba(theme.fill2)))
+                        .child(icon(Icon::Close, 11., theme.ink3))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(move |event, window, cx| {
+                            cx.stop_propagation();
+                            on_close(event, window, cx);
+                        }),
                 )
             });
         let cell = match self.look {

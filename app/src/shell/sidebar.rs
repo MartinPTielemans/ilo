@@ -117,6 +117,14 @@ impl Shell {
         (t < time).then(|| 1. - (1. - t / time).powi(3))
     }
 
+    pub fn hide_sidebar_now(&mut self, cx: &mut Context<Self>) {
+        self.sidebar_hidden = true;
+        self.sidebar_motion = None;
+        self.sidebar_hover(false, cx);
+        self.update_menus(cx);
+        cx.notify();
+    }
+
     pub(super) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         if self.page_fullscreen {
             return;

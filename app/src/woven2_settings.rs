@@ -828,9 +828,23 @@ fn live_agents(cx: &App) -> LiveAgents {
     let agents = agents.read(cx);
     let connected = |cli: Cli| agents.found(cli) == woven_agents::ready::Ready::SignedIn;
     let providers = (Cli::ALL.into_iter())
-        .map(|cli| Provider {
-            name: cli.name().into(),
-            connected: connected(cli),
+        .map(|cli| {
+            use woven_agents::sign_in::Row;
+            let (busy, status): (bool, Arc<str>) = match agents.sign_in_row(cli) {
+                Row::Installing => (true, "Installing…".into()),
+                Row::SigningIn => (true, "Signing in…".into()),
+                Row::SigningOut => (true, "Signing out…".into()),
+                Row::InstallFailed(msg) | Row::Failed(msg) => {
+                    (false, msg.as_deref().unwrap_or("Couldn't connect").into())
+                }
+                Row::Idle | Row::Closed => (false, "".into()),
+            };
+            Provider {
+                name: cli.name().into(),
+                connected: connected(cli),
+                busy,
+                status,
+            }
         })
         .collect();
     let models = (Cli::ALL.into_iter().filter(|cli| connected(*cli)))
@@ -1124,17 +1138,42 @@ fn connect(provider: Option<Arc<str>>, cx: &mut App) {
     let Some(agents) = agents::global(cx) else {
         return;
     };
-    agents.update(cx, |agents, cx| {
+    let disconnect = agents.update(cx, |agents, cx| {
+        use woven_agents::sign_in::Row;
         let signed_in = |cli: &Cli| agents.found(*cli) == woven_agents::ready::Ready::SignedIn;
         let cli = (Cli::ALL.into_iter()).find(|cli| match &provider {
             Some(name) => cli.name() == &**name,
             None => !signed_in(cli),
         });
-        match cli.filter(|cli| !signed_in(cli)) {
-            Some(cli) => agents.sign_in(cli, cx),
-            None => log!("browser: ui2 settings has no provider to connect"),
+        let Some(cli) = cli else {
+            log!("browser: ui2 settings has no provider to connect");
+            return None;
+        };
+        if matches!(agents.sign_in_row(cli), Row::Installing | Row::SigningIn) {
+            agents.cancel_sign_in(cli);
+            return None;
         }
+        if signed_in(&cli) {
+            return Some(cli);
+        }
+        agents.sign_in(cli, cx);
+        None
     });
+    if let Some(cli) = disconnect {
+        dialog::ask_returning(
+            None,
+            format!("Disconnect {}?", cli.name()),
+            "Agent threads using this provider will stop until you sign in again.".into(),
+            "Disconnect",
+            Return::Action,
+            Box::new(move |cx| {
+                if let Some(agents) = agents::global(cx) {
+                    agents.update(cx, |agents, cx| agents.sign_out(cli, cx));
+                }
+            }),
+            cx,
+        );
+    }
 }
 
 fn copy_config(cx: &mut App) {
@@ -1267,15 +1306,25 @@ pub fn open_settings_window(services: Services, room: Option<SettingsRoom>, cx: 
     let host: Rc<dyn SettingsHost> = Rc::new(Glue {
         services: services.clone(),
     });
+    let display = cx
+        .active_window()
+        .or_else(|| cx.windows().into_iter().next())
+        .and_then(|handle| {
+            handle
+                .update(cx, |_, window, cx| window.display(cx).map(|d| d.id()))
+                .ok()
+        })
+        .flatten();
     let bounds = Bounds::centered(
-        None,
+        display,
         size(
             px(woven_ui::settings::WIDTH),
             px(woven_ui::settings::HEIGHT),
         ),
         cx,
     );
-    let options = window_options(bounds, room.name().into());
+    let mut options = window_options(bounds, room.name().into());
+    options.display_id = display;
     let watched = services.clone();
     let window = cx.open_window(options, move |window, cx| {
         cx.new(|cx: &mut Context<SettingsView>| {

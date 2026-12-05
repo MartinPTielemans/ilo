@@ -34,8 +34,8 @@ pub const SWITCH_WIDTH: f32 = 30.;
 pub const SWITCH_HEIGHT: f32 = 18.;
 pub const CATEGORY: f32 = 28.;
 pub const MARK: f32 = 56.;
-pub const MARK_STROKE: f32 = 0.075;
-pub const MARK_GAP: f32 = 0.11;
+pub const MARK_STROKE: f32 = 0.055;
+pub const MARK_GAP: f32 = 0.025;
 pub const WEBSITE: &str = "wovenbrowser.com";
 pub const SOURCE: &str = "github.com/tielemans-dev/woven";
 pub const LICENSE: &str = "GPL-3.0-or-later";
@@ -509,10 +509,12 @@ pub struct Profile {
     pub prefs: ProfilePrefs,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Provider {
     pub name: Arc<str>,
     pub connected: bool,
+    pub busy: bool,
+    pub status: Arc<str>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -829,7 +831,13 @@ impl SettingsState {
                     .collect(),
                 p.default_model.min(self.models.len() - 1),
             )),
-            Pref::ProfileScope => Some((Vec::new(), self.scope)),
+            Pref::ProfileScope => Some((
+                self.profiles
+                    .iter()
+                    .map(|profile| profile.name.clone())
+                    .collect(),
+                self.scope.min(self.profiles.len().saturating_sub(1)),
+            )),
             _ => None,
         }
     }
@@ -1300,14 +1308,11 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
         let end = control(theme, &self.state.get(pref));
-        let icon = model::monogram(pref.label());
-        row(
+        text_row(
             theme,
             ("woven-pref", pref as usize),
             width,
-            icon,
             pref.label(),
-            Look::Plain,
             Some(end),
         )
         .hover(|row| row.bg(rgba(theme.fill)))
@@ -1367,12 +1372,28 @@ impl SettingsView {
                         .flex_none()
                         .size(px(size::STATUS_DOT))
                         .rounded_full()
-                        .bg(rgba(match provider.connected {
-                            true => theme.ink2,
-                            false => theme.ink4,
+                        .bg(rgba(match (provider.busy, provider.connected) {
+                            (true, _) => theme.signal,
+                            (false, true) => theme.ink2,
+                            (false, false) => theme.ink4,
                         }));
-                    let action: gpui::AnyElement = match provider.connected {
-                        true => div()
+                    let note = (!provider.status.is_empty()).then(|| cue(theme, &provider.status));
+                    let action: gpui::AnyElement = match (provider.busy, provider.connected) {
+                        (true, _) => div()
+                            .flex()
+                            .items_center()
+                            .gap(px(space::CELL_GAP))
+                            .child(dot)
+                            .children(note)
+                            .child(
+                                chip(theme, ("woven-provider-cancel", at), "Cancel").on_click(
+                                    self.listener(cx, move |view, cx| {
+                                        view.host.request(Request::Provider(name.clone()), cx)
+                                    }),
+                                ),
+                            )
+                            .into_any_element(),
+                        (false, true) => div()
                             .flex()
                             .items_center()
                             .gap(px(space::CELL_GAP))
@@ -1385,11 +1406,12 @@ impl SettingsView {
                                     })),
                             )
                             .into_any_element(),
-                        false => div()
+                        (false, false) => div()
                             .flex()
                             .items_center()
                             .gap(px(space::CELL_GAP))
                             .child(dot)
+                            .children(note)
                             .child(
                                 chip(theme, ("woven-provider-connect", at), "Connect").on_click(
                                     self.listener(cx, move |view, cx| {
@@ -1994,7 +2016,7 @@ pub fn switch(theme: &'static Theme, on: bool) -> gpui::Div {
 fn control(theme: &'static Theme, control: &Control) -> gpui::AnyElement {
     match control {
         Control::Switch(on) => switch(theme, *on).into_any_element(),
-        Control::Choice(options, at) if options.len() <= 3 && !options.is_empty() => div()
+        Control::Choice(options, at) if (2..=3).contains(&options.len()) => div()
             .flex_none()
             .flex()
             .p(px(2.))
@@ -2020,6 +2042,9 @@ fn control(theme: &'static Theme, control: &Control) -> gpui::AnyElement {
                     .child(SharedString::from(option.to_string()))
             }))
             .into_any_element(),
+        Control::Choice(options, at) if options.len() == 1 => {
+            cue(theme, options.get(*at).map_or("", |it| it)).into_any_element()
+        }
         Control::Choice(options, at) => cue(theme, options.get(*at).map_or("Choose", |it| it))
             .flex()
             .items_center()
@@ -2570,6 +2595,7 @@ mod tests {
                 state.providers = vec![Provider {
                     name: "Anthropic".into(),
                     connected: true,
+                    ..Provider::default()
                 }];
                 state.open(SettingsRoom::Providers);
             })

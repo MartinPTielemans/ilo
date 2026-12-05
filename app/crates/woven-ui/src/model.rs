@@ -162,6 +162,8 @@ pub struct Matches {
 pub struct PageState {
     pub host: Arc<str>,
     pub security: SecurityVerdict,
+    pub can_back: bool,
+    pub can_forward: bool,
     pub zoom: u16,
     pub call: Option<Call>,
     pub matches: Option<Matches>,
@@ -175,6 +177,8 @@ impl Default for PageState {
         PageState {
             host: "".into(),
             security: SecurityVerdict::Internal,
+            can_back: true,
+            can_forward: true,
             zoom: 100,
             call: None,
             matches: None,

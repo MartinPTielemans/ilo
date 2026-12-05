@@ -241,6 +241,7 @@ impl WovenShell {
                 )
             }),
         )
+        .on_close(cx.listener(move |shell, _, _, cx| shell.act(SheetAction::CloseTab(id), cx)))
         .on_click(self.select(tab.id))
     }
 

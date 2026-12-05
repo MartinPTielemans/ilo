@@ -586,6 +586,25 @@ impl Shell {
         self.view_section(Section::Agents, cx);
     }
 
+    pub fn take_library_section(&mut self, cx: &mut Context<Self>) -> Option<&'static str> {
+        if !self.library_open {
+            return None;
+        }
+        let section = match self.section {
+            Section::Downloads => "downloads",
+            Section::Agents => "agents",
+            Section::Archive => "archive",
+            _ => "other",
+        };
+        self.library_open = false;
+        self.library_motion = None;
+        self.library_resize = None;
+        self.library = None;
+        self.update_menus(cx);
+        cx.notify();
+        Some(section)
+    }
+
     pub fn show_downloads(&mut self, cx: &mut Context<Self>) {
         if !self.library_open || self.section != Section::Downloads {
             self.run(Command::ViewDownloads, "chrome", cx);

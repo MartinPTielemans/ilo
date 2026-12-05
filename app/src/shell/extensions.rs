@@ -203,6 +203,16 @@ impl Shell {
         cx.notify();
     }
 
+    pub fn enabled_extensions(&self) -> Vec<Arc<str>> {
+        let profile = self.shown_space().map_or(0, |space| space.profile);
+        let extensions = self.extensions.get(&profile).map_or(&[][..], Vec::as_slice);
+        extensions
+            .iter()
+            .filter(|extension| extension.runs(self.private))
+            .map(|extension| extension.name.as_ref().into())
+            .collect()
+    }
+
     pub(super) fn site_controls_extensions(&self) -> Vec<site_controls::Extension> {
         let profile = self.shown_space().map_or(0, |space| space.profile);
         let extensions = self.extensions.get(&profile).map_or(&[][..], Vec::as_slice);

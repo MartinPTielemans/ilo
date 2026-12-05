@@ -26,7 +26,12 @@ pub(super) fn host_of(url: &str) -> &str {
     host.strip_prefix("www.").unwrap_or(host)
 }
 
-pub(super) fn page_state(url: &str, page: &Page, fenced: &[String]) -> PageState {
+pub(super) fn page_state(
+    url: &str,
+    page: &Page,
+    fenced: &[String],
+    extensions: Vec<std::sync::Arc<str>>,
+) -> PageState {
     let call = (page.camera || page.microphone).then_some(Call {
         microphone: page.microphone,
         camera: page.camera,
@@ -35,7 +40,10 @@ pub(super) fn page_state(url: &str, page: &Page, fenced: &[String]) -> PageState
     PageState {
         host: host_of(url).into(),
         security: verdict(Security::of(url)),
+        can_back: page.can_go_back,
+        can_forward: page.can_go_forward,
         agents_blocked: browser::agents::fence::entry_for(fenced, url).is_some(),
+        extensions,
         call,
         ..PageState::default()
     }
@@ -151,12 +159,13 @@ pub(super) fn snapshot(
     let fenced: Vec<String> = browser::agents::global(cx)
         .map(|agents| agents.read(cx).fenced().to_vec())
         .unwrap_or_default();
+    let extensions = shell.enabled_extensions();
     let viewport = shell.at_page_corner(0., 0., 0.).1;
     Snapshot {
         space_id: tabs.space,
         spaces: spaces(&tabs),
         folders: folders(&shell.folders(), &order),
-        page: page_state(&selected.url, selected, &fenced),
+        page: page_state(&selected.url, selected, &fenced, extensions),
         downloads: downloads(shell.downloads()),
         media: media(&pages),
         archive: archive(shell.archive()),
@@ -171,6 +180,7 @@ pub(super) fn act(shell: &Entity<Shell>, engine: &Engine, action: SheetAction, c
             let pinned = shell.read(cx).pinned().contains(&tab);
             engine.set_pinned(tab, !pinned, cx);
         }
+        SheetAction::CloseTab(tab) => Navigator::close_tab(engine, tab, cx),
         SheetAction::NewTab => Navigator::new_tab(engine, cx),
         SheetAction::SwitchSpace(space) => Navigator::select_space(engine, space, cx),
         SheetAction::FindSpace | SheetAction::StageOverview => {
@@ -184,14 +194,7 @@ pub(super) fn act(shell: &Entity<Shell>, engine: &Engine, action: SheetAction, c
         SheetAction::OpenDownload(download) => {
             engine.act_on_download(download, DownloadAction::Open, cx)
         }
-        SheetAction::Downloads => {
-            let space = shell.read(cx).space();
-            let profile = unsafe { crate::bc::bc_space_profile(space) };
-            let folder = crate::name(crate::bc::bc_profile_download_folder, profile);
-            if !folder.is_empty() {
-                cx.open_with_system(std::path::Path::new(folder.as_ref()));
-            }
-        }
+        SheetAction::Downloads => open_downloads_folder(shell, cx),
         SheetAction::Reopen(tab) => {
             shell.update(cx, |shell, cx| _ = shell.reopen_archived(tab, cx))
         }
@@ -213,6 +216,15 @@ pub(super) fn act(shell: &Entity<Shell>, engine: &Engine, action: SheetAction, c
                 engine.split_with(tab, with, side == Side::Left, cx);
             }
         }
+    }
+}
+
+pub(super) fn open_downloads_folder(shell: &Entity<Shell>, cx: &mut App) {
+    let space = shell.read(cx).space();
+    let profile = unsafe { crate::bc::bc_space_profile(space) };
+    let folder = crate::name(crate::bc::bc_profile_download_folder, profile);
+    if !folder.is_empty() {
+        cx.open_with_system(std::path::Path::new(folder.as_ref()));
     }
 }
 
@@ -310,7 +322,12 @@ mod tests {
             "mail.example:8443"
         );
         assert_eq!(host_of("about:blank"), "about:blank");
-        let quiet = page_state("http://shop.example/cart", &Page::default(), &[]);
+        let quiet = page_state(
+            "http://shop.example/cart",
+            &Page::default(),
+            &[],
+            Vec::new(),
+        );
         assert_eq!(quiet.security, SecurityVerdict::NotSecure);
         assert_eq!(quiet.call, None);
         assert!(!quiet.agents_blocked);
@@ -318,14 +335,16 @@ mod tests {
             "https://bank.example/account",
             &Page::default(),
             &["bank.example".into()],
+            vec!["1Password".into()],
         );
         assert!(blocked.agents_blocked);
+        assert_eq!(blocked.extensions, [std::sync::Arc::from("1Password")]);
         let calling = Page {
             microphone: true,
             muted: true,
             ..Page::default()
         };
-        let call = page_state("https://meet.example/", &calling, &[]).call;
+        let call = page_state("https://meet.example/", &calling, &[], Vec::new()).call;
         assert_eq!(
             call,
             Some(Call {

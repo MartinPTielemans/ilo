@@ -600,9 +600,13 @@ impl CapsuleView {
     ) -> gpui::AnyElement {
         #[cfg(test)]
         crate::button::BUILT.with_borrow_mut(|built| built.push(id.into()));
-        let action = match back {
-            true => CapsuleAction::Back,
-            false => CapsuleAction::Forward,
+        let (action, enabled) = match back {
+            true => (CapsuleAction::Back, self.page.can_back),
+            false => (CapsuleAction::Forward, self.page.can_forward),
+        };
+        let color = match enabled {
+            true => theme.ink2,
+            false => theme.ink4,
         };
         div()
             .id(id)
@@ -612,9 +616,12 @@ impl CapsuleView {
             .items_center()
             .justify_center()
             .rounded(px((size::BUTTON - 4.) / 2.))
-            .hover(|button| button.bg(rgba(theme.fill)))
-            .child(chevron(back, theme.ink2))
-            .on_click(self.on(action, cx))
+            .when(enabled, |button| {
+                button
+                    .hover(|button| button.bg(rgba(theme.fill)))
+                    .on_click(self.on(action, cx))
+            })
+            .child(chevron(back, color))
             .into_any_element()
     }
 

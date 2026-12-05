@@ -282,6 +282,7 @@ pub struct OneField {
     composer: ComposerState,
     pinned: Vec<TabInfo>,
     suggestions: Vec<Suggestion>,
+    picked: Option<usize>,
     surface: SurfaceStyle,
     focus_handle: FocusHandle,
 }
@@ -459,6 +460,7 @@ impl OneField {
             composer,
             pinned: Vec::new(),
             suggestions: Vec::new(),
+            picked: None,
             surface: SurfaceStyle::default(),
             focus_handle: cx.focus_handle(),
         }
@@ -478,6 +480,7 @@ impl OneField {
 
     pub fn set_suggestions(&mut self, suggestions: Vec<Suggestion>, cx: &mut Context<Self>) {
         self.suggestions = suggestions;
+        self.picked = None;
         cx.notify();
     }
 
@@ -526,6 +529,7 @@ impl OneField {
 
     pub fn set_mode(&mut self, mode: FieldMode, cx: &mut Context<Self>) {
         self.mode = mode;
+        self.picked = None;
         self.composer.menu = None;
         self.input.update(cx, |input, cx| {
             input.set_placeholder(mode.placeholder().into(), cx)
@@ -550,6 +554,15 @@ impl OneField {
     }
 
     pub fn enter(&mut self, cx: &mut Context<Self>) {
+        if self.mode == FieldMode::Search
+            && self.anchor() == FieldAnchor::Top
+            && let Some(suggestion) = self.picked.and_then(|at| self.suggestions.get(at))
+        {
+            let url = suggestion.url.to_string();
+            self.host
+                .field(FieldAction::Submit(Submit::Search(url)), cx);
+            return;
+        }
         let typed = self.input.read(cx).text().to_string();
         if let Some(submitted) = submit(self.mode, &typed, &self.composer) {
             self.host.field(FieldAction::Submit(submitted), cx);
@@ -561,9 +574,21 @@ impl OneField {
         if self.input.read(cx).composing() {
             return;
         }
+        let count = match self.mode == FieldMode::Search && self.anchor() == FieldAnchor::Top {
+            true => self.suggestions.len().min(SUGGESTIONS),
+            false => 0,
+        };
         match keys.key.as_str() {
             "tab" if !keys.modifiers.platform && !keys.modifiers.control => {
                 self.set_mode(self.mode.toggled(), cx)
+            }
+            "down" if count > 0 => {
+                self.picked = Some(self.picked.map_or(0, |at| (at + 1) % count));
+                cx.notify();
+            }
+            "up" if count > 0 => {
+                self.picked = Some(self.picked.map_or(count - 1, |at| (at + count - 1) % count));
+                cx.notify();
             }
             "enter" => self.enter(cx),
             "escape" if self.composer.menu.is_some() => {
@@ -764,6 +789,7 @@ impl OneField {
                         .items_center()
                         .gap(px(space::CELL_GAP))
                         .rounded(px(radius::CELL))
+                        .when(self.picked == Some(at), |row| row.bg(rgba(theme.fill)))
                         .hover(|row| row.bg(rgba(theme.fill)))
                         .text_size(px(text::LABEL))
                         .text_color(rgba(theme.ink))
@@ -1165,5 +1191,32 @@ mod tests {
         });
         assert_eq!(field.read_with(cx, |field, _| field.composer().menu), None);
         assert_eq!(*host.actions.borrow(), [FieldAction::ConnectProvider]);
+    }
+
+    #[gpui::test]
+    fn down_and_up_arrows_pick_suggestions_before_enter(cx: &mut TestAppContext) {
+        let (field, host, cx) = open(Placement::Address, cx);
+        field.update(cx, |field, cx| {
+            field.set_suggestions(
+                vec![
+                    Suggestion {
+                        title: "First".into(),
+                        url: "https://first.example".into(),
+                    },
+                    Suggestion {
+                        title: "Second".into(),
+                        url: "https://second.example".into(),
+                    },
+                ],
+                cx,
+            );
+        });
+        cx.simulate_keystrokes("down down enter");
+        assert_eq!(
+            *host.actions.borrow(),
+            [FieldAction::Submit(Submit::Search(
+                "https://second.example".into()
+            ))]
+        );
     }
 }

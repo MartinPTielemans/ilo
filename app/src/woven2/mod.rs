@@ -344,8 +344,21 @@ fn refresh(window: bc::bc_id, woven: &mut WovenShell, cx: &mut gpui::Context<Wov
         return;
     };
     if !shell.read(cx).script_sidebar_hidden() {
-        shell.update(cx, |shell, cx| shell.run(Command::ToggleSidebar, "ui2", cx));
+        shell.update(cx, |shell, cx| shell.hide_sidebar_now(cx));
         woven.toggle_pinned(cx);
+    }
+    if let Some(section) = shell.update(cx, |shell, cx| shell.take_library_section(cx)) {
+        let shell_for = shell.clone();
+        cx.defer(move |cx| match section {
+            "downloads" => live::open_downloads_folder(&shell_for, cx),
+            "agents" => {
+                crate::settings::woven2::open(Some(woven_ui::settings::SettingsRoom::Providers), cx)
+            }
+            "archive" => {
+                shell_for.update(cx, |shell, cx| shell.run(Command::ViewHistory, "ui2", cx))
+            }
+            _ => modal::stage(window, cx),
+        });
     }
     let next = snapshot(&shell, engine.as_ref(), cx);
     let feed = next.clone();
@@ -383,7 +396,7 @@ pub fn open(
     #[cfg(target_os = "macos")]
     woven_ui::glass::set_host(tell_glass);
     if !shell.read(cx).script_sidebar_hidden() {
-        shell.update(cx, |shell, cx| shell.run(Command::ToggleSidebar, "ui2", cx));
+        shell.update(cx, |shell, cx| shell.hide_sidebar_now(cx));
     }
     prefs(cx);
     let glue: Rc<dyn woven_ui::Host> = Rc::new(Glue {

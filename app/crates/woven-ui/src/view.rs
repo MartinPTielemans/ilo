@@ -25,6 +25,7 @@ pub const DRAG_SLOP: f32 = 4.;
 #[derive(Clone, Debug, PartialEq)]
 pub enum SheetAction {
     PinTab(u64),
+    CloseTab(u64),
     NewTab,
     SwitchSpace(u64),
     FindSpace,

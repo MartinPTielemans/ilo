@@ -199,6 +199,7 @@ fn providers_models_and_private_opt_in_come_from_agents() {
             providers: vec![Provider {
                 name: "Claude".into(),
                 connected: true,
+                ..Provider::default()
             }],
             models: vec![
                 ModelChoice {
