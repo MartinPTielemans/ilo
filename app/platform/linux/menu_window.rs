@@ -68,7 +68,7 @@ pub extern "C" fn host_show_menu_window(
         None => (None, (ui_view, point(px(0.), px(0.)))),
     };
     let window = crate::window_with_view(ui_view);
-    if window == 0 && crate::settings_window::shown() != Some(ui_view) {
+    if window == 0 {
         return;
     }
     if SHOWN.get().is_some_and(|(shown, _, _)| shown != ui_view) {

@@ -534,7 +534,6 @@ pub(crate) unsafe extern "C" fn widevine_changed(_: *mut c_void, state: c_int) {
         for shell in shells {
             shell.update(cx, |_, cx| cx.notify()).ok();
         }
-        settings::check_widevine(cx);
     });
 }
 

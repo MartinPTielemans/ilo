@@ -1,11 +1,18 @@
 use std::rc::Rc;
 
 use browser::default_browser::System as _;
-use browser::settings_column::Section;
+use browser::shell::Command;
 use browser::woven2_settings::{self, AppHost, AppSwitch, Services};
-use gpui::{App, SharedString};
+use gpui::App;
+use woven_ui::settings::SettingsRoom;
+
+use crate::bc;
 
 struct Glue;
+
+fn front_profile(cx: &App) -> u64 {
+    unsafe { bc::bc_space_profile(crate::bar_host::front_space(cx)) }
+}
 
 impl AppHost for Glue {
     fn switch(&self, which: AppSwitch, cx: &App) -> bool {
@@ -26,12 +33,30 @@ impl AppHost for Glue {
         }
     }
 
-    fn show_classic(&self, section: Section, row: SharedString, cx: &mut App) {
-        super::show_row(section, row, cx);
-    }
-
     fn appearance_changed(&self, cx: &mut App) {
         super::look_followed(cx);
+    }
+
+    fn open_tab(&self, url: &'static str, cx: &mut App) {
+        crate::open_in_profile(front_profile(cx), url);
+    }
+
+    fn choose_downloads(&self, cx: &mut App) {
+        super::choose_download_folder(front_profile(cx), cx);
+    }
+
+    fn run(&self, command: Command, cx: &mut App) {
+        if let Some(shell) = super::front_shell() {
+            shell.update(cx, |shell, cx| shell.run(command, "settings", cx));
+        }
+    }
+
+    fn stage(&self, cx: &mut App) {
+        crate::woven2::stage(crate::front().0, cx);
+    }
+
+    fn reset_shortcuts(&self, cx: &mut App) {
+        super::reset_shortcuts(cx);
     }
 
     fn is_default_browser(&self) -> bool {
@@ -47,11 +72,11 @@ impl AppHost for Glue {
     }
 }
 
-pub fn open(cx: &mut App) {
+pub fn open(room: Option<SettingsRoom>, cx: &mut App) {
     let services = Services {
         app: Rc::new(Glue),
         account: super::browser_account(),
         link_rules: Rc::new(crate::link_rules_host::CoreLinkRules),
     };
-    woven2_settings::open_settings_window(services, cx);
+    woven2_settings::open_settings_window(services, room, cx);
 }

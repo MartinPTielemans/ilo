@@ -337,9 +337,6 @@ unsafe extern "C" {
     );
     pub fn host_share_with(url: *const c_char, title: *const c_char, index: usize);
     pub fn host_day_starts(starts: *mut f64);
-    pub fn host_add_settings(settings_view: *mut c_void);
-    pub fn host_show_settings();
-    pub fn host_hide_settings();
     pub fn host_close_other_window() -> bool;
     #[cfg(not(target_os = "linux"))]
     pub fn host_ask(

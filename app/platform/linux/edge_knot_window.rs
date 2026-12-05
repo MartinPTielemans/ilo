@@ -14,19 +14,6 @@ thread_local! {
 fn ignore_left(_: *mut c_void) {}
 
 #[unsafe(no_mangle)]
-pub extern "C" fn host_add_edge_knot(
-    ui_view: *mut c_void,
-    edge_knot_view: *mut c_void,
-    margin: f64,
-) {
-    MARGIN.set(margin as f32);
-    KNOTS.with_borrow_mut(|all| {
-        all.retain(|&(each, ..)| each != ui_view);
-        all.push((ui_view, edge_knot_view, None));
-    });
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn host_show_edge_knot(ui_view: *mut c_void, top: f64, width: f64, height: f64) {
     let Some(content) = gpui_linux::embedder_size(ui_view) else {
         return;

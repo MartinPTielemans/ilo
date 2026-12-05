@@ -1344,56 +1344,6 @@ fn providers_found(
 }
 
 #[gpui::test]
-fn overview_lists_only_what_the_app_already_knows(cx: &mut TestAppContext) {
-    use crate::agents::ready::{Found, Ready};
-    use crate::settings_overview::{LooseEnd, PutAway, loose_ends};
-    let (browser, configs) = (Made::with_agent_space(), Arc::new(Configs::default()));
-    let agents = agents(&browser, &configs, None, cx);
-    let found = |cli, ready, cx: &mut TestAppContext| {
-        agents.update(cx, |agents, _| {
-            let found = Found {
-                ready,
-                ..Default::default()
-            };
-            agents.tasks.found.insert(cli, found);
-        })
-    };
-    let listed = |away: &PutAway, cx: &mut TestAppContext| {
-        agents.read_with(cx, |agents, _| loose_ends(agents, away))
-    };
-    let away = PutAway::default();
-    agents.update(cx, |agents, _| {
-        agents.switches.threads.store(true, Ordering::SeqCst)
-    });
-    let looks = configs.looks.load(Ordering::SeqCst);
-    assert_eq!(listed(&away, cx), [], "nothing known, nothing listed");
-    found(Cli::Claude, Ready::SignedIn, cx);
-    assert_eq!(listed(&away, cx), [], "ChatGPT's state isn't known");
-    found(Cli::Codex, Ready::SignedOut, cx);
-    assert_eq!(listed(&away, cx), [LooseEnd::SignIn(Cli::Codex)]);
-    found(Cli::Claude, Ready::SignedOut, cx);
-    assert_eq!(
-        listed(&away, cx),
-        [],
-        "with none signed in, threads don't run without it"
-    );
-    found(Cli::Claude, Ready::SignedIn, cx);
-    let mut away = PutAway::default();
-    away.put_away(&LooseEnd::SignIn(Cli::Codex).key());
-    assert_eq!(listed(&away, cx), [], "a put-away loose end came back");
-    agents.update(cx, |agents, _| {
-        agents.switches.threads.store(false, Ordering::SeqCst)
-    });
-    assert_eq!(listed(&PutAway::default(), cx), [], "threads are off");
-    cx.run_until_parked();
-    assert_eq!(
-        configs.looks.load(Ordering::SeqCst),
-        looks,
-        "Overview looked for an assistant"
-    );
-}
-
-#[gpui::test]
 fn models_lists_an_assistant_not_on_this_computer(cx: &mut TestAppContext) {
     let listed = providers_found(crate::agents::ready::Ready::NotFound, cx);
     assert_eq!(listed.len(), Cli::ALL.len(), "every assistant: {listed:?}");

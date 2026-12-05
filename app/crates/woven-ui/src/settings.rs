@@ -709,15 +709,20 @@ impl SettingsState {
     pub fn shown(&self, pref: Pref) -> bool {
         let signed_in = self.account.is_some();
         match pref {
-            Pref::Devices | Pref::RecoveryWords | Pref::DeleteAccount => signed_in,
+            Pref::RecoveryWords | Pref::DeleteAccount => signed_in,
             Pref::SyncServer => !signed_in,
+            Pref::Devices
+            | Pref::ShieldExceptions
+            | Pref::MyFilters
+            | Pref::AddBlocked
+            | Pref::AddLinkRule
+            | Pref::DeveloperMode => false,
             Pref::ThreadAccess
             | Pref::DefaultModel
             | Pref::ReasoningEffort
             | Pref::SeeTabs
             | Pref::NotifyMe
             | Pref::PrivateThreads => self.prefs.threads,
-            Pref::AddLinkRule => !self.spaces.is_empty(),
             Pref::McpAccess | Pref::CopyConfig => self.prefs.mcp,
             _ => true,
         }
@@ -1159,8 +1164,8 @@ impl SettingsView {
 
     fn press(&mut self, pref: Pref, cx: &mut Context<Self>) {
         if pref == Pref::ResetShortcuts {
-            let change = self.state.reset_shortcuts();
-            return self.apply(change, cx);
+            self.state.reset_shortcuts();
+            return self.apply(Some(Change::Shortcuts), cx);
         }
         let change = match self.state.get(pref) {
             Control::Switch(_) => self.state.toggle(pref),
@@ -2329,7 +2334,7 @@ mod tests {
     #[test]
     fn link_rules_route_sites_to_a_space_and_its_profile() {
         let mut state = state();
-        assert!(state.shown(Pref::AddLinkRule));
+        assert!(!state.shown(Pref::AddLinkRule));
         assert_eq!(state.add_rule(" GitHub.com ", 2), Some(Change::LinkRules));
         assert_eq!(state.add_rule("github.com", 1), None, "one rule per site");
         assert_eq!(
@@ -2547,7 +2552,7 @@ mod tests {
                 state.open(SettingsRoom::LinkRouting);
             })
         });
-        assert!(drawn("github.com", &view, cx) && drawn("Add rule…", &view, cx));
+        assert!(drawn("github.com", &view, cx) && !drawn("Add rule…", &view, cx));
         view.update(cx, |view, cx| {
             view.update_state(cx, |state| {
                 state.rebind(0, "⌘N");

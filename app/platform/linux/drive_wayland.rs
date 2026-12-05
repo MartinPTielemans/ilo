@@ -28,10 +28,7 @@ use wayland_protocols_wlr::virtual_pointer::v1::client::{
 };
 use xkbcommon::xkb;
 
-use crate::{
-    CX, WINDOWS, bc, drive, edge_knot_window, floats, overlays, panels, reveal_window,
-    settings_window,
-};
+use crate::{CX, WINDOWS, bc, drive, edge_knot_window, floats, overlays, panels, reveal_window};
 
 const SHIFT: u16 = 1;
 const CONTROL: u16 = 4;
@@ -565,11 +562,6 @@ fn frame(at: Option<(f64, f64)>, width: f64, height: f64) -> Option<()> {
     Some(())
 }
 
-fn focused_settings(nodes: &[Node]) -> Option<Node> {
-    settings_window::shown()?;
-    nodes.iter().find(|n| n.focused && n.is_settings()).cloned()
-}
-
 fn overlay_frame(view: *mut c_void) -> Option<(bc::bc_id, gpui::Bounds<gpui::Pixels>)> {
     let (ui_view, bounds) = (overlays::placed(view))
         .or_else(|| panels::placed(view))
@@ -581,122 +573,8 @@ fn overlay_frame(view: *mut c_void) -> Option<(bc::bc_id, gpui::Bounds<gpui::Pix
     Some((id, bounds))
 }
 
-fn await_settings_focus() -> bool {
-    if !settings_window::take_shown_anew() {
-        return false;
-    }
-    let until = Instant::now() + Duration::from_secs(2);
-    while focused_settings(&ours()).is_none() && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    true
-}
-
-fn settings_click(
-    (x, y): (f64, f64),
-    (at_x, at_y): (f64, f64),
-    which: u32,
-    double: bool,
-) -> Option<()> {
-    motion(at_x, at_y)?;
-    let since = Instant::now();
-    drive::go_on(Box::new(move |done| {
-        awaiting_pointer((x, y), (at_x, at_y), which, double, since, done)
-    }));
-    Some(())
-}
-
-fn awaiting_pointer(
-    (x, y): (f64, f64),
-    (at_x, at_y): (f64, f64),
-    which: u32,
-    double: bool,
-    since: Instant,
-    done: Box<dyn FnOnce()>,
-) {
-    let at = settings_pointer();
-    let there = at.is_some_and(|(px, py)| (px - x).abs() < 1. && (py - y).abs() < 1.);
-    if !there && since.elapsed() < Duration::from_secs(2) {
-        motion(at_x, at_y);
-        let retry = move || awaiting_pointer((x, y), (at_x, at_y), which, double, since, done);
-        drive::after(10, Box::new(retry));
-        return;
-    }
-    let ms = since.elapsed().as_millis();
-    match (there, at) {
-        (true, _) => log!("browser: drive's pointer at {x:.0},{y:.0} in Settings after {ms} ms"),
-        (false, Some((px, py))) => {
-            log!("browser: drive's pointer at {px:.0},{py:.0} in Settings, not {x:.0},{y:.0}")
-        }
-        (false, None) => log!("browser: drive's pointer isn't in Settings"),
-    }
-    if click(at_x, at_y, which, 0, false).is_some() && double {
-        click(at_x, at_y, BTN_LEFT, 0, true);
-    }
-    done();
-}
-
-fn settings_scroll(
-    (x, y): (f64, f64),
-    by: (f64, f64),
-    count: u32,
-    since: Instant,
-    focused: Option<u128>,
-    done: Box<dyn FnOnce()>,
-) {
-    let settings = focused_settings(&ours());
-    let focused = focused.or_else(|| settings.as_ref().map(|_| since.elapsed().as_millis()));
-    let at = settings_pointer();
-    let there = at.is_some_and(|(px, py)| (px - x).abs() < 1. && (py - y).abs() < 1.);
-    if !(settings.is_some() && there) && since.elapsed() < Duration::from_secs(5) {
-        if let Some(settings) = &settings {
-            motion(settings.x + x, settings.y + y);
-        }
-        let retry = move || settings_scroll((x, y), by, count, since, focused, done);
-        drive::after(10, Box::new(retry));
-        return;
-    }
-    let ms = since.elapsed().as_millis();
-    match (focused, there, at) {
-        (Some(focus), true, _) => log!(
-            "browser: drive's scroll at {x:.0},{y:.0} in Settings after {ms} ms, focused after {focus} ms"
-        ),
-        (Some(focus), false, Some((px, py))) => log!(
-            "browser: drive's pointer at {px:.0},{py:.0} in Settings, not {x:.0},{y:.0}, after {ms} ms, focused after {focus} ms"
-        ),
-        (Some(focus), false, None) => {
-            log!(
-                "browser: drive's pointer isn't in Settings after {ms} ms, focused after {focus} ms"
-            )
-        }
-        (None, ..) => log!("browser: sway didn't focus Settings in {ms} ms"),
-    }
-    match key_origin() {
-        Some((left, top)) if motion(left + x, top + y).is_some() && fingers(by).is_some() => {
-            swiping(by, count - 1, 0, done)
-        }
-        _ => done(),
-    }
-}
-
-fn settings_pointer() -> Option<(f64, f64)> {
-    let view = settings_window::shown()?;
-    let cx = CX.with_borrow(Clone::clone)?;
-    let mut at = None;
-    cx.update(|cx| {
-        overlays::update_window(view, cx, |window, _| {
-            let position = window.mouse_position();
-            at = Some((f64::from(position.x), f64::from(position.y)));
-        })
-    });
-    at
-}
-
 fn key_origin() -> Option<(f64, f64)> {
     let nodes = ours();
-    if let Some(settings) = focused_settings(&nodes) {
-        return Some((settings.x, settings.y));
-    }
     if let Some((id, bounds)) = gpui_linux::shown_keyboard_overlay().and_then(overlay_frame)
         && let Some((_, node)) = browsers(&nodes).into_iter().find(|&(each, _)| each == id)
     {
@@ -931,9 +809,6 @@ fn repeat_info() -> (u32, u32) {
 }
 
 pub(crate) fn ime_surface() -> Option<*mut c_void> {
-    if focused_settings(&ours()).is_some() {
-        return settings_window::shown();
-    }
     let id = focused_browser()?;
     let ui = gpui_linux::shown_keyboard_overlay().is_some()
         || unsafe { bc::bc_window_keyboard_is_ui(id) };
@@ -1235,23 +1110,12 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
         })(),
         "clickkey" | "rightclickkey" | "doubleclickkey" => (|| {
             let (x, y) = drive::point(&mut words)?;
-            let first = await_settings_focus();
-            if action == "clickkey"
-                && x.max(y) < drive::CLOSE_CORNER
-                && let Some(settings) = focused_settings(&ours())
-            {
-                return sway_command(&format!("[con_id={}] kill", settings.id));
-            }
             let (left, top) = key_origin()?;
             let which = if action == "rightclickkey" {
                 BTN_RIGHT
             } else {
                 BTN_LEFT
             };
-            let double = action == "doubleclickkey";
-            if first && focused_settings(&ours()).is_some() {
-                return settings_click((x, y), (left + x, top + y), which, double);
-            }
             let (x, y) = (left + x, top + y);
             click(x, y, which, walk_control(action), false)?;
             if action == "doubleclickkey" {
@@ -1318,13 +1182,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
             let dy: f64 = words.next()?.parse().ok()?;
             let count: i32 = words.next()?.parse().ok()?;
             let (by, count) = ((0., -dy), count.max(1).unsigned_abs());
-            if settings_window::take_shown_anew() {
-                let since = Instant::now();
-                drive::go_on(Box::new(move |done| {
-                    settings_scroll((x, y), by, count, since, None, done)
-                }));
-                return Some(());
-            }
             let (left, top) = key_origin()?;
             swipe(left + x, top + y, by, count, 0)
         })(),
@@ -1393,17 +1250,6 @@ pub(crate) fn run(action: &str, line: &str) -> Option<Option<()>> {
             }
         })(),
         "stack" => stack(),
-        "resizekey" => (|| {
-            let numbers: Vec<f64> = words.map(|w| w.parse().ok()).collect::<Option<_>>()?;
-            let &[width, height] = numbers.as_slice() else {
-                return None;
-            };
-            let settings = focused_settings(&ours())?;
-            sway_command(&format!(
-                "[con_id={}] resize set width {width} px height {height} px",
-                settings.id
-            ))
-        })(),
         "order" => {
             let mut order = String::new();
             for (id, node) in stacked() {
@@ -1495,9 +1341,8 @@ fn in_driven_point<'a>(words: &mut impl Iterator<Item = &'a str>) -> Option<(f64
 fn mini_player() -> Option<Node> {
     let nodes = ours();
     let open = browsers(&nodes);
-    let settings = |node: &Node| node.is_settings() && node.name == crate::settings::title();
     let found = (nodes.iter())
-        .find(|node| !settings(node) && !open.iter().any(|(_, each)| each.id == node.id))
+        .find(|node| !open.iter().any(|(_, each)| each.id == node.id))
         .cloned();
     if found.is_none() {
         describe(&nodes);

@@ -24,22 +24,6 @@ pub(crate) fn launching() {
     log!("browser: ad blocker {} at launch", launch().engine.word());
 }
 
-pub(crate) struct Choice;
-
-impl choice::Host for Choice {
-    fn save(&self, engine: Engine) {
-        let file = std::path::Path::new(&profile_dir()).join(choice::FILE);
-        match std::fs::write(file, engine.word()) {
-            Ok(()) => log!("browser: ad blocker {} chosen", engine.word()),
-            Err(error) => log!("browser: ad blocker {} not kept: {error}", engine.word()),
-        }
-    }
-
-    fn restart(&self, cx: &mut App) {
-        crate::restart_browser(cx);
-    }
-}
-
 static BLOCKER: LazyLock<Arc<Blocker>> = LazyLock::new(|| Arc::new(Blocker::new()));
 
 pub(crate) fn blocking_engine() -> Option<Option<Arc<ad_block::Engine>>> {

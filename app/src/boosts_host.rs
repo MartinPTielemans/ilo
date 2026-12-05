@@ -251,17 +251,6 @@ pub(crate) fn profiles_changed(profiles: &[(u64, String)]) {
     });
 }
 
-pub(crate) fn set_all_on(on: bool, cx: &mut App) {
-    let path = format!("{}/{NO_BOOSTS}", crate::profile_dir());
-    _ = match on {
-        true => std::fs::remove_file(path),
-        false => std::fs::write(path, ""),
-    };
-    READ_SWITCH.set(true);
-    show(boosts::with(|boosts| boosts.set_all_off(!on)));
-    update_shells_in(cx, |shell, cx| shell.boosts_changed(cx));
-}
-
 pub(crate) fn edit_file(path: &std::path::Path) {
     #[cfg(target_os = "macos")]
     run("open", &["-t".as_ref(), path.as_os_str()]);

@@ -165,18 +165,6 @@ void host_hide_overlay(int overlay);
 
 void host_dismiss_overlay(int overlay);
 
-bool host_fold_overlay(int overlay,
-                       double x,
-                       double y,
-                       double width,
-                       double height,
-                       double radius,
-                       uint32_t from,
-                       uint32_t to,
-                       double duration,
-                       double fade,
-                       bool fade_only);
-
 void host_take_overlay_keyboard(int overlay);
 
 void host_hold_keys(void);
@@ -186,8 +174,6 @@ void host_release_held_keys(void);
 void host_add_find_bar(void* ui_view, void* find_bar_view, double right, double top);
 
 void host_show_find_bar(void* ui_view, bool keyboard);
-
-void host_hide_find_bar(void* ui_view);
 
 void host_add_offer(void* ui_view, void* offer_view, double right, double top);
 
@@ -359,17 +345,9 @@ void host_show_reveal(void* ui_view, double width);
 
 void host_hide_reveal(void* ui_view);
 
-void host_add_edge_knot(void* ui_view, void* edge_knot_view, double margin);
-
 void host_show_edge_knot(void* ui_view, double top, double width, double height);
 
 void host_hide_edge_knot(void* ui_view);
-
-void host_add_settings(void* settings_view);
-
-void host_show_settings(void);
-
-void host_hide_settings(void);
 
 void host_add_first_run(void* first_run_view);
 

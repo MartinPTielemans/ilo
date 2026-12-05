@@ -127,25 +127,15 @@ pub(crate) unsafe extern "C" fn profile_autofill_changed(
     entries: *const bc::bc_autofill_entry,
     count: usize,
 ) {
-    let string = |text: *const c_char| -> SharedString {
-        unsafe { CStr::from_ptr(text) }
-            .to_string_lossy()
-            .into_owned()
-            .into()
-    };
     let entries = match count {
         0 => &[][..],
         count => unsafe { std::slice::from_raw_parts(entries, count) },
     };
-    let saved: Vec<settings::Saved> = (entries.iter())
-        .map(|entry| settings::Saved {
-            title: string(entry.title),
-            detail: string(entry.detail),
-            card: entry.card,
-            key: string(entry.key),
-        })
-        .collect();
-    update_app(|cx| settings::autofill_changed(profile, saved, cx));
+    let cards = entries.iter().filter(|entry| entry.card).count();
+    log!(
+        "browser: autofill {profile}: {} addresses, {cards} cards",
+        entries.len() - cards
+    );
 }
 
 pub(crate) unsafe extern "C" fn profile_logins_changed(
@@ -155,7 +145,10 @@ pub(crate) unsafe extern "C" fn profile_logins_changed(
     count: usize,
 ) {
     let list = logins(list, count);
-    update_app(|cx| settings::logins_changed(profile, list, cx));
+    log!(
+        "browser: passwords {profile}: {}",
+        passwords::describe(&list)
+    );
 }
 
 pub(crate) unsafe extern "C" fn sync_changed(_: *mut c_void, state: *const bc::bc_sync_state) {
@@ -251,19 +244,8 @@ pub(crate) unsafe extern "C" fn sync_devices_changed(
     devices: *const bc::bc_sync_device,
     count: usize,
 ) {
-    let devices = match count {
-        0 => &[][..],
-        count => unsafe { std::slice::from_raw_parts(devices, count) },
-    };
-    let devices = (devices.iter())
-        .map(|device| account::Device {
-            id: core_text(device.id),
-            name: core_text(device.name),
-            os: core_text(device.os),
-            current: device.current,
-        })
-        .collect();
-    update_app_later(move |cx| settings::devices_changed(devices, cx));
+    let _ = devices;
+    log!("browser: sync devices {count}");
 }
 
 pub(crate) unsafe extern "C" fn passwords_imported(

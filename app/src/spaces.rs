@@ -1,12 +1,6 @@
 use super::*;
 use browser::shell::{LiveAnswer, LiveItem, LiveList, LiveSource, PullState};
 
-pub(crate) fn export_spaces(cx: &mut App) {
-    if let Some(shell) = shell_with_view(front().1).upgrade() {
-        shell.update(cx, |shell, cx| shell.export_spaces(cx));
-    }
-}
-
 pub(crate) unsafe extern "C" fn spaces_changed(_: *mut c_void) {
     let profiles: Vec<_> = ids(bc::bc_profiles)
         .into_iter()

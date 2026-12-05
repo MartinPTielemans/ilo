@@ -208,7 +208,6 @@ mod tests {
     use super::super::commands::{BAR_COMMANDS, Command, Run};
     use super::super::{MenuBar, ProfileChoice};
     use crate::menu_bar_items::menus;
-    use crate::settings_shortcuts::{Keys, SHORTCUTS};
 
     const SEVERAL: &[Command] = &[
         Command::TogglePin,
@@ -277,13 +276,6 @@ mod tests {
         for (name, command, _) in BAR_COMMANDS {
             named.push(("command bar", name.to_string(), *command));
         }
-        for (_, rows) in SHORTCUTS {
-            for (name, keys) in rows.iter() {
-                if let Keys::Of(command) = keys {
-                    named.push(("Settings › Shortcuts", name.to_string(), *command));
-                }
-            }
-        }
         let mut seen = Vec::new();
         named.retain(|each| {
             let new = !seen.contains(each);
@@ -291,13 +283,9 @@ mod tests {
             new
         });
         let wrong: Vec<_> = (named.iter())
-            .filter(|(place, name, command)| {
+            .filter(|(_, name, command)| {
                 let names = command.names();
-                let settings = *place == "Settings › Shortcuts";
-                !names.is_empty()
-                    && !names
-                        .iter()
-                        .any(|each| *each == name || settings && each.trim_end_matches('…') == name)
+                !names.is_empty() && !names.iter().any(|each| *each == name)
             })
             .collect();
         let mut several: Vec<Command> = (named.iter())

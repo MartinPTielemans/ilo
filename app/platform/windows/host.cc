@@ -1357,9 +1357,6 @@ double RevealLeft(void* ui_view, double width) {
   ContentSize(root, &content_width, &content_height);
   return content_width - width;
 }
-Floating g_settings;
-bool g_settings_placed = false;
-
 void* g_toast_over = nullptr;
 
 Floating g_foot_bar;
@@ -3476,21 +3473,6 @@ void host_dismiss_overlay(int overlay) {
   DismissOverlay(overlay);
 }
 
-bool host_fold_overlay(int overlay,
-                       double,
-                       double,
-                       double,
-                       double,
-                       double,
-                       uint32_t,
-                       uint32_t,
-                       double,
-                       double,
-                       bool) {
-  CloseOverlay(overlay);
-  return false;
-}
-
 void host_hold_keys(void) {
   HoldKeys(nullptr);
 }
@@ -3518,16 +3500,6 @@ void host_show_find_bar(void* ui_view, bool keyboard) {
     }
     if (!was_shown && hwnd && IsWindowVisible(hwnd)) {
       fprintf(stderr, "browser: find bar shown\n");
-    }
-  }
-}
-
-void host_hide_find_bar(void* ui_view) {
-  if (auto it = g_find_bars.find(ui_view); it != g_find_bars.end()) {
-    HWND hwnd = it->second.floating.hwnd;
-    if (hwnd && IsWindowVisible(hwnd)) {
-      Hide(it->second.floating);
-      fprintf(stderr, "browser: find bar hidden\n");
     }
   }
 }
@@ -4641,14 +4613,6 @@ void host_hide_reveal(void* ui_view) {
   MaybeStopWatchingPointer();
 }
 
-void host_add_edge_knot(void* ui_view, void* edge_knot_view, double margin) {
-  Floating& knot = g_edge_knots[ui_view];
-  Adopt(knot, edge_knot_view, "edge knot", false, nullptr);
-  g_edge_knot_margin = margin;
-  SetWindowLongPtrW(knot.hwnd, GWL_EXSTYLE,
-                    GetWindowLongPtrW(knot.hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE);
-}
-
 void host_show_edge_knot(void* ui_view, double top, double width, double height) {
   auto it = g_edge_knots.find(ui_view);
   HWND root = Root(ui_view);
@@ -4670,48 +4634,6 @@ void host_hide_edge_knot(void* ui_view) {
   if (auto it = g_edge_knots.find(ui_view); it != g_edge_knots.end()) {
     Hide(it->second);
   }
-}
-
-namespace {
-void ShowOverlay();
-}
-
-void host_add_settings(void* settings_view) {
-  g_settings.hwnd = Hwnd(settings_view);
-  ShowWindow(g_settings.hwnd, SW_HIDE);
-  SetWindowSubclass(
-      g_settings.hwnd,
-      [](HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR, DWORD_PTR) -> LRESULT {
-        static const UINT button_made = RegisterWindowMessageW(L"TaskbarButtonCreated");
-        if (message == button_made) {
-          ShowOverlay();
-        }
-        return DefSubclassProc(hwnd, message, wparam, lparam);
-      },
-      1, 0);
-}
-
-void host_show_settings(void) {
-  if (!g_settings_placed) {
-    if (HWND front = GetForegroundWindow(); UiViewOf(front)) {
-      RECT over{}, own{};
-      GetWindowRect(front, &over);
-      GetWindowRect(g_settings.hwnd, &own);
-      const int width = own.right - own.left, height = own.bottom - own.top;
-      SetWindowPos(g_settings.hwnd, nullptr, (over.left + over.right - width) / 2,
-                   (over.top + over.bottom - height) / 2, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
-    }
-    g_settings_placed = true;
-  }
-  ShowWindow(g_settings.hwnd, SW_SHOW);
-  SetForegroundWindow(g_settings.hwnd);
-  wchar_t title[128] = L"";
-  InternalGetWindowText(g_settings.hwnd, title, static_cast<int>(std::size(title)));
-  fprintf(stderr, "browser: settings shown %s\n", Utf8(title).c_str());
-}
-
-void host_hide_settings(void) {
-  ShowWindow(g_settings.hwnd, SW_HIDE);
 }
 
 namespace {
@@ -4802,9 +4724,6 @@ void ShowOverlay() {
     if (IsWindow(view)) {
       taskbar->SetOverlayIcon(GetAncestor(view, GA_ROOT), dot, says);
     }
-  }
-  if (g_settings.hwnd && IsWindowVisible(g_settings.hwnd)) {
-    taskbar->SetOverlayIcon(g_settings.hwnd, dot, says);
   }
   if (dot) {
     DestroyIcon(dot);

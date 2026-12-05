@@ -2054,12 +2054,11 @@ impl Browser for Engine {
     }
 
     fn off_limits(&self, cx: &mut App) {
-        let section = browser::settings_column::Section::Access;
-        settings::show_row(section, browser::agents::fence::HEADING.into(), cx);
+        settings::show_room(woven_ui::settings::SettingsRoom::Threads, cx);
     }
 
     fn agents_settings(&self, cx: &mut App) {
-        settings::show_agents(cx);
+        settings::show_room(woven_ui::settings::SettingsRoom::Providers, cx);
     }
 
     fn keep_sidebar_right(&self, right: bool, cx: &mut App) {
@@ -2067,11 +2066,11 @@ impl Browser for Engine {
     }
 
     fn shortcuts(&self, cx: &mut App) {
-        settings::show_shortcuts(cx);
+        settings::show_room(woven_ui::settings::SettingsRoom::Shortcuts, cx);
     }
 
     fn about(&self, cx: &mut App) {
-        settings::show_about(cx);
+        settings::show_room(woven_ui::settings::SettingsRoom::About, cx);
     }
 
     fn updates(&self) -> bool {

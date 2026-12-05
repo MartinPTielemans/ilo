@@ -107,31 +107,6 @@ fn open_in_window(window: bc::bc_id, profile: bc::bc_id, url: &str) {
     open_tab(window, url);
 }
 
-pub fn clear_browsing_data(profile: u64) -> bool {
-    let Some(window) = WINDOWS.with_borrow(|windows| windows.iter().find(|w| w.regular()).cloned())
-    else {
-        return false;
-    };
-    let users = |space: bc::bc_id| {
-        let theirs = unsafe { bc::bc_space_profile(space) } == profile;
-        theirs && name(bc::bc_space_agent, space).is_empty()
-    };
-    let shown = unsafe { bc::bc_window_space(window.id) };
-    let Some(space) = std::iter::once(shown)
-        .chain(ids(bc::bc_spaces))
-        .find(|&space| users(space))
-    else {
-        return false;
-    };
-    if space != shown {
-        unsafe { bc::bc_window_show_space(window.id, space) };
-    }
-    open_tab(window.id, CLEAR_BROWSING_DATA);
-    unsafe { platform::host_activate(window.ui_view) };
-    log!("browser: clear browsing data of profile {profile} in space {space}");
-    true
-}
-
 pub(crate) fn open_links_in(front: bc::bc_id, urls: &[String]) -> Option<bc::bc_id> {
     let mut window = None;
     let mut little = Vec::new();

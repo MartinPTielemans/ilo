@@ -29,7 +29,7 @@ use x11rb::{
 
 use crate::{
     BrowserWindow, CX, MENUS, WINDOWS, bc, edge_knot_window, floats, link_preview_window,
-    menu_window, overlays, panels, platform, popovers, reveal_window, settings_window,
+    menu_window, overlays, panels, platform, popovers, reveal_window,
 };
 
 unsafe extern "C" {
@@ -573,7 +573,6 @@ fn within(
 
 enum Keyboard {
     Overlay(xproto::Window),
-    Settings(xproto::Window, xproto::Window),
     Browser(Browser, xproto::Window),
 }
 
@@ -585,11 +584,6 @@ fn keyboard_window() -> Option<Keyboard> {
         if within(connection, focus, view as usize as u32) {
             return Some(Keyboard::Overlay(focus));
         }
-    }
-    if let Some(view) = settings_window::shown()
-        && within(connection, focus, view as usize as u32)
-    {
-        return Some(Keyboard::Settings(view as usize as u32, focus));
     }
     let count = MADE.with_borrow(Vec::len).max(1);
     (0..count + WINDOWS.with_borrow(Vec::len))
@@ -633,7 +627,6 @@ fn keyboard() -> (&'static str, &'static str, bool) {
     }
     match keyboard_window() {
         Some(Keyboard::Overlay(_)) => ("GPUIPanel", "GPUIView", true),
-        Some(Keyboard::Settings(..)) => ("GPUIWindow", "GPUIView", true),
         Some(Keyboard::Browser(browser, _)) => {
             if unsafe { bc::bc_window_keyboard_in_child(browser.id) } {
                 return ("NativeWidgetMacNSWindow", "RenderWidgetHostViewCocoa", true);
@@ -744,26 +737,9 @@ fn target_at_in(browser: Browser, x: f64, y: f64) -> Option<Target> {
     })
 }
 
-pub(super) const CLOSE_CORNER: f64 = 26.;
-
-fn close(window: xproto::Window) -> Option<()> {
-    let x = server()?;
-    let (connection, _) = &*x;
-    let [protocols, delete] = ["WM_PROTOCOLS", "WM_DELETE_WINDOW"].map(|name| {
-        let atom = connection.intern_atom(false, name.as_bytes()).ok()?;
-        Some(atom.reply().ok()?.atom)
-    });
-    let data = [delete?, x11rb::CURRENT_TIME, 0, 0, 0];
-    let message = xproto::ClientMessageEvent::new(32, window, protocols?, data);
-    connection
-        .send_event(false, window, EventMask::NO_EVENT, message)
-        .ok()?;
-    connection.flush().ok()
-}
-
 fn target_in_key(x: f64, y: f64) -> Option<Target> {
     match keyboard_window() {
-        Some(Keyboard::Overlay(window) | Keyboard::Settings(window, _)) => target_in(window, x, y),
+        Some(Keyboard::Overlay(window)) => target_in(window, x, y),
         Some(Keyboard::Browser(browser, _)) => target_at_in(browser, x, y),
         None => target_at(x, y),
     }
@@ -1392,9 +1368,7 @@ fn sent_code_events(code: u8, state: u16, kinds: &[u8]) -> Option<()> {
     let x = server()?;
     let (connection, root) = &*x;
     let window = match keyboard_window() {
-        Some(
-            Keyboard::Overlay(focus) | Keyboard::Settings(_, focus) | Keyboard::Browser(_, focus),
-        ) => (HOVERED.get())
+        Some(Keyboard::Overlay(focus) | Keyboard::Browser(_, focus)) => (HOVERED.get())
             .map(|hovered| hovered.window)
             .filter(|&hovered| viewable(connection, hovered) && within(connection, hovered, focus))
             .unwrap_or(focus),
@@ -1730,7 +1704,7 @@ fn key_title() -> Option<String> {
         return crate::drive_wayland::key_title();
     }
     Some(match keyboard_window() {
-        Some(Keyboard::Overlay(window) | Keyboard::Settings(window, _)) => {
+        Some(Keyboard::Overlay(window)) => {
             text_property(window, "_NET_WM_NAME").unwrap_or_default()
         }
         Some(Keyboard::Browser(browser, _))
@@ -2449,12 +2423,6 @@ fn run_command(line: &str) -> Option<()> {
         }
         "clickkey" | "rightclickkey" | "doubleclickkey" => {
             let (x, y) = point(&mut words)?;
-            if action == "clickkey"
-                && x.max(y) < CLOSE_CORNER
-                && let Some(Keyboard::Settings(window, _)) = keyboard_window()
-            {
-                return close(window);
-            }
             let at = target_in_key(x, y)?;
             click(
                 at,
@@ -2700,7 +2668,7 @@ fn run_command(line: &str) -> Option<()> {
                 .count();
             let keyboard = match keyboard_window() {
                 Some(Keyboard::Overlay(_)) => "overlay",
-                Some(Keyboard::Browser(..) | Keyboard::Settings(..)) => "window",
+                Some(Keyboard::Browser(..)) => "window",
                 None => "none",
             };
             log!(
@@ -2738,22 +2706,6 @@ fn run_command(line: &str) -> Option<()> {
             let x = server()?;
             x.0.configure_window(browser.window, &aux).ok()?;
             resizing(browser.gpui as usize, width, height);
-            x.0.flush().ok()
-        }
-        "resizekey" => {
-            let numbers: Vec<f64> = words.map(|w| w.parse().ok()).collect::<Option<_>>()?;
-            let &[width, height] = numbers.as_slice() else {
-                return None;
-            };
-            let Some(Keyboard::Settings(settings, _)) = keyboard_window() else {
-                return None;
-            };
-            let scale = scale();
-            let aux = ConfigureWindowAux::new()
-                .width((width * scale) as u32)
-                .height((height * scale) as u32);
-            let x = server()?;
-            x.0.configure_window(settings, &aux).ok()?;
             x.0.flush().ok()
         }
         "order" => {

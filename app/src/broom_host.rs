@@ -127,26 +127,6 @@ fn off(space: bc::bc_id) -> bool {
     OFF.with_borrow(|off| !off.is_empty() && off.contains(&unsafe { bc::bc_space_profile(space) }))
 }
 
-pub(crate) fn on(profile: bc::bc_id) -> bool {
-    OFF.with_borrow(|off| !off.contains(&profile))
-}
-
-pub(crate) fn set_on(profile: bc::bc_id, on: bool, cx: &mut App) {
-    OFF.with_borrow_mut(|off| match on {
-        true => off.remove(&profile),
-        false => off.insert(profile),
-    });
-    let ending = RUNNING.with_borrow_mut(|running| {
-        running
-            .take_if(|running| !on && unsafe { bc::bc_space_profile(running.space) } == profile)
-            .map(|running| running.run)
-    });
-    if let Some(run) = ending {
-        run.end();
-    }
-    settle_all(cx);
-}
-
 fn answer(window: bc::bc_id, space: bc::bc_id) -> Broom {
     let running = RUNNING.with_borrow(|running| running.as_ref().map(|running| running.space));
     match running {

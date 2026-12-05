@@ -194,7 +194,7 @@ pub(super) fn act(shell: &Entity<Shell>, engine: &Engine, action: SheetAction, c
             };
             engine.media(tab, step, cx);
         }
-        SheetAction::Settings => crate::settings::woven2::open(cx),
+        SheetAction::Settings => crate::settings::show(cx),
         SheetAction::DropZone(side) => engine.show_drop_targets(side.is_some(), cx),
         SheetAction::Split(tab, side) => {
             let with = shell.read(cx).selected();

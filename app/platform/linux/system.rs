@@ -73,23 +73,6 @@ pub fn watch_activation<T: 'static>(
     .detach();
 }
 
-pub fn watch_settings_activation<T: 'static>(
-    window: &mut Window,
-    view: *mut c_void,
-    cx: &mut Context<T>,
-) {
-    cx.observe_window_activation(window, move |_, window, _| {
-        let active = window.is_window_active();
-        if active {
-            crate::link_preview_window::took_keyboard(view);
-        }
-        if crate::frames::on_x11() == Some(false) {
-            unsafe { platform::host_window_active(view, active, true) }
-        }
-    })
-    .detach();
-}
-
 #[unsafe(no_mangle)]
 pub extern "C" fn host_drag_file(path: *const c_char, ended: extern "C" fn(taken: bool)) -> bool {
     let path = PathBuf::from(

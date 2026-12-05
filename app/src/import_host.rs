@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::ffi::CString;
 use std::path::{Path, PathBuf};
@@ -9,7 +9,6 @@ use browser::import::plan::{Existing, ExistingSpace, Row};
 use browser::import::sources::{Os, Roots};
 use browser::import::{Exported, Passwords};
 use browser::link_rules::{Host as _, Rule};
-use browser::log;
 use browser::theme::Theme;
 use gpui::{App, PathPromptOptions};
 
@@ -24,32 +23,6 @@ thread_local! {
     static ACTIVE: RefCell<Vec<Box<dyn FnOnce(&mut App)>>> = const { RefCell::new(Vec::new()) };
     static PASSWORDS: RefCell<Vec<(u64, Box<dyn FnOnce(Passwords, &mut App)>)>> =
         const { RefCell::new(Vec::new()) };
-    static HELD: RefCell<Option<(u64, Vec<u64>)>> = const { RefCell::new(None) };
-    static HOLDS: Cell<bool> = const { Cell::new(false) };
-}
-
-fn held_name() -> Option<String> {
-    if cfg!(feature = "prod") {
-        return None;
-    }
-    std::env::var("BROWSER_IMPORT_HOLD").ok()
-}
-
-pub fn holding() -> bool {
-    held_name().is_some()
-}
-
-pub fn release_held() {
-    let Some((profile, spaces)) = HELD.take() else {
-        return;
-    };
-    log!(
-        "browser: import releases {} Spaces to profile {profile}",
-        spaces.len()
-    );
-    for space in spaces {
-        unsafe { bc::bc_space_set_profile(space, profile) };
-    }
 }
 
 pub fn became_active(cx: &mut App) {
@@ -273,14 +246,8 @@ impl browser::import::Host for CoreImport {
     }
 
     fn create_profile(&self, name: &str) -> u64 {
-        let held = !HOLDS.get() && held_name().as_deref() == Some(name);
         let name = CString::new(name).unwrap_or_default();
-        let profile = unsafe { bc::bc_profile_create(name.as_ptr()) };
-        if held {
-            HOLDS.set(true);
-            HELD.set(Some((profile, Vec::new())));
-        }
-        profile
+        unsafe { bc::bc_profile_create(name.as_ptr()) }
     }
 
     fn create_space(&self, name: &str, icon: &str, theme: Option<&Theme>) -> u64 {
@@ -298,17 +265,6 @@ impl browser::import::Host for CoreImport {
     }
 
     fn set_space_profile(&self, space: u64, profile: u64) {
-        let held = HELD.with_borrow_mut(|held| match held {
-            Some((each, spaces)) if *each == profile => {
-                spaces.push(space);
-                true
-            }
-            _ => false,
-        });
-        if held {
-            log!("browser: import holds space {space} from profile {profile}");
-            return;
-        }
         unsafe { bc::bc_space_set_profile(space, profile) };
     }
 

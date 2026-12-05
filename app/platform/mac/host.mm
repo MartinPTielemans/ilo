@@ -595,11 +595,6 @@ NSWindow* g_drop_targets;
 NSView* g_drop_targets_view;
 bool g_drop_targets_shown = false;
 
-NSWindow* g_settings;
-NSView* g_settings_view;
-bool g_settings_shown = false;
-bool g_settings_placed = false;
-
 id g_control_monitor;
 id g_control_observer;
 void (*g_control_released)(void);
@@ -3519,149 +3514,6 @@ void host_dismiss_overlay(int index) {
   }
 }
 
-NSWindow* g_fold_window = nil;
-CALayer* g_fold_layer = nil;
-int g_folds_flying = 0;
-
-static CGColorRef FoldColor(uint32_t rgba) {
-  return CGColorCreateSRGB(((rgba >> 24) & 0xff) / 255.0, ((rgba >> 16) & 0xff) / 255.0,
-                           ((rgba >> 8) & 0xff) / 255.0, (rgba & 0xff) / 255.0);
-}
-
-bool host_fold_overlay(int index,
-                       double x,
-                       double y,
-                       double width,
-                       double height,
-                       double radius,
-                       uint32_t from,
-                       uint32_t to,
-                       double duration,
-                       double fade,
-                       bool fade_only) {
-  Overlay* overlay = OverlayAt(index);
-  if (!overlay || !overlay->shown) {
-    return false;
-  }
-  Browser* browser = overlay->over;
-  NSWindow* parent = browser->window;
-  NSWindow* window = overlay->window;
-  if (!parent || !window.visible) {
-    host_hide_overlay(index);
-    return false;
-  }
-  const NSRect content = [parent contentRectForFrameRect:parent.frame];
-  const NSRect bar = window.frame;
-  overlay->shown = false;
-  if (!fade_only) {
-    if (!g_fold_window) {
-      g_fold_window = [[NSWindow alloc] initWithContentRect:NSZeroRect
-                                                  styleMask:NSWindowStyleMaskBorderless
-                                                    backing:NSBackingStoreBuffered
-                                                      defer:NO];
-      g_fold_window.releasedWhenClosed = NO;
-      g_fold_window.opaque = NO;
-      g_fold_window.backgroundColor = NSColor.clearColor;
-      g_fold_window.hasShadow = NO;
-      g_fold_window.ignoresMouseEvents = YES;
-      g_fold_window.excludedFromWindowsMenu = YES;
-      g_fold_window.contentView.wantsLayer = YES;
-      g_fold_layer = [CALayer layer];
-      g_fold_layer.geometryFlipped = YES;
-      [g_fold_window.contentView.layer addSublayer:g_fold_layer];
-    }
-    if (g_fold_window.parentWindow != parent) {
-      [g_fold_window.parentWindow removeChildWindow:g_fold_window];
-      [g_fold_window setFrame:content display:NO];
-      AddOver(parent, g_fold_window);
-    } else if (!NSEqualRects(g_fold_window.frame, content)) {
-      [g_fold_window setFrame:content display:NO];
-    }
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    g_fold_layer.frame = g_fold_window.contentView.bounds;
-    [CATransaction commit];
-    [g_fold_window orderFront:nil];
-    [window orderWindow:NSWindowAbove relativeTo:g_fold_window.windowNumber];
-    const CGRect start = CGRectMake(NSMinX(bar) - NSMinX(content), NSMaxY(content) - NSMaxY(bar),
-                                    NSWidth(bar), NSHeight(bar));
-    const CGRect end = CGRectMake(x, y, width, height);
-    CALayer* plate = [CALayer layer];
-    CGColorRef start_fill = FoldColor(from);
-    CGColorRef end_fill = FoldColor(to);
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    plate.frame = start;
-    plate.cornerRadius = overlay->radius;
-    plate.cornerCurve = kCACornerCurveContinuous;
-    plate.backgroundColor = start_fill;
-    plate.shadowColor = NSColor.blackColor.CGColor;
-    plate.shadowOpacity = overlay->shadow_opacity;
-    plate.shadowRadius = overlay->shadow_radius;
-    plate.shadowOffset = CGSizeMake(0, overlay->shadow_drop);
-    [g_fold_layer addSublayer:plate];
-    [CATransaction commit];
-    overlay->shadow.alphaValue = 0;
-    g_folds_flying++;
-    [CATransaction begin];
-    [CATransaction setCompletionBlock:^{
-      [plate removeFromSuperlayer];
-      if (--g_folds_flying == 0) {
-        [g_fold_window.parentWindow removeChildWindow:g_fold_window];
-        [g_fold_window orderOut:nil];
-      }
-      fprintf(stderr, "browser: %s folded\n", overlay->name);
-    }];
-    NSDictionary<NSString*, id>* to_values = @{
-      @"position" : [NSValue valueWithPoint:NSMakePoint(CGRectGetMidX(end), CGRectGetMidY(end))],
-      @"bounds" : [NSValue valueWithRect:NSMakeRect(0, 0, width, height)],
-      @"cornerRadius" : @(radius),
-      @"backgroundColor" : (__bridge id)end_fill,
-      @"shadowOpacity" : @0,
-    };
-    NSMutableArray<CAAnimation*>* animations = [NSMutableArray array];
-    for (NSString* key in to_values) {
-      CABasicAnimation* animation = [CABasicAnimation animationWithKeyPath:key];
-      animation.toValue = to_values[key];
-      [animations addObject:animation];
-    }
-    CAAnimationGroup* group = [CAAnimationGroup animation];
-    group.animations = animations;
-    group.duration = duration;
-    group.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.2:0.8:0.2:1];
-    group.fillMode = kCAFillModeForwards;
-    group.removedOnCompletion = NO;
-    [plate addAnimation:group forKey:@"fold"];
-    [CATransaction commit];
-    fprintf(stderr, "browser: %s folds to %g %g %g %g\n", overlay->name, x, y, width, height);
-    CGColorRelease(start_fill);
-    CGColorRelease(end_fill);
-  }
-  window.ignoresMouseEvents = YES;
-  Overlay* folding = overlay;
-  [NSAnimationContext
-      runAnimationGroup:^(NSAnimationContext* context) {
-        context.duration = fade;
-        window.animator.alphaValue = 0;
-        if (fade_only) {
-          folding->shadow.animator.alphaValue = 0;
-        }
-      }
-      completionHandler:^{
-        if (folding->shown && folding->window.parentWindow) {
-          return;
-        }
-        [window.parentWindow removeChildWindow:window];
-        [window orderOut:nil];
-        TakeOffShadow(*folding);
-        window.alphaValue = 1;
-        window.ignoresMouseEvents = NO;
-      }];
-  GiveKeyboardBackAfter(*overlay, browser);
-  fprintf(stderr, "browser: %s hidden\n", overlay->name);
-  return true;
-}
-
 void host_take_overlay_keyboard(int index) {
   Overlay* overlay = OverlayAt(index);
   if (!overlay || !overlay->shown || overlay->unseen || !overlay->window.visible ||
@@ -3753,28 +3605,6 @@ void host_show_find_bar(void* ui_view, bool keyboard) {
     }
     fprintf(stderr, "browser: find bar shown\n");
   });
-}
-
-void host_hide_find_bar(void* ui_view) {
-  Browser* browser = BrowserWithView(ui_view);
-  if (!browser || !browser->find_bar_shown) {
-    return;
-  }
-  browser->find_bar_shown = false;
-  browser->find_bar_keyboard = false;
-  const bool had_keyboard = browser->find_bar.keyWindow;
-  [browser->window removeChildWindow:browser->find_bar];
-  [browser->find_bar orderOut:nil];
-  if (had_keyboard) {
-    [browser->window makeKeyWindow];
-  }
-  if (browser->offer_shown) {
-    PlaceOffer(browser);
-  }
-  if (g_hud_shown && g_hud_over == browser) {
-    PlaceHud();
-  }
-  fprintf(stderr, "browser: find bar hidden\n");
 }
 
 void host_add_offer(void* ui_view, void* offer_view, double right, double top) {
@@ -5959,21 +5789,6 @@ static void PlaceEdgeKnotClicks(Browser* browser, NSPoint screen) {
   browser->edge_knot.ignoresMouseEvents = !NSPointInRect(at, browser->edge_knot_tab);
 }
 
-void host_add_edge_knot(void* ui_view, void* edge_knot_view, double margin) {
-  Browser* browser = BrowserWithView(ui_view);
-  if (!browser) {
-    return;
-  }
-  browser->edge_knot_view = (__bridge NSView*)edge_knot_view;
-  browser->edge_knot = browser->edge_knot_view.window;
-  browser->edge_knot_margin = margin;
-  MakeOverlay(browser->edge_knot);
-  browser->edge_knot.styleMask = NSWindowStyleMaskBorderless;
-  browser->edge_knot.hasShadow = NO;
-  browser->edge_knot.ignoresMouseEvents = YES;
-  NeverKey(browser->edge_knot);
-}
-
 void host_show_edge_knot(void* ui_view, double top, double width, double height) {
   Browser* browser = BrowserWithView(ui_view);
   dispatch_async(dispatch_get_main_queue(), ^{
@@ -6027,60 +5842,6 @@ void host_hide_edge_knot(void* ui_view) {
 void host_focus(void* view) {
   NSView* ns_view = (__bridge NSView*)view;
   [ns_view.window makeFirstResponder:ns_view];
-}
-
-void host_add_settings(void* settings_view) {
-  g_settings_view = (__bridge NSView*)settings_view;
-  g_settings = g_settings_view.window;
-  [g_settings standardWindowButton:NSWindowZoomButton].enabled = NO;
-  g_settings.tabbingMode = NSWindowTabbingModeDisallowed;
-  g_settings.collectionBehavior |= NSWindowCollectionBehaviorFullScreenAuxiliary;
-}
-
-static void OrderSettingsFront() {
-  g_settings.collectionBehavior |= NSWindowCollectionBehaviorMoveToActiveSpace;
-  [g_settings makeKeyAndOrderFront:nil];
-  dispatch_async(dispatch_get_main_queue(), ^{
-    g_settings.collectionBehavior &= ~NSWindowCollectionBehaviorMoveToActiveSpace;
-  });
-}
-
-void host_show_settings(void) {
-  if (!g_settings) {
-    return;
-  }
-  if (g_settings_shown) {
-    OrderSettingsFront();
-    fprintf(stderr, "browser: settings shown %s\n", g_settings.title.UTF8String);
-    return;
-  }
-  g_settings_shown = true;
-  dispatch_async(dispatch_get_main_queue(), ^{
-    if (!g_settings_shown) {
-      return;
-    }
-    if (!g_settings_placed) {
-      g_settings_placed = true;
-      Browser* front = FrontBrowser();
-      NSWindow* window = front ? front->window : nil;
-      NSRect visible = (window.screen ?: WindowScreen()).visibleFrame;
-      NSSize size = g_settings.frame.size;
-      double x = NSMidX(window.frame) - size.width / 2;
-      double y = NSMidY(window.frame) - size.height / 2;
-      x = fmax(NSMinX(visible), fmin(x, NSMaxX(visible) - size.width));
-      y = fmax(NSMinY(visible), fmin(y, NSMaxY(visible) - size.height));
-      [g_settings setFrameOrigin:NSMakePoint(x, y)];
-    }
-    [g_settings_view.layer setNeedsDisplay];
-    [g_settings_view.layer displayIfNeeded];
-    OrderSettingsFront();
-    fprintf(stderr, "browser: settings shown %s\n", g_settings.title.UTF8String);
-  });
-}
-
-void host_hide_settings(void) {
-  g_settings_shown = false;
-  [g_settings orderOut:nil];
 }
 
 static NSWindow* g_first_run;
@@ -6298,7 +6059,7 @@ void host_close_first_run(void) {
 
 bool host_close_other_window(void) {
   NSWindow* key = NSApp.keyWindow;
-  if (!key || BrowserOf(key) || key == g_settings || key.parentWindow ||
+  if (!key || BrowserOf(key) || key.parentWindow ||
       !(key.styleMask & NSWindowStyleMaskClosable)) {
     return false;
   }

@@ -145,7 +145,7 @@ pub(crate) fn check_for_updates(cx: &mut App) {
         return updates::act(updates::Action::Restart, cx);
     }
     #[cfg(target_os = "windows")]
-    settings::show_about(cx);
+    settings::show_room(woven_ui::settings::SettingsRoom::About, cx);
     #[cfg(not(target_os = "linux"))]
     unsafe {
         platform::host_check_for_updates()

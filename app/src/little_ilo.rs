@@ -329,23 +329,6 @@ pub(crate) fn little_in_menu_bar() -> bool {
     std::path::Path::new(&little_in_menu_bar_path()).exists()
 }
 
-pub(crate) fn set_little_in_menu_bar(on: bool) {
-    let path = little_in_menu_bar_path();
-    _ = if on {
-        std::fs::write(path, "")
-    } else {
-        std::fs::remove_file(path)
-    };
-    let clicked = (on && unsafe { crate::bc::bc_little_windows() })
-        .then_some(status_item_clicked as extern "C" fn());
-    unsafe { platform::host_set_little_status_item(clicked) };
-}
-
-pub(crate) fn set_little_windows(on: bool, cx: &mut gpui::App) {
-    unsafe { crate::bc::bc_set_little_windows(on) };
-    little_windows_shown(on, cx);
-}
-
 pub(crate) fn little_windows_followed(cx: &mut gpui::App) {
     little_windows_shown(unsafe { crate::bc::bc_little_windows() }, cx);
 }

@@ -241,15 +241,6 @@ pub extern "C" fn host_show_find_bar(ui_view: *mut c_void, keyboard: bool) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn host_hide_find_bar(ui_view: *mut c_void) {
-    hide(Kind::FindBar, ui_view, false);
-}
-
-pub(crate) fn close_find_bar(ui_view: *mut c_void) {
-    hide(Kind::FindBar, ui_view, true);
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn host_add_offer(
     ui_view: *mut c_void,
     offer_view: *mut c_void,

@@ -107,6 +107,10 @@ fn follow_prefs(window: bc::bc_id, woven: &mut WovenShell, cx: &mut gpui::Contex
     refresh(window, woven, cx);
 }
 
+pub(crate) fn stage(window: bc::bc_id, cx: &mut App) {
+    modal::stage(window, cx);
+}
+
 pub(crate) fn closed(window: bc::bc_id) {
     LIVE.with_borrow_mut(|all| all.retain(|live| live.window != window));
     pill::closed(window);

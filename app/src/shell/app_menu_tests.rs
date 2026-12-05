@@ -93,23 +93,12 @@ fn the_bar_finds_focus_ilo_menu() {
 }
 
 #[test]
-fn about_hide_and_quit_are_found_by_the_products_name() {
+fn about_and_quit_are_found_by_the_products_name() {
     let product = crate::product::PRODUCT;
     let find =
         |typed: &str| crate::shell::find_commands(typed, &Default::default(), |name, _| Some(name));
-    let rows = crate::settings_shortcuts::SHORTCUTS
-        .iter()
-        .find(|(group, _)| *group == product)
-        .map(|(_, rows)| rows.iter().map(|(name, _)| *name).collect::<Vec<_>>())
-        .unwrap_or_default();
-    for (word, command) in [
-        ("About", Some(Command::About)),
-        ("Hide", None),
-        ("Quit", Some(Command::Quit)),
-    ] {
+    for (word, command) in [("About", Command::About), ("Quit", Command::Quit)] {
         let name = format!("{word} {product}");
-        assert!(rows.contains(&name.as_str()), "Shortcuts lists no {name}");
-        let Some(command) = command else { continue };
         assert_eq!(command.title(), name);
         for typed in [name.as_str(), product] {
             assert!(
@@ -129,14 +118,5 @@ fn about_hide_and_quit_are_found_by_the_products_name() {
             "{files} found {}",
             command.title()
         );
-    }
-    let named = crate::settings_shortcuts::SHORTCUTS
-        .iter()
-        .flat_map(|(_, rows)| rows.iter().map(|(name, _)| *name));
-    for name in named {
-        let three = ["About ", "Hide ", "Quit "]
-            .iter()
-            .any(|word| name.strip_prefix(word) == Some(files));
-        assert!(!three, "Shortcuts still lists {name}");
     }
 }

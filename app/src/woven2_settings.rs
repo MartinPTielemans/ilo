@@ -4,7 +4,8 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use gpui::{
-    App, Bounds, Context, Focusable, Global, SharedString, WindowHandle, prelude::*, px, size,
+    App, Bounds, ClipboardItem, Context, Focusable, Global, Pixels, TitlebarOptions, WindowBounds,
+    WindowHandle, WindowKind, WindowOptions, point, prelude::*, px, size,
 };
 use woven_agents::runner::Cli;
 use woven_agents::tier::Tier;
@@ -17,11 +18,13 @@ use woven_ui::settings::{
 };
 
 use crate::account::{self, Status};
-use crate::agents::{self, Agents};
+use crate::agents::{self, Agents, Client};
+use crate::dialog::{self, Return};
 use crate::link_rules::{self, Condition, Rule};
 use crate::needs_you::Notify as Nudge;
-use crate::settings_column::{self, Section};
+use crate::shell::Command;
 use crate::theme::Appearance as Look;
+use crate::tokens::settings::{MIN_HEIGHT, MIN_WIDTH};
 use crate::updates::{self, Action, Track};
 use crate::{bc, build_info, daily_count, log, profile_dir, shell};
 
@@ -62,8 +65,12 @@ pub enum AppSwitch {
 pub trait AppHost {
     fn switch(&self, which: AppSwitch, cx: &App) -> bool;
     fn set_switch(&self, which: AppSwitch, on: bool, cx: &mut App);
-    fn show_classic(&self, section: Section, row: SharedString, cx: &mut App);
     fn appearance_changed(&self, cx: &mut App);
+    fn open_tab(&self, url: &'static str, cx: &mut App);
+    fn choose_downloads(&self, cx: &mut App);
+    fn run(&self, command: Command, cx: &mut App);
+    fn stage(&self, cx: &mut App);
+    fn reset_shortcuts(&self, cx: &mut App);
     fn is_default_browser(&self) -> bool;
     fn make_default_browser(&self);
     fn front_space(&self, cx: &App) -> u64;
@@ -559,9 +566,20 @@ pub enum Effect {
     MakeDefault,
     LinkRules(Vec<LinkRule>),
     Open(&'static str),
+    Tab(&'static str),
+    ChooseDownloads,
+    Shell(Command),
+    Stage,
+    ResetShortcuts,
+    Room(SettingsRoom),
+    Connect(Option<Arc<str>>),
+    CopyConfig,
+    InstallCli,
+    SignOut,
+    RecoveryWords,
+    DeleteAccount,
     Scope(Arc<str>),
     Kept(Pref),
-    Classic(Section, &'static str),
     Close,
 }
 
@@ -570,32 +588,11 @@ pub enum SettingsAction<'a> {
     Request(&'a Request),
 }
 
-pub fn classic_section(room: SettingsRoom) -> Section {
-    match room {
-        SettingsRoom::General => Section::General,
-        SettingsRoom::SpacesProfiles => Section::TabsAndSpaces,
-        SettingsRoom::PrivacyPasswords => Section::Privacy,
-        SettingsRoom::Shortcuts => Section::Shortcuts,
-        SettingsRoom::SyncAccount => Section::SyncImport,
-        SettingsRoom::Providers => Section::OtherApps,
-        SettingsRoom::Threads => Section::Threads,
-        SettingsRoom::ActivityLog => Section::Access,
-        SettingsRoom::BrowsingDev => Section::Window,
-        SettingsRoom::LinkRouting => Section::Links,
-        SettingsRoom::About => Section::About,
-    }
-}
-
-fn classic(pref: Pref) -> Effect {
-    let section = match pref {
-        Pref::ManagePasswords | Pref::ManagePasskeys => Section::Passwords,
-        Pref::Import | Pref::Export | Pref::RestoreBackup => Section::SyncImport,
-        Pref::DefaultModel | Pref::AddProvider => Section::Models,
-        Pref::AddBlocked => Section::Access,
-        _ => classic_section(pref.room()),
-    };
-    Effect::Classic(section, pref.label())
-}
+pub const SITE_PERMISSIONS: &str = "chrome://settings/content";
+pub const CLEAR_DATA: &str = "chrome://settings/clearBrowserData";
+pub const PASSWORDS: &str = "chrome://password-manager/passwords";
+pub const PASSKEYS: &str = "chrome://settings/passkeys";
+pub const CREDITS: &str = "chrome://credits";
 
 fn ui2_of(state: &SettingsState) -> Ui2Prefs {
     let p = &state.prefs;
@@ -631,7 +628,7 @@ fn model_effect(state: &SettingsState) -> Effect {
     });
     match cli {
         Some((cli, id)) => Effect::Agents(AgentEdit::Model(cli, id)),
-        None => classic(Pref::DefaultModel),
+        None => Effect::Room(SettingsRoom::Providers),
     }
 }
 
@@ -679,10 +676,13 @@ fn pref_effect(pref: Pref, state: &SettingsState) -> Effect {
             ReleaseTrack::Nightly => Track::Nightly,
             ReleaseTrack::Official => Track::Release,
         }),
-        Pref::Sync if p.sync && state.account.is_none() => Effect::SignIn,
+        Pref::Sync => match (p.sync, state.account.is_some()) {
+            (true, false) => Effect::SignIn,
+            (false, true) => Effect::SignOut,
+            _ => Effect::Kept(pref),
+        },
         Pref::ProfileScope => Effect::Scope(state.scope().name.clone()),
-        Pref::AgentAutofill | Pref::WebRtcPublicOnly => Effect::Kept(pref),
-        _ => classic(pref),
+        _ => Effect::Kept(pref),
     }
 }
 
@@ -694,7 +694,25 @@ fn request_effect(pref: Pref) -> Effect {
         Pref::Website => Effect::Open(woven_ui::settings::WEBSITE),
         Pref::Source => Effect::Open(woven_ui::settings::SOURCE),
         Pref::PrivacyPolicy => Effect::Open(build_info::PRIVACY_POLICY),
-        _ => classic(pref),
+        Pref::SitePermissions => Effect::Tab(SITE_PERMISSIONS),
+        Pref::ClearData => Effect::Tab(CLEAR_DATA),
+        Pref::ManagePasswords => Effect::Tab(PASSWORDS),
+        Pref::ManagePasskeys => Effect::Tab(PASSKEYS),
+        Pref::Licences => Effect::Tab(CREDITS),
+        Pref::Downloads => Effect::ChooseDownloads,
+        Pref::NewSpace => Effect::Shell(Command::NewSpace),
+        Pref::NewProfile => Effect::Shell(Command::ChangeProfile(None)),
+        Pref::Import => Effect::Shell(Command::Import),
+        Pref::Export => Effect::Shell(Command::ExportSpace),
+        Pref::RestoreBackup => Effect::Shell(Command::RestoreEarlierSidebar),
+        Pref::ResetShortcuts => Effect::ResetShortcuts,
+        Pref::AddProvider => Effect::Connect(None),
+        Pref::DefaultModel => Effect::Room(SettingsRoom::Providers),
+        Pref::CopyConfig => Effect::CopyConfig,
+        Pref::InstallCli => Effect::InstallCli,
+        Pref::RecoveryWords => Effect::RecoveryWords,
+        Pref::DeleteAccount => Effect::DeleteAccount,
+        _ => Effect::Kept(pref),
     }
 }
 
@@ -709,16 +727,14 @@ pub fn route(action: SettingsAction) -> Effect {
                 site: grant.site.clone(),
             }),
             Change::Unblock { site, .. } => Effect::Agents(AgentEdit::Unfence(site.clone())),
-            Change::Shortcuts => Effect::Classic(Section::Shortcuts, Pref::ResetShortcuts.label()),
+            Change::Shortcuts => Effect::ResetShortcuts,
             Change::LinkRules => Effect::LinkRules(state.link_rules.clone()),
         },
         SettingsAction::Request(request) => match request {
             Request::Pref(pref) => request_effect(*pref),
-            Request::Provider(_) => Effect::Classic(Section::Models, Pref::AddProvider.label()),
-            Request::RenameSpace(_) | Request::DeleteSpace(_) => {
-                Effect::Classic(Section::TabsAndSpaces, Pref::NewSpace.label())
-            }
-            Request::Rebind(_) => Effect::Classic(Section::Shortcuts, "Keyboard"),
+            Request::Provider(name) => Effect::Connect(Some(name.clone())),
+            Request::RenameSpace(_) | Request::DeleteSpace(_) => Effect::Stage,
+            Request::Rebind(_) => Effect::Kept(Pref::ResetShortcuts),
             Request::Close => Effect::Close,
         },
     }
@@ -991,11 +1007,10 @@ fn run(effect: Effect, services: &Services, cx: &mut App) {
                 Some((id, keyword)) => unsafe {
                     bc::bc_profile_set_search_engine(id, keyword.as_ptr());
                 },
-                None => services.app.show_classic(
-                    Section::General,
-                    Pref::SearchEngine.label().into(),
-                    cx,
-                ),
+                None => {
+                    log!("browser: ui2 settings {profile} has no {}", engine.label());
+                    refresh_window(services, cx);
+                }
             }
         }
         Effect::Saving(profile, saving, on) => {
@@ -1025,21 +1040,125 @@ fn run(effect: Effect, services: &Services, cx: &mut App) {
         Effect::CheckForUpdates => updates::act(Action::Check, cx),
         Effect::SignIn => match account::synced(cx).status {
             Status::SignedOut => services.account.sign_in(),
-            _ => services
-                .app
-                .show_classic(Section::SyncImport, Pref::Account.label().into(), cx),
+            _ => sign_out(services, cx),
         },
+        Effect::SignOut => sign_out(services, cx),
+        Effect::RecoveryWords => copy_recovery_words(services, cx),
+        Effect::DeleteAccount => delete_account(services, cx),
         Effect::MakeDefault => services.app.make_default_browser(),
         Effect::LinkRules(shown) => {
             let host = &services.link_rules;
             host.set_rules(&merged_rules(host.rules(), &shown));
         }
         Effect::Open(url) => open_url(url, cx),
+        Effect::Tab(url) => services.app.open_tab(url, cx),
+        Effect::ChooseDownloads => services.app.choose_downloads(cx),
+        Effect::Shell(command) => services.app.run(command, cx),
+        Effect::Stage => {
+            close_settings_window(cx);
+            services.app.stage(cx);
+        }
+        Effect::ResetShortcuts => services.app.reset_shortcuts(cx),
+        Effect::Room(room) => show_room(room, cx),
+        Effect::Connect(provider) => connect(provider, cx),
+        Effect::CopyConfig => copy_config(cx),
+        Effect::InstallCli => install_cli(cx),
         Effect::Scope(profile) => log!("browser: ui2 settings for profile {profile}"),
         Effect::Kept(_) => refresh_window(services, cx),
-        Effect::Classic(section, row) => services.app.show_classic(section, row.into(), cx),
         Effect::Close => close_settings_window(cx),
     }
+}
+
+fn email(cx: &App) -> String {
+    account::synced(cx).email.to_string()
+}
+
+fn sign_out(services: &Services, cx: &mut App) {
+    let host = services.account.clone();
+    dialog::ask_returning(
+        None,
+        format!("Sign out of {}?", email(cx)),
+        "Sync stops on this device. What's here stays.".into(),
+        "Sign Out",
+        Return::Action,
+        Box::new(move |_| host.sign_out()),
+        cx,
+    );
+}
+
+fn copy_recovery_words(services: &Services, cx: &mut App) {
+    let host = services.account.clone();
+    dialog::ask_returning(
+        None,
+        "Copy your recovery words?".into(),
+        "Anyone who sees them can read what you sync, passwords too.".into(),
+        "Copy",
+        Return::Action,
+        Box::new(move |cx| {
+            let words = host.recovery_words();
+            if !words.is_empty() {
+                host.copy_secret(&words, account::WORDS_KEPT, cx);
+                log!("browser: ui2 settings recovery words copied");
+            }
+        }),
+        cx,
+    );
+}
+
+fn delete_account(services: &Services, cx: &mut App) {
+    let host = services.account.clone();
+    dialog::ask_returning(
+        None,
+        format!("Delete the account {}?", email(cx)),
+        "This deletes the account, its synced data and its devices. This browser keeps its \
+         Spaces, bookmarks and passwords."
+            .into(),
+        "Delete Account",
+        Return::Nothing,
+        Box::new(move |_| host.delete_account()),
+        cx,
+    );
+}
+
+fn connect(provider: Option<Arc<str>>, cx: &mut App) {
+    let Some(agents) = agents::global(cx) else {
+        return;
+    };
+    agents.update(cx, |agents, cx| {
+        let signed_in = |cli: &Cli| agents.found(*cli) == woven_agents::ready::Ready::SignedIn;
+        let cli = (Cli::ALL.into_iter()).find(|cli| match &provider {
+            Some(name) => cli.name() == &**name,
+            None => !signed_in(cli),
+        });
+        match cli.filter(|cli| !signed_in(cli)) {
+            Some(cli) => agents.sign_in(cli, cx),
+            None => log!("browser: ui2 settings has no provider to connect"),
+        }
+    });
+}
+
+fn copy_config(cx: &mut App) {
+    let Some(agents) = agents::global(cx) else {
+        return;
+    };
+    match agents.read(cx).setup(Client::Other) {
+        Some(setup) => {
+            cx.write_to_clipboard(ClipboardItem::new_string(setup));
+            log!("browser: ui2 settings MCP config copied");
+        }
+        None => agents.update(cx, |agents, cx| agents.connect(Client::Other, cx)),
+    }
+}
+
+fn install_cli(cx: &mut App) {
+    let Some(agents) = agents::global(cx) else {
+        return;
+    };
+    agents.update(cx, |agents, cx| {
+        if !agents.is_connected(Client::Command) {
+            agents.connect(Client::Command, cx);
+        }
+    });
 }
 
 struct Glue {
@@ -1078,6 +1197,44 @@ fn refresh_window(services: &Services, cx: &mut App) {
     });
 }
 
+fn show_room(room: SettingsRoom, cx: &mut App) {
+    let Some(window) = cx.try_global::<SettingsWindow>().map(|open| open.window) else {
+        return;
+    };
+    cx.defer(move |cx| {
+        _ = window.update(cx, |view, _, cx| {
+            view.update_state(cx, |state| state.open(room))
+        });
+    });
+}
+
+pub fn refresh_settings_window(cx: &mut App) {
+    if let Some(services) = cx
+        .try_global::<SettingsWindow>()
+        .map(|open| open.services.clone())
+    {
+        refresh_window(&services, cx);
+    }
+}
+
+pub fn window_options(bounds: Bounds<Pixels>, title: gpui::SharedString) -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: Some(TitlebarOptions {
+            title: Some(title),
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(12.), px(16.))),
+        }),
+        #[cfg(target_os = "linux")]
+        window_decorations: Some(gpui::WindowDecorations::Client),
+        kind: WindowKind::Normal,
+        is_resizable: true,
+        is_minimizable: false,
+        window_min_size: Some(size(px(MIN_WIDTH), px(MIN_HEIGHT))),
+        ..Default::default()
+    }
+}
+
 pub fn close_settings_window(cx: &mut App) {
     let Some(open) = cx.try_global::<SettingsWindow>() else {
         return;
@@ -1089,19 +1246,24 @@ pub fn close_settings_window(cx: &mut App) {
     });
 }
 
-pub fn open_settings_window(services: Services, cx: &mut App) {
+pub fn open_settings_window(services: Services, room: Option<SettingsRoom>, cx: &mut App) {
     if let Some(window) = cx.try_global::<SettingsWindow>().map(|open| open.window) {
         let services = cx.global::<SettingsWindow>().services.clone();
         let shown = window.update(cx, |view, window, cx| {
             window.activate_window();
             refresh(view, &services, cx);
+            if let Some(room) = room {
+                view.update_state(cx, |state| state.open(room));
+            }
         });
         if shown.is_ok() {
             return;
         }
         cx.remove_global::<SettingsWindow>();
     }
-    let first = build_settings_snapshot(&gather(&services, cx));
+    let mut first = build_settings_snapshot(&gather(&services, cx));
+    let room = room.unwrap_or(SettingsRoom::General);
+    first.open(room);
     let host: Rc<dyn SettingsHost> = Rc::new(Glue {
         services: services.clone(),
     });
@@ -1113,7 +1275,7 @@ pub fn open_settings_window(services: Services, cx: &mut App) {
         ),
         cx,
     );
-    let options = settings_column::window_options(bounds, SettingsRoom::General.name().into());
+    let options = window_options(bounds, room.name().into());
     let watched = services.clone();
     let window = cx.open_window(options, move |window, cx| {
         cx.new(|cx: &mut Context<SettingsView>| {

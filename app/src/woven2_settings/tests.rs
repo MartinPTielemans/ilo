@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use gpui::SharedString;
+
 use super::*;
 
 fn spaces() -> Vec<LiveSpace> {
@@ -238,10 +240,68 @@ fn every_pref_routes_somewhere_real() {
             None => requested(Request::Pref(pref)),
         };
         assert_ne!(effect, Effect::Close, "{pref:?}");
-        if let Effect::Classic(_, row) = &effect {
-            assert!(!row.is_empty(), "{pref:?}");
+        let kept = [
+            Pref::AgentAutofill,
+            Pref::WebRtcPublicOnly,
+            Pref::SyncServer,
+            Pref::LinksFromApps,
+            Pref::Sync,
+        ];
+        if state.shown(pref) && effect == Effect::Kept(pref) {
+            assert!(kept.contains(&pref), "{pref:?} does nothing");
         }
     }
+}
+
+#[test]
+fn buttons_act_natively() {
+    assert_eq!(
+        requested(Request::Pref(Pref::ManagePasswords)),
+        Effect::Tab(PASSWORDS)
+    );
+    assert_eq!(
+        requested(Request::Pref(Pref::SitePermissions)),
+        Effect::Tab(SITE_PERMISSIONS)
+    );
+    assert_eq!(
+        requested(Request::Pref(Pref::Downloads)),
+        Effect::ChooseDownloads
+    );
+    assert_eq!(
+        requested(Request::Pref(Pref::Import)),
+        Effect::Shell(Command::Import)
+    );
+    assert_eq!(
+        requested(Request::Pref(Pref::NewProfile)),
+        Effect::Shell(Command::ChangeProfile(None))
+    );
+    assert_eq!(
+        requested(Request::Pref(Pref::RestoreBackup)),
+        Effect::Shell(Command::RestoreEarlierSidebar)
+    );
+    assert_eq!(
+        requested(Request::Pref(Pref::DefaultModel)),
+        Effect::Room(SettingsRoom::Providers)
+    );
+    assert_eq!(
+        requested(Request::Pref(Pref::DeleteAccount)),
+        Effect::DeleteAccount
+    );
+    assert_eq!(
+        requested(Request::Pref(Pref::AddProvider)),
+        Effect::Connect(None)
+    );
+}
+
+#[test]
+fn turning_sync_off_while_signed_in_signs_out() {
+    let mut state = build_settings_snapshot(&Live {
+        account: signed_in(),
+        ..live()
+    });
+    state.prefs.sync = true;
+    let change = state.toggle(Pref::Sync).unwrap();
+    assert_eq!(changed(&state, change), Effect::SignOut);
 }
 
 #[test]
@@ -338,22 +398,16 @@ fn every_request_routes() {
         requested(Request::Pref(Pref::Source)),
         Effect::Open(woven_ui::settings::SOURCE)
     );
-    assert!(matches!(
+    assert_eq!(
         requested(Request::Provider("Claude".into())),
-        Effect::Classic(Section::Models, _)
-    ));
-    assert!(matches!(
+        Effect::Connect(Some("Claude".into()))
+    );
+    assert_eq!(
         requested(Request::Rebind(0)),
-        Effect::Classic(Section::Shortcuts, _)
-    ));
-    assert!(matches!(
-        requested(Request::RenameSpace(1)),
-        Effect::Classic(Section::TabsAndSpaces, _)
-    ));
-    assert!(matches!(
-        requested(Request::DeleteSpace(1)),
-        Effect::Classic(Section::TabsAndSpaces, _)
-    ));
+        Effect::Kept(Pref::ResetShortcuts)
+    );
+    assert_eq!(requested(Request::RenameSpace(1)), Effect::Stage);
+    assert_eq!(requested(Request::DeleteSpace(1)), Effect::Stage);
     assert_eq!(
         changed(&state, Change::Revoke(grant)),
         Effect::Agents(AgentEdit::Revoke {
@@ -381,10 +435,7 @@ fn every_request_routes() {
         ),
         Effect::SpaceProfile(1, "Work".into())
     );
-    assert!(matches!(
-        changed(&state, Change::Shortcuts),
-        Effect::Classic(Section::Shortcuts, _)
-    ));
+    assert_eq!(changed(&state, Change::Shortcuts), Effect::ResetShortcuts);
 }
 
 #[test]
@@ -455,12 +506,4 @@ fn carrying_fresh_state_keeps_the_room_and_query() {
     carry(&mut state, moved);
     assert_eq!(state.room, SettingsRoom::About);
     assert_eq!(state.spaces().len(), 1);
-}
-
-#[test]
-fn rooms_open_their_classic_counterparts() {
-    for room in SettingsRoom::ALL {
-        let section = classic_section(room);
-        assert_ne!(section, Section::Overview, "{room:?}");
-    }
 }

@@ -9,18 +9,6 @@ pub(crate) fn on() -> bool {
     !std::path::Path::new(&off_path()).exists()
 }
 
-pub(crate) fn set_on(on: bool, cx: &mut App) {
-    let path = off_path();
-    _ = if on {
-        std::fs::remove_file(path)
-    } else {
-        std::fs::write(path, "")
-    };
-    if !on {
-        link_target::close_card(cx);
-    }
-}
-
 thread_local! {
     static PROFILES: RefCell<HashMap<u64, bc::bc_id>> = RefCell::default();
 }
