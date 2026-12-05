@@ -172,11 +172,12 @@ impl WovenShell {
         let Some(handoff) = self.handoff.clone() else {
             return;
         };
+        if step == Move::StepIn {
+            self.close_workspace(cx);
+        }
         self.host.handoff(&handoff.agent, handoff.tab, step, cx);
-        match step {
-            Move::Stop => return self.stop_agent(&handoff.agent, cx),
-            Move::StepIn => self.open_workspace(&handoff.agent, cx),
-            Move::HandBack => {}
+        if step == Move::Stop {
+            return self.stop_agent(&handoff.agent, cx);
         }
         self.handoff = Some(handoff.step(step));
         cx.notify();
@@ -915,9 +916,10 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_handoff_steps_in_to_the_thread_hands_back_and_stops(cx: &mut TestAppContext) {
+    fn a_handoff_steps_in_to_the_page_hands_back_and_stops(cx: &mut TestAppContext) {
         let (shell, host, cx) = open(cx, with(vec![handing(9)]));
         open_sheet(&shell, cx);
+        shell.update(cx, |shell, cx| shell.open_workspace("task-1", cx));
         let phase = |cx: &mut VisualTestContext| {
             shell.read_with(cx, |shell, _| shell.handoff().map(|handoff| handoff.phase))
         };
@@ -926,7 +928,11 @@ mod tests {
             shell.handoff_move(Move::StepIn, cx)
         });
         assert_eq!(phase(cx), Some(Phase::Yours));
-        assert_eq!(*host.workspaces.borrow(), [Some("task-1".to_string())]);
+        assert_eq!(
+            *host.workspaces.borrow(),
+            [Some("task-1".to_string()), None],
+            "stepping in leaves the thread so nothing covers the page"
+        );
         pressed("Hand Back", &shell, cx, |shell, cx| {
             shell.handoff_move(Move::HandBack, cx)
         });

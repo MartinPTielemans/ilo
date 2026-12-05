@@ -633,9 +633,13 @@ pub(super) fn thread(window: bc::bc_id, agent: &str, cx: &mut App) -> bool {
                 return false;
             };
             let closes = cx.observe(&thread, move |modal: &mut Modal, thread, cx| {
+                let moved = thread.update(cx, |thread, _| thread.take_moved());
                 if thread.read(cx).closed() {
                     modal.hide(cx);
                     cx.defer(move |cx| super::thread_closed(window, cx));
+                }
+                if !moved.is_empty() {
+                    cx.defer(move |cx| super::thread_moved(window, moved, cx));
                 }
             });
             modal.thread = Some((thread, closes));

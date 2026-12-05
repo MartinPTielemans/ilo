@@ -35,6 +35,7 @@ pub enum Order {
     HandBack(u64),
     Hold(u64),
     Show,
+    Front(u64),
     Fold(bool),
     Close,
 }
@@ -284,7 +285,7 @@ pub fn thread_orders(action: ThreadAction, live: &Live) -> Vec<Order> {
         ThreadAction::Tile(tab, Move::StepIn) => {
             let handing = agent.handover.as_ref().map(|handover| handover.tab);
             match handing == Some(tab) {
-                true => vec![Order::Hold(tab), Order::Show],
+                true => vec![Order::Hold(tab), Order::Show, Order::Front(tab)],
                 false => vec![Order::Hold(tab)],
             }
         }
@@ -322,7 +323,7 @@ fn apply(agent: &str, order: &Order, cx: &mut App) {
         Order::Stop => agents.stop_agent(agent, cx),
         Order::HandBack(tab) => agents.hand_back(*tab, cx),
         Order::Show => agents.task_shown(agent, cx),
-        Order::Hold(_) | Order::Fold(_) | Order::Close => {}
+        Order::Hold(_) | Order::Front(_) | Order::Fold(_) | Order::Close => {}
     });
 }
 
@@ -357,6 +358,7 @@ pub struct WovenThreadHost {
     workspace: Entity<ThreadWorkspace>,
     folded: bool,
     held: Vec<u64>,
+    moved: Vec<(u64, Move)>,
     closed: bool,
 }
 
@@ -372,6 +374,7 @@ impl WovenThreadHost {
             workspace,
             folded: false,
             held: Vec::new(),
+            moved: Vec::new(),
             closed: false,
         }
     }
@@ -415,6 +418,10 @@ impl WovenThreadHost {
         self.closed
     }
 
+    pub fn take_moved(&mut self) -> Vec<(u64, Move)> {
+        std::mem::take(&mut self.moved)
+    }
+
     fn reload(&mut self, cx: &mut Context<Self>) {
         let Some(shell) = self.shell.as_ref().and_then(WeakEntity::upgrade) else {
             return;
@@ -443,7 +450,14 @@ impl WovenThreadHost {
         for order in &orders {
             match order {
                 Order::Hold(tab) if !self.held.contains(tab) => self.held.push(*tab),
-                Order::HandBack(tab) => self.held.retain(|held| held != tab),
+                Order::HandBack(tab) => {
+                    self.held.retain(|held| held != tab);
+                    self.moved.push((*tab, Move::HandBack));
+                }
+                Order::Front(tab) => {
+                    self.moved.push((*tab, Move::StepIn));
+                    self.closed = true;
+                }
                 Order::Stop => self.held.clear(),
                 Order::Fold(folded) => self.folded = *folded,
                 Order::Close => self.closed = true,
@@ -727,7 +741,7 @@ mod tests {
         );
         assert_eq!(
             thread_orders(ThreadAction::Tile(5, Move::StepIn), &live),
-            [Order::Hold(5), Order::Show]
+            [Order::Hold(5), Order::Show, Order::Front(5)]
         );
         assert_eq!(
             thread_orders(ThreadAction::Tile(4, Move::StepIn), &live),
@@ -914,6 +928,43 @@ mod tests {
         assert!(!host.read_with(cx, |host, _| host.closed()));
         workspace.update(cx, |workspace, cx| workspace.close(cx));
         assert!(host.read_with(cx, |host, _| host.closed()));
+    }
+
+    #[gpui::test]
+    fn stepping_in_on_the_handed_tab_leaves_the_thread_for_the_page(cx: &mut TestAppContext) {
+        let mut handing = card(Dot::Waiting, Wait::Step(Step::SignIn));
+        handing.question = Some(Question {
+            id: 1,
+            agent: "task-1".into(),
+            from: "task-1".into(),
+            why: SharedString::default(),
+            tab: 4,
+            back: false,
+            step: Step::SignIn,
+        });
+        let (host, cx) = host(live(&handing, None), cx);
+        let workspace = host.read_with(cx, |host, _| host.workspace().clone());
+        let moved = |cx: &mut VisualTestContext| host.update(cx, |host, _| host.take_moved());
+
+        workspace.update(cx, |workspace, cx| workspace.tile(6, Move::StepIn, cx));
+        assert_eq!(
+            moved(cx),
+            [],
+            "a tab nobody handed over stays in the thread"
+        );
+        assert!(!host.read_with(cx, |host, _| host.closed()));
+
+        workspace.update(cx, |workspace, cx| workspace.handoff_move(Move::StepIn, cx));
+        assert_eq!(moved(cx), [(4, Move::StepIn)]);
+        assert!(
+            host.read_with(cx, |host, _| host.closed()),
+            "the thread gets out of the way of the handed page"
+        );
+        assert_eq!(at(&host, cx).2, [6, 4]);
+
+        workspace.update(cx, |workspace, cx| workspace.tile(4, Move::HandBack, cx));
+        assert_eq!(moved(cx), [(4, Move::HandBack)]);
+        assert_eq!(at(&host, cx).2, [6]);
     }
 
     #[gpui::test]

@@ -2,6 +2,7 @@ mod live;
 mod modal;
 mod peek;
 mod pill;
+mod step;
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -17,6 +18,8 @@ use gpui::{
     WindowBounds, WindowKind, WindowOptions, point, prelude::*, px, size,
 };
 use woven_ui::settings::Sidebar;
+
+use step::{Front, Steps};
 use woven_ui::{
     ActivityEntry as LogLine, AgentState, AgentSummary as Agent, Answer, Ask, Handover, Move,
     SheetAction, Snapshot, WovenShell,
@@ -40,6 +43,7 @@ struct Live {
 
 thread_local! {
     static LIVE: RefCell<Vec<Live>> = const { RefCell::new(Vec::new()) };
+    static STEPS: RefCell<Steps> = RefCell::new(Steps::default());
 }
 
 fn live(window: bc::bc_id) -> Option<(Entity<Shell>, Rc<Engine>, *mut c_void)> {
@@ -113,6 +117,7 @@ pub(crate) fn stage(window: bc::bc_id, cx: &mut App) {
 
 pub(crate) fn closed(window: bc::bc_id) {
     LIVE.with_borrow_mut(|all| all.retain(|live| live.window != window));
+    STEPS.with_borrow_mut(|steps| steps.closed(window));
     pill::closed(window);
 }
 
@@ -179,10 +184,13 @@ impl woven_ui::Host for Glue {
         let window = self.window;
         match step {
             Move::StepIn => {
-                let agent = agent.to_string();
-                cx.defer(move |cx| _ = open_thread(window, &agent, cx));
+                show_task(agent, cx);
+                cx.defer(move |cx| step_in(window, tab, cx));
             }
-            Move::HandBack => with_agents(cx, |agents, cx| agents.hand_back(tab, cx)),
+            Move::HandBack => {
+                with_agents(cx, |agents, cx| agents.hand_back(tab, cx));
+                cx.defer(move |cx| handed_back(window, tab, cx));
+            }
             Move::Stop => {}
         }
     }
@@ -209,6 +217,52 @@ impl woven_ui::Host for Glue {
 fn with_agents(cx: &mut App, change: impl FnOnce(&mut Agents, &mut gpui::Context<Agents>)) {
     if let Some(agents) = agents::global(cx) {
         agents.update(cx, change);
+    }
+}
+
+struct InWindow(bc::bc_id);
+
+impl Front for InWindow {
+    fn selected(&self, cx: &App) -> u64 {
+        live(self.0).map_or(0, |(shell, _, _)| shell.read(cx).selected())
+    }
+
+    fn close_overlay(&self, cx: &mut App) {
+        modal::close_thread(self.0, cx);
+    }
+
+    fn select(&self, tab: u64, cx: &mut App) {
+        if let Some((_, engine, _)) = live(self.0) {
+            browser::navigator::Navigator::select_tab(engine.as_ref(), tab, cx);
+        }
+    }
+
+    fn focus_page(&self, _: &mut App) {
+        unsafe { bc::bc_window_focus_page(self.0) };
+    }
+}
+
+fn step_in(window: bc::bc_id, tab: u64, cx: &mut App) {
+    log!("browser: ui2 step in tab {tab}");
+    let mut steps = STEPS.take();
+    steps.step_in(window, tab, &InWindow(window), cx);
+    STEPS.set(steps);
+}
+
+fn handed_back(window: bc::bc_id, tab: u64, cx: &mut App) {
+    let mut steps = STEPS.take();
+    let back = steps.hand_back(window, tab, &InWindow(window), cx);
+    STEPS.set(steps);
+    log!("browser: ui2 handed back tab {tab} to {back:?}");
+}
+
+fn thread_moved(window: bc::bc_id, moved: Vec<(u64, Move)>, cx: &mut App) {
+    for (tab, step) in moved {
+        match step {
+            Move::StepIn => step_in(window, tab, cx),
+            Move::HandBack => handed_back(window, tab, cx),
+            Move::Stop => {}
+        }
     }
 }
 
