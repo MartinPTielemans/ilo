@@ -6,7 +6,6 @@ use crate::shell::{
     Folders, NAME_HEIGHT, ROW_PITCH, Shell, Slot, SpaceEntry, recorder::Recorder, rows::given_name,
 };
 use crate::theme::Appearance;
-use crate::theme_picker;
 use crate::tokens::shell::BLOCK_GAP;
 
 fn space(id: u64, name: &str, icon: &str) -> SpaceEntry {
@@ -95,8 +94,8 @@ fn a_lone_unnamed_space_hides_its_name_row_until_show_space_header(cx: &mut Test
     let menu = empty_space_menu(&shell, cx, &host);
     let theme = menu
         .iter()
-        .position(|title| title == "Edit Theme Color…")
-        .expect("no Edit Theme");
+        .position(|title| title == "Rename Space…")
+        .expect("no Rename Space");
     assert_eq!(menu[theme + 1], "Show Space Header", "{menu:?}");
     cx.update(|_, cx| host.choose("Show Space Header", cx));
     cx.run_until_parked();
@@ -211,37 +210,6 @@ fn renaming_shows_the_name_row_for_its_field(cx: &mut TestAppContext) {
     shell.update_in(cx, |shell, window, cx| shell.cancel_name(window, cx));
     cx.run_until_parked();
     assert_eq!(first_row(&shell, cx), BLOCK_GAP);
-}
-
-struct Themes;
-
-impl theme_picker::Host for Themes {
-    fn show(&self, _: u64, _: f32, _: f32, _: &[(f32, f32, f32)]) {}
-
-    fn hide(&self) {}
-
-    fn detent(&self) {}
-}
-
-#[gpui::test]
-fn edit_theme_color_opens_with_the_name_row_hidden(cx: &mut TestAppContext) {
-    cx.update(|cx| theme_picker::open(Rc::new(Themes), cx));
-    let (shell, cx, _) = window(cx, vec![space(1, "Space 1", "")]);
-    cx.update(|window, _| window.activate_window());
-    shell.update(cx, |shell, cx| shell.edit_space_theme(1, cx));
-    for _ in 0..4 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-    assert_eq!(
-        cx.update(|_, cx| theme_picker::open_for(cx)),
-        Some(1),
-        "the picker didn't open"
-    );
-    assert!(
-        shell.read_with(cx, |shell, _| shell.name_row_hidden()),
-        "the name row showed for it"
-    );
 }
 
 #[test]

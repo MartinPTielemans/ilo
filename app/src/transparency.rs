@@ -129,7 +129,6 @@ pub const ONBOARDING_LINE: &str = concat!(
 struct Kept {
     level: Transparency,
     dir: String,
-    carried: bool,
 }
 
 impl gpui::Global for Kept {}
@@ -150,12 +149,7 @@ pub fn stored_in(dir: &str) -> Transparency {
 fn keep_in(dir: String, cx: &mut App) {
     let level = stored_in(&dir);
     crate::palette::set_transparency(level);
-    let carried = false;
-    cx.set_global(Kept {
-        level,
-        dir,
-        carried,
-    });
+    cx.set_global(Kept { level, dir });
 }
 
 #[cfg(test)]
@@ -196,15 +190,6 @@ pub fn observe_picked<T: 'static>(
     picked: impl FnMut(&mut T, &mut gpui::Context<T>) + 'static,
 ) -> gpui::Subscription {
     cx.observe_global::<LastPick>(picked)
-}
-
-pub(crate) fn to_carry(cx: &mut App) -> Option<Transparency> {
-    if !cx.has_global::<Kept>() || cx.global::<Kept>().carried {
-        return None;
-    }
-    let kept = cx.global_mut::<Kept>();
-    kept.carried = true;
-    Some(kept.level)
 }
 
 pub fn row(look: &Look, glass: bool, logged: Drawn, cx: &mut App) -> Option<gpui::Div> {

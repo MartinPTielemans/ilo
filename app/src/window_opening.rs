@@ -568,31 +568,6 @@ pub(crate) fn finish_opening(
         make_room(view, command_bar::ROOM);
     }
     use browser::lazy_window::when_asked;
-    when_asked::<icon_picker::IconPicker>(
-        |cx| {
-            if let Some(picker) = icon_picker::open(Rc::new(PickerHost), recent_emoji(), cx)
-                && let Ok(view) = picker.update(cx, |_, window, _| ns_view(window))
-            {
-                let corners: Vec<f64> = icon_picker::corners()
-                    .iter()
-                    .flat_map(|&(x, y, radius)| [x, y, radius].map(f64::from))
-                    .collect();
-                elevate(ICON_PICKER, Level::Modal);
-                unsafe {
-                    platform::host_add_overlay(ICON_PICKER, view, 0., icon_picker_dismissed);
-                    platform::host_set_overlay_shape(
-                        ICON_PICKER,
-                        corners.as_ptr(),
-                        corners.len() / 3,
-                    );
-                    let (x, y) = icon_picker::ARROW_TIP;
-                    platform::host_set_overlay_growth(ICON_PICKER, x.into(), y.into());
-                    grows_small(ICON_PICKER);
-                }
-            }
-        },
-        cx,
-    );
     when_asked::<folder_preview::FolderPreview>(
         |cx| {
             if let Some(preview) = folder_preview::open(Rc::new(FolderPreviewHost), cx)
@@ -616,21 +591,6 @@ pub(crate) fn finish_opening(
                 let dismissed = tab_switcher_dismissed;
                 unsafe { platform::host_add_overlay(TAB_SWITCHER, view, radius, dismissed) };
                 make_room(view, Level::Modal);
-            }
-        },
-        cx,
-    );
-    when_asked::<theme_picker::ThemePicker>(
-        |cx| {
-            if let Some(picker) = theme_picker::open(Rc::new(ThemeHost), cx)
-                && let Ok(view) = picker.update(cx, |_, window, _| ns_view(window))
-            {
-                elevate(THEME_PICKER, Level::Modal);
-                unsafe {
-                    platform::host_add_overlay(THEME_PICKER, view, 0., theme_picker_dismissed);
-                    platform::host_set_overlay_shrink(THEME_PICKER);
-                    grows_small(THEME_PICKER);
-                }
             }
         },
         cx,

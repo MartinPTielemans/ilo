@@ -200,7 +200,6 @@ unsafe extern "C" {
     );
     pub fn host_set_overlay_height(overlay: c_int, height: f64);
     pub fn host_hide_overlay(overlay: c_int);
-    pub fn host_can_draw_emoji(emoji: *const c_char) -> bool;
     pub fn host_dismiss_overlay(overlay: c_int);
     pub fn host_fold_overlay(
         overlay: c_int,

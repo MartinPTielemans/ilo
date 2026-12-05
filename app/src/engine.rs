@@ -1967,10 +1967,7 @@ impl Browser for Engine {
     }
 
     fn field_window_typing(&self, cx: &mut App) -> bool {
-        offer::typing(self.window, cx)
-            || icon_picker::typing(cx)
-            || boost_editor::typing(cx)
-            || folder_preview::typing(cx)
+        offer::typing(self.window, cx) || boost_editor::typing(cx) || folder_preview::typing(cx)
     }
 
     fn key_repeated(&self) -> bool {

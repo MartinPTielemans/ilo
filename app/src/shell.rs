@@ -20,7 +20,6 @@ use gpui::{
 };
 
 use crate::{
-    icon_picker::Subject,
     palette::{Palette, Tone},
     passwords::Key,
     space_icon::SpaceIcon,
@@ -174,9 +173,7 @@ mod sidebar_keys;
 mod sign_in_window;
 #[cfg(test)]
 mod sign_in_window_tests;
-mod space_form;
 mod space_order;
-mod space_transparency;
 mod split_fold;
 #[cfg(test)]
 mod split_fold_tests;
@@ -208,8 +205,8 @@ use clean_link::clean_link;
 pub use command_names::{BLANK_WINDOW_ITEM, STAY_ON_TOP};
 use commands::ShellHandle;
 pub use commands::{
-    BAR_ROWS, BAR_TABS_SHOWN, BarCommand, BarSpace, BarTab, CancelName, Command, CreateSpace,
-    KEY_CONTEXT, KeepName, Match, Run, agents_page_shown, bar_commands, bind_keys, copy_from_bar,
+    BAR_ROWS, BAR_TABS_SHOWN, BarCommand, BarSpace, BarTab, CancelName, Command, KEY_CONTEXT,
+    KeepName, Match, Run, agents_page_shown, bar_commands, bind_keys, copy_from_bar,
     copy_url_of_preview, find_commands, key_name, keystroke_keys, keystroke_label, menu_item,
     pane_added, pressed_label, run_from_bar, shown_tab, task_page_shown, window_became_key,
     with_named_rows,
@@ -358,16 +355,12 @@ use crate::tokens::shell::{TILE_MARK, TILE_MARK_INSET};
 const ICONLESS_NAME_X: f32 = FAVICON_X + (FAVICON_SIZE - FAVICON_DRAWN) / 2.;
 use crate::tokens::shell::SPACE_ICON_SLOT;
 const SPACE_ICON_X: f32 = FAVICON_X + FAVICON_SIZE / 2. - SPACE_ICON_SLOT / 2.;
-use crate::tokens::shell::ICON_PLACEHOLDER;
 use crate::tokens::shell::ICON_PLACEHOLDER_LINE;
-use crate::tokens::shell::ICON_PLACEHOLDER_RADIUS;
 use crate::tokens::shell::PINNED_CARET;
 use crate::tokens::shell::PINNED_CARET_GAP;
 use crate::tokens::shell::PINNED_CARET_PLATE;
-use crate::tokens::shell::SPACE_ICON_PLATE;
 use crate::tokens::shell::{SPACE_DONE_HEIGHT, SPACE_DONE_WIDTH, SPACE_MORE, SPACE_MORE_INSET};
 const ICON_PLACEHOLDER_DASH: (f32, f32) = (4., 2.);
-use crate::tokens::shell::ICON_PLACEHOLDER_COLOR;
 const SPACE_ICON_TEXT: f32 = EMOJI_SIZE;
 use crate::tokens::shell::FOLDER_INDENT;
 use crate::tokens::shell::LIST_TRAIL;
@@ -416,28 +409,7 @@ const CLEAR_HIT_OUT: f32 = 5.;
 const COPIED_TIME: Duration = Duration::from_secs(2);
 const DELETED_TIME: Duration = Duration::from_secs(5);
 use crate::tokens::shell::FOOTER_HEIGHT;
-use crate::tokens::shell::FORM_TITLE_HEIGHT;
-use crate::tokens::shell::FORM_TITLE_TOP;
 use crate::tokens::shell::PLUS_INSET;
-const FORM_FIELD_TOP: f32 = FORM_TITLE_TOP + FORM_TITLE_HEIGHT + 35.;
-use crate::tokens::shell::FORM_INSET;
-use crate::tokens::shell::FORM_PLATE_HEIGHT;
-use crate::tokens::shell::FORM_RADIUS;
-const FORM_TEXT_X: f32 = FORM_INSET + URL_FIELD_TEXT_X - PLATE_INSET;
-const FORM_PROFILE_TOP: f32 = FORM_FIELD_TOP + 42.;
-const FORM_THEME_TOP: f32 = FORM_FIELD_TOP + 86.;
-use crate::tokens::shell::FORM_CHEVRON;
-use crate::tokens::shell::FORM_GLYPH;
-use crate::tokens::shell::FORM_GLYPH_X;
-use crate::tokens::shell::FORM_LABEL_X;
-use crate::tokens::shell::FORM_PILL_HEIGHT;
-use crate::tokens::shell::FORM_PILL_LEFT;
-use crate::tokens::shell::FORM_PILL_X;
-const FORM_CHEVRON_GAP: f32 = 6.5 - FORM_CHEVRON / 4.;
-const FORM_PILL_RIGHT: f32 = 10. - FORM_CHEVRON / 4.;
-use crate::tokens::shell::CANCEL_BOTTOM;
-use crate::tokens::shell::CANCEL_HEIGHT;
-use crate::tokens::shell::CREATE_BOTTOM;
 
 use crate::palette::FIELD_PLATE as URL_FIELD;
 use crate::tokens::shell::CHOSEN;
@@ -455,12 +427,9 @@ use crate::tokens::shell::TITLE;
 use crate::tokens::shell::UNSELECTED_TITLE;
 pub(crate) const TILE_HOVERED: f32 =
     crate::palette::state_alpha(TILE, crate::palette::STATE_HOVERED);
-use crate::tokens::shell::CREATE_UNNAMED;
 use crate::tokens::shell::DEVELOPER_OUTLINE;
 use crate::tokens::shell::DEVELOPER_OUTLINE_WIDTH;
 use crate::tokens::shell::DEVELOPER_TILE;
-use crate::tokens::shell::FORM_GLYPH_COLOR;
-use crate::tokens::shell::FORM_PILL;
 use crate::tokens::shell::FORM_PLACEHOLDER;
 use crate::tokens::shell::FORM_PLATE;
 use crate::tokens::shell::FORM_TEXT;
@@ -468,13 +437,8 @@ use crate::tokens::shell::ICON_INK;
 use crate::tokens::shell::NAV;
 use crate::tokens::shell::NAV_HOVERED;
 use crate::tokens::shell::NAV_INACTIVE;
-use crate::tokens::shell::SPACE_NAME;
-const FORM_LEAVE: f32 = 0.15;
-const FORM_LEAVE_ROWS: f32 = 0.04;
-const FORM_LEAVE_FIELD: f32 = 0.08;
-const FORM_LEAVE_TITLE: f32 = 0.13;
-const FORM_SINK: f32 = 20.;
 use crate::tokens::shell::REVEAL_RADIUS;
+use crate::tokens::shell::SPACE_NAME;
 pub const WINDOW_BUTTONS: [(f32, u32); 3] = [
     (20., WINDOW_BUTTON_CLOSE),
     (43., WINDOW_BUTTON_MINIMIZE),
@@ -572,12 +536,6 @@ pub type SpaceEntry = (
     SharedString,
 );
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Pending {
-    Icon(Subject),
-    Theme(u64),
-}
-
 struct BlankTarget {
     id: u64,
     name: SharedString,
@@ -593,7 +551,6 @@ struct Space {
     name: SharedString,
     color: Option<u32>,
     theme: Option<Theme>,
-    transparency: Option<f32>,
     icon: SharedString,
     profile: u64,
     agent: SharedString,
@@ -850,13 +807,6 @@ impl Space {
     }
 }
 
-struct SpaceForm {
-    space: u64,
-    from: u64,
-    name: Entity<TextInput>,
-    tab: Option<u64>,
-}
-
 #[derive(Clone, Copy, PartialEq)]
 enum Naming {
     Space(u64),
@@ -864,14 +814,13 @@ enum Naming {
     Split(u64),
     PinnedUrl(u64),
     Folder(u64),
-    Profile(u64),
 }
 
 impl Naming {
     fn tab(self) -> Option<u64> {
         match self {
             Naming::Tab(tab) | Naming::Split(tab) | Naming::PinnedUrl(tab) => Some(tab),
-            Naming::Space(_) | Naming::Folder(_) | Naming::Profile(_) => None,
+            Naming::Space(_) | Naming::Folder(_) => None,
         }
     }
 }
@@ -1134,10 +1083,6 @@ pub struct Shell {
     reveal_focus: FocusHandle,
     spaces: Vec<Space>,
     space: u64,
-    form: Option<SpaceForm>,
-    leaving_form: Option<(SpaceForm, Instant)>,
-    form_going: Option<SpaceForm>,
-    focus_form: bool,
     renaming: Option<Renaming>,
     focus_renaming: bool,
     outline_changed: bool,
@@ -1185,9 +1130,6 @@ pub struct Shell {
     beside_frames: Rc<RefCell<HashMap<u64, Bounds<Pixels>>>>,
     button_frames: Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>,
     tip_pressed: Cell<Option<&'static str>>,
-    slot_frames: Rc<RefCell<HashMap<u64, Bounds<Pixels>>>>,
-    brush_frames: Rc<RefCell<HashMap<u64, Bounds<Pixels>>>>,
-    card_press_closes: bool,
     fields_drawn: Rc<RefCell<HashMap<u64, bool>>>,
     card_places: library::Places,
     empty_drawn: Rc<RefCell<String>>,
@@ -1482,19 +1424,11 @@ pub struct Shell {
     nav_dimmed_drawn: Cell<Option<bool>>,
     window_light: Option<bool>,
     capture_look: Option<crate::menu::Look>,
-    picker_pending: Option<(Pending, Instant)>,
-    theme_preview: Option<(u64, Theme)>,
-    glass_preview: Option<(u64, f32)>,
     name_row_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
-    tab_row_drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
     tile_icons_drawn: Rc<RefCell<HashMap<u64, SharedString>>>,
     space_button_drawn: Rc<Cell<Option<(i32, i32)>>>,
     space_menu_targets: Vec<Option<u64>>,
     space_button_switch: Option<footer::ButtonSwitch>,
-    name_row_before: Option<Bounds<Pixels>>,
-    icon_placeholder: Option<(u64, Subscription)>,
-    card_picker: Option<(u64, Subscription)>,
-    card_move: Option<Subscription>,
     private: bool,
     blank: bool,
     blank_targets: Vec<BlankTarget>,
@@ -1523,10 +1457,6 @@ impl Shell {
             reveal_focus: cx.focus_handle(),
             spaces: Vec::new(),
             space: 0,
-            form: None,
-            leaving_form: None,
-            form_going: None,
-            focus_form: false,
             renaming: None,
             focus_renaming: false,
             outline_changed: false,
@@ -1574,9 +1504,6 @@ impl Shell {
             beside_frames: Rc::default(),
             button_frames: Rc::default(),
             tip_pressed: Cell::default(),
-            slot_frames: Rc::default(),
-            brush_frames: Rc::default(),
-            card_press_closes: false,
             fields_drawn: Rc::default(),
             card_places: Rc::default(),
             empty_drawn: Rc::default(),
@@ -1852,19 +1779,11 @@ impl Shell {
             page_dialog_up: None,
             page_dialog_waits: None,
             page_keyboard: None,
-            picker_pending: None,
-            theme_preview: None,
-            glass_preview: None,
             name_row_drawn: Rc::default(),
-            tab_row_drawn: Rc::default(),
             tile_icons_drawn: Rc::default(),
             space_button_drawn: Rc::default(),
             space_menu_targets: Vec::new(),
             space_button_switch: None,
-            name_row_before: None,
-            icon_placeholder: None,
-            card_picker: None,
-            card_move: None,
             switching: None,
             background_pressed: None,
             palette: Palette::default(),
@@ -1906,7 +1825,6 @@ impl Shell {
             name,
             color: None,
             theme: None,
-            transparency: None,
             icon: SharedString::default(),
             agent: SharedString::default(),
             profile,
@@ -1958,7 +1876,6 @@ impl Shell {
             name: BLANK_WINDOW.into(),
             color: None,
             theme: None,
-            transparency: None,
             icon: BLANK_ICON.into(),
             agent: SharedString::default(),
             profile,
@@ -2414,13 +2331,8 @@ impl Shell {
                     if !icon.is_empty() {
                         log!("browser: iconed space {id} {icon}");
                     }
-                    let themed = crate::space_transparency::without(&theme);
-                    if !themed.is_empty() {
-                        log!("browser: themed space {id} {themed}");
-                    }
-                    let transparency = crate::space_transparency::read(&theme);
-                    if let Some(transparency) = transparency {
-                        log!("browser: space {id} transparency {transparency:.3}");
+                    if !theme.is_empty() {
+                        log!("browser: themed space {id} {theme}");
                     }
                     log!("browser: profiled space {id} {profile}");
                     return Space {
@@ -2428,7 +2340,6 @@ impl Shell {
                         name,
                         color,
                         theme: Theme::parse(&theme),
-                        transparency,
                         icon,
                         profile,
                         agent,
@@ -2461,11 +2372,6 @@ impl Shell {
                     log!("browser: profiled space {id} {profile}");
                     reprofiled.push(id);
                 }
-                let transparency = crate::space_transparency::read(&theme);
-                if space.transparency != transparency {
-                    let shown = transparency.map_or("none".to_string(), |at| format!("{at:.3}"));
-                    log!("browser: space {id} transparency {shown}");
-                }
                 let theme = Theme::parse(&theme);
                 if space.theme != theme {
                     let text = theme.map_or("none".to_string(), |theme| theme.to_text());
@@ -2476,7 +2382,6 @@ impl Shell {
                     name,
                     color,
                     theme,
-                    transparency,
                     icon,
                     profile,
                     agent,
@@ -2497,14 +2402,6 @@ impl Shell {
         };
         self.glide_spaces(places, kept(&order, &now) != kept(&now, &order), cx);
         self.live_profiles_changed(&reprofiled, cx);
-        self.settle_theme_preview();
-        self.settle_glass_preview();
-        self.carry_transparency(cx);
-        if let Some(form) = &self.form
-            && !self.spaces.iter().any(|space| space.id == form.space)
-        {
-            self.form = None;
-        }
         if let Some(Naming::Space(space)) = self.renaming.as_ref().map(|renaming| renaming.naming)
             && !self.spaces.iter().any(|each| each.id == space)
         {
@@ -2630,9 +2527,6 @@ impl Shell {
             self.log_favorites();
         }
         self.log_tabs();
-        if self.form().is_some() {
-            self.focus_form(cx);
-        }
         self.update_menus(cx);
         self.update_title(cx);
         self.history_space_shown(cx);
@@ -2716,7 +2610,6 @@ impl Shell {
             let now = self.clock.now();
             (self.swaps).folders_changed(&before_folders, &entry.folders, eliding, now);
         }
-        let has_tabs = !entry.pinned.is_empty() || !entry.today.is_empty();
         let cleared = space == self.space && {
             let clearing = self.clearing.len();
             self.clearing.retain(|tab| entry.today.contains(tab));
@@ -2745,9 +2638,6 @@ impl Shell {
             } else if let Some(position) = self.drag_position() {
                 self.drag_to(position, cx);
             }
-        }
-        if has_tabs && self.form.as_ref().is_some_and(|form| form.space == space) {
-            self.form = None;
         }
         self.forget_closed(cx);
         if space == self.space
@@ -3514,7 +3404,7 @@ impl Shell {
     ) {
         let in_sidebar = self.from_side(f32::from(at.x)) < self.card_left();
         let below_rows = in_sidebar && at.y >= px(self.under_tiles());
-        let sidebar = !self.page_fullscreen && self.library.is_none() && self.form().is_none();
+        let sidebar = !self.page_fullscreen && self.library.is_none();
         if sidebar && below_rows {
             self.run(Command::NewTab, "sidebar", cx);
         } else if self.empty_card_hit(at) {
@@ -3761,16 +3651,6 @@ impl Shell {
             .collect()
     }
 
-    fn step_form_going(&mut self, cx: &mut Context<Self>) {
-        let beside = self.settle.as_ref().and_then(|settle| settle.beside);
-        if let Some(form) = self.form_going.take_if(|form| Some(form.space) != beside) {
-            let browser = self.browser.clone();
-            cx.defer(move |cx| {
-                browser.delete_space(form.space, cx);
-            });
-        }
-    }
-
     fn step_retip(&mut self, cx: &mut Context<Self>) {
         if !self.retip || !self.slides.is_empty() || !self.tile_slides.is_empty() {
             return;
@@ -3946,11 +3826,6 @@ impl Render for Shell {
         }
         self.step_keys(window, cx);
         self.step_keyed_drawn();
-        if std::mem::take(&mut self.focus_form)
-            && let Some(form) = self.form()
-        {
-            window.focus(&form.name.focus_handle(cx), cx);
-        }
         self.focus_talk(window, cx);
         self.focus_pair(window, cx);
         let drawn = self
@@ -3982,14 +3857,10 @@ impl Render for Shell {
                         renaming.name.read(cx).text()
                     );
                 }
-                Naming::Profile(profile) => log!("browser: rename profile {profile}"),
                 _ => {}
             }
             let name = renaming.name.clone();
             renaming._watches = text_input::on_lose_keyboard(&name, window, cx, Self::name_left);
-        }
-        if self.picker_pending.is_some() {
-            self.open_picker_when_settled(window, cx);
         }
         if let Some((_, start)) = self.width_motion {
             if settle_progress(start).is_some() {
@@ -4021,14 +3892,6 @@ impl Render for Shell {
         self.step_recent_downloads(window, cx);
         self.step_media_stack(window, cx);
         self.step_update_banner(window);
-        if let Some((_, left)) = &self.leaving_form {
-            if left.elapsed().as_secs_f32() < FORM_LEAVE_TITLE + FORM_LEAVE {
-                window.request_animation_frame();
-            } else {
-                self.leaving_form = None;
-                log!("browser: space form gone");
-            }
-        }
         if self.list_moving() {
             window.request_animation_frame();
         }
@@ -4038,7 +3901,6 @@ impl Render for Shell {
         self.step_held_nav(window, cx);
         self.step_space_slides(window, cx);
         self.step_space_button(window);
-        self.step_form_going(cx);
         if !self.sidebar_hidden || self.sidebar_motion.is_some() {
             self.step_scroll_edge(window, cx);
         }
@@ -4342,72 +4204,44 @@ impl Shell {
             .bottom_0()
             .w(px(self.width()))
             .children(self.nav_buttons(cx));
-        let leaving = self
-            .leaving_form
-            .as_ref()
-            .filter(|(form, _)| form.space == self.space);
-        let sidebar = match (self.paged_form(), self.form(), leaving) {
-            (Some((form, x)), ..) => {
-                let beside = self.beside_form(form.space, cx);
-                let page = div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .left(px(x))
-                    .w(px(self.width()));
-                let page = page.child(self.space_form(form, None, cx));
-                let form = div().absolute().size_full().overflow_hidden().child(page);
-                sidebar
-                    .child(self.space_pages(cx))
-                    .children(beside)
-                    .child(form)
-            }
-            (None, Some(form), _) => sidebar.child(self.space_form(form, None, cx)),
-            (None, None, leaving) => {
-                self.drawn_top
-                    .replace((self.top_offset(), self.drawn_tiles()));
-                let rest = self.rest_press_listener(Self::press_top_at_rest, cx);
-                let rest = rest
-                    .absolute()
-                    .top(px(URL_FIELD_TOP))
-                    .left_0()
-                    .w(px(self.width()));
-                let page = div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .left_0()
-                    .w(px(self.width()))
-                    .when(leaving.is_some(), |page| page.opacity(0.));
-                let page = page
-                    .child(self.with_page(self.url_field(cx)))
-                    .children(self.scroll_edge_line().map(|line| self.with_page(line)))
-                    .children(self.foot_edge_line().map(|line| self.with_page(line)))
-                    .child(self.space_pages(cx))
-                    .children(self.tiles(cx).map(|tiles| self.with_page(tiles)))
-                    .children(self.beside_pages(cx))
-                    .child(rest.h(px(self.under_tiles() - URL_FIELD_TOP)))
-                    .children(self.dragged_tile(cx))
-                    .children(self.turning_drag())
-                    .children(self.question_card(cx))
-                    .children(self.translate_card(cx))
-                    .children(self.boost_card(cx))
-                    .children(self.portrait_card(cx))
-                    .children(self.chooser_card(cx))
-                    .children(self.pair_card(cx))
-                    .children(self.cast_card(cx))
-                    .children(self.media_player_cards(cx))
-                    .children(self.update_banner(cx))
-                    .children(self.safe_start_card(cx))
-                    .children(self.task_ghosts())
-                    .children(self.drm_note_card(cx));
-                let form = leaving.map(|(form, left)| {
-                    self.space_form(form, Some(left.elapsed().as_secs_f32()), cx)
-                });
-                sidebar.child(page).children(form)
-            }
-        };
+        self.drawn_top
+            .replace((self.top_offset(), self.drawn_tiles()));
+        let rest = self.rest_press_listener(Self::press_top_at_rest, cx);
+        let rest = rest
+            .absolute()
+            .top(px(URL_FIELD_TOP))
+            .left_0()
+            .w(px(self.width()));
+        let page = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left_0()
+            .w(px(self.width()));
+        let page = page
+            .child(self.with_page(self.url_field(cx)))
+            .children(self.scroll_edge_line().map(|line| self.with_page(line)))
+            .children(self.foot_edge_line().map(|line| self.with_page(line)))
+            .child(self.space_pages(cx))
+            .children(self.tiles(cx).map(|tiles| self.with_page(tiles)))
+            .children(self.beside_pages(cx))
+            .child(rest.h(px(self.under_tiles() - URL_FIELD_TOP)))
+            .children(self.dragged_tile(cx))
+            .children(self.turning_drag())
+            .children(self.question_card(cx))
+            .children(self.translate_card(cx))
+            .children(self.boost_card(cx))
+            .children(self.portrait_card(cx))
+            .children(self.chooser_card(cx))
+            .children(self.pair_card(cx))
+            .children(self.cast_card(cx))
+            .children(self.media_player_cards(cx))
+            .children(self.update_banner(cx))
+            .children(self.safe_start_card(cx))
+            .children(self.task_ghosts())
+            .children(self.drm_note_card(cx));
         sidebar
+            .child(page)
             .children(self.new_space_circle(cx))
             .children(self.recent_download_rows(cx))
             .children((!self.blank).then(|| self.library_button(cx)))
@@ -4421,15 +4255,10 @@ impl Shell {
 
     fn space_pages(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let width = self.width();
-        let form = self.paged_form().map(|(form, _)| form.space);
         let mut pages = Vec::new();
         for (space, x) in self.pages() {
             let page = match self.spaces.iter().find(|other| other.id == space) {
-                _ if Some(space) == form => continue,
                 _ if space == self.space => self.list(cx).into_any_element(),
-                Some(other) if form.is_some() => self
-                    .still_page(other, self.tiles_room(), cx)
-                    .into_any_element(),
                 Some(_) => div().into_any_element(),
                 None => continue,
             };
@@ -4769,7 +4598,6 @@ impl Shell {
         self.step_held_nav(window, cx);
         self.step_space_slides(window, cx);
         self.step_space_button(window);
-        self.step_form_going(cx);
         self.step_scroll_edge(window, cx);
         self.step_tools(window);
         self.step_clear(window, cx);
@@ -4803,7 +4631,7 @@ impl Shell {
                 MouseButton::Left,
                 cx.listener(|shell, event: &MouseUpEvent, _, cx| {
                     let below_rows = event.position.y >= px(REVEAL_INSET + shell.under_tiles());
-                    if event.click_count == 2 && below_rows && shell.form().is_none() {
+                    if event.click_count == 2 && below_rows {
                         shell.run(Command::NewTab, "sidebar", cx);
                     }
                 }),
@@ -5123,18 +4951,6 @@ fn name_box(palette: &Palette, icon: bool, on_titles: bool) -> gpui::Div {
         .text_size(px(text::BODY))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(palette.text(SPACE_NAME))
-}
-
-fn icon_placeholder() -> impl IntoElement {
-    dashed_square(rgba(ICON_PLACEHOLDER_COLOR).into())
-        .absolute()
-        .left(px(FAVICON_X + FAVICON_SIZE / 2. - ICON_PLACEHOLDER / 2.))
-        .top(px((NAME_HEIGHT - ICON_PLACEHOLDER) / 2.))
-        .size(px(ICON_PLACEHOLDER))
-}
-
-pub(super) fn dashed_square(color: Hsla) -> gpui::Canvas<()> {
-    dashed_plate(color, ICON_PLACEHOLDER_RADIUS)
 }
 
 pub(super) fn dashed_plate(color: Hsla, radius: f32) -> gpui::Canvas<()> {
@@ -5568,7 +5384,6 @@ mod tests {
             name: "Space 1".into(),
             color: None,
             theme: None,
-            transparency: None,
             icon: Default::default(),
             profile: 0,
             agent: Default::default(),

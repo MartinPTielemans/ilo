@@ -1,22 +1,13 @@
 use crate::tokens::text;
-use std::time::Instant;
-use std::{rc::Rc, time::Duration};
 
-use gpui::{App, Context, Focusable, Point, SharedString, Window, div, point, prelude::*, px};
+use gpui::{App, Context, Focusable, SharedString, Window, div, prelude::*, px};
 
 use super::{
-    CancelName, FAVICON_SIZE, FAVICON_X, FOLDER_INDENT, FORM_TEXT, KeepName, NEW_FOLDER, Naming,
-    PLATE_INSET, Pending, Renaming, SPACE_ICON_SLOT, SPACE_ICON_X, Shell, field_opens,
+    CancelName, FORM_TEXT, KeepName, NEW_FOLDER, Naming, PLATE_INSET, Renaming, Shell, field_opens,
     undo::{Prop, Value},
 };
-use crate::{
-    icon_picker::{self, Picked, Subject},
-    space_icon::has_glyph,
-    text_input::TextInput,
-    theme_picker,
-};
+use crate::text_input::TextInput;
 
-const PICKER_WAIT: Duration = Duration::from_secs(2);
 const BOARD: &str = "Board";
 
 impl Shell {
@@ -35,9 +26,6 @@ impl Shell {
         let name = name.clone();
         self.show_space(space, cx);
         self.set_library(false, cx);
-        if self.form.as_ref().is_some_and(|form| form.space == space) {
-            return;
-        }
         log!("browser: rename space {space}");
         let colors = Self::form_colors(cx);
         let name = cx.new(|cx| {
@@ -149,298 +137,6 @@ impl Shell {
         cx.notify();
     }
 
-    pub(super) fn change_icon(&mut self, tab: u64, cx: &mut Context<Self>) {
-        let tab = self.split_of(tab).map_or(tab, |(tabs, _)| tabs[0]);
-        self.pick_icon_from_row(Subject::Tab(tab), cx);
-    }
-
-    pub(super) fn change_folder_icon(&mut self, folder: u64, cx: &mut Context<Self>) {
-        self.pick_icon_from_row(Subject::Folder(folder), cx);
-    }
-
-    fn pick_icon_from_row(&mut self, subject: Subject, cx: &mut Context<Self>) {
-        if !self.dock(cx) && self.sidebar_hidden {
-            self.toggle_sidebar(cx);
-        }
-        self.picker_pending = Some((Pending::Icon(subject), Instant::now()));
-        self.tab_row_drawn.set(None);
-        self.name_row_before = None;
-        cx.notify();
-    }
-
-    pub(super) fn change_space_icon(&mut self, space: u64, cx: &mut Context<Self>) {
-        self.open_picker(space, Pending::Icon(Subject::Space(space)), cx);
-    }
-
-    pub(super) fn edit_space_theme(&mut self, space: u64, cx: &mut Context<Self>) {
-        self.open_picker(space, Pending::Theme(space), cx);
-    }
-
-    pub(super) fn change_space_icon_in_card(&mut self, space: u64, cx: &mut Context<Self>) {
-        let showing = icon_picker::open_for(cx);
-        if let Some(other) = showing.filter(|&other| other != Subject::Space(space)) {
-            let picker = icon_picker::entity(cx);
-            self.card_move = picker.map(|picker| {
-                cx.observe(&picker, move |shell, _, cx| {
-                    match icon_picker::open_for(cx) {
-                        Some(now) if now == other => {}
-                        None => {
-                            shell.card_move = None;
-                            shell.change_space_icon_in_card(space, cx);
-                        }
-                        Some(_) => shell.card_move = None,
-                    }
-                })
-            });
-            return;
-        }
-        let Some(slot) = self.slot_frames.borrow().get(&space).copied() else {
-            return;
-        };
-        let anchor = point(f32::from(slot.center().x), f32::from(slot.center().y));
-        self.show_space_icon_picker(space, anchor, cx);
-        self.light_card_while_picking(space, cx);
-    }
-
-    pub(super) fn edit_space_theme_in_card(&mut self, space: u64, cx: &mut Context<Self>) {
-        if let Some(other) = theme_picker::open_for(cx).filter(|&other| other != space) {
-            let picker = theme_picker::entity(cx);
-            self.card_move = picker.map(|picker| {
-                cx.observe(&picker, move |shell, _, cx| {
-                    match theme_picker::open_for(cx) {
-                        Some(now) if now == other => {}
-                        None => {
-                            shell.card_move = None;
-                            shell.edit_space_theme_in_card(space, cx);
-                        }
-                        Some(_) => shell.card_move = None,
-                    }
-                })
-            });
-            return;
-        }
-        let Some(brush) = self.brush_frames.borrow().get(&space).copied() else {
-            return;
-        };
-        let end = match self.right {
-            true => brush.left(),
-            false => brush.right(),
-        };
-        let anchor = point(f32::from(end), f32::from(brush.center().y));
-        self.show_theme_picker(space, theme_picker::At::Row(anchor), self.right, cx);
-        self.light_card_while_picking(space, cx);
-    }
-
-    fn light_card_while_picking(&mut self, space: u64, cx: &mut Context<Self>) {
-        let showing = move |cx: &App| {
-            icon_picker::open_for(cx) == Some(Subject::Space(space))
-                || theme_picker::open_for(cx) == Some(space)
-        };
-        if !showing(cx) {
-            return;
-        }
-        let watch = move |shell: &mut Self, cx: &mut Context<Self>| {
-            if !showing(cx) {
-                shell.card_picker = None;
-                cx.notify();
-            }
-        };
-        let watch = if icon_picker::open_for(cx) == Some(Subject::Space(space)) {
-            let picker = icon_picker::entity(cx);
-            picker.map(|picker| cx.observe(&picker, move |shell, _, cx| watch(shell, cx)))
-        } else {
-            let picker = theme_picker::entity(cx);
-            picker.map(|picker| cx.observe(&picker, move |shell, _, cx| watch(shell, cx)))
-        };
-        self.card_picker = watch.map(|watch| (space, watch));
-        cx.notify();
-    }
-
-    pub(super) fn card_picking(&self, space: u64) -> bool {
-        self.card_picker
-            .as_ref()
-            .is_some_and(|(picking, _)| *picking == space)
-    }
-
-    fn open_picker(&mut self, space: u64, picker: Pending, cx: &mut Context<Self>) {
-        if !self.spaces.iter().any(|each| each.id == space) {
-            return;
-        }
-        self.show_space(space, cx);
-        self.set_library(false, cx);
-        if self.form.as_ref().is_some_and(|form| form.space == space) {
-            return;
-        }
-        if !self.dock(cx) && self.sidebar_hidden {
-            self.toggle_sidebar(cx);
-        }
-        self.picker_pending = Some((picker, Instant::now()));
-        self.name_row_drawn.set(None);
-        self.name_row_before = None;
-        cx.notify();
-    }
-
-    pub(super) fn open_picker_when_settled(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((picker, asked)) = self.picker_pending else {
-            return;
-        };
-        let (drawn, here) = match picker {
-            Pending::Icon(Subject::Space(space)) | Pending::Theme(space) => {
-                (self.name_row_drawn.get(), space == self.space)
-            }
-            Pending::Icon(Subject::Tab(_) | Subject::Folder(_)) => (self.tab_row_drawn.get(), true),
-        };
-        let still = self.library.is_none() && self.sidebar_motion.is_none();
-        let settled = still && drawn.is_some() && drawn == self.name_row_before && here;
-        self.name_row_before = drawn;
-        if !settled {
-            if asked.elapsed() < PICKER_WAIT {
-                window.request_animation_frame();
-            } else {
-                self.picker_pending = None;
-            }
-            return;
-        }
-        self.picker_pending = None;
-        let key = super::commands::key_shell(cx).is_some_and(|key| key == cx.weak_entity());
-        if !key {
-            return;
-        }
-        let Some(row) = drawn else {
-            return;
-        };
-        let subject = match picker {
-            Pending::Icon(Subject::Space(space)) => {
-                let anchor = point(
-                    f32::from(row.left()) + SPACE_ICON_X + SPACE_ICON_SLOT / 2.,
-                    f32::from(row.center().y),
-                );
-                let iconless = self
-                    .spaces
-                    .iter()
-                    .any(|each| each.id == space && !has_glyph(&each.icon));
-                self.show_space_icon_picker(space, anchor, cx);
-                if iconless {
-                    self.hold_icon_place(space, cx);
-                }
-                return;
-            }
-            Pending::Icon(subject) => subject,
-            Pending::Theme(space) => {
-                let edge = theme_picker::At::Beside {
-                    edge: self.page_edge_x(),
-                    top: f32::from(row.top()),
-                };
-                return self.show_theme_picker(space, edge, self.right, cx);
-            }
-        };
-        let shell = cx.weak_entity();
-        let (icon, anchor, picked) = match subject {
-            Subject::Space(_) => return,
-            Subject::Tab(tab) => {
-                let x = match self.favorites.contains(&tab) {
-                    true => f32::from(row.center().x),
-                    false => {
-                        f32::from(row.left())
-                            + FAVICON_X
-                            + self.listed_depth(tab) as f32 * FOLDER_INDENT
-                            + FAVICON_SIZE / 2.
-                    }
-                };
-                let anchor = point(x, f32::from(row.center().y));
-                let split = self.split_of(tab).map(|(_, look)| look.icon);
-                let prop = if split.is_some() {
-                    Prop::SplitIcon(tab)
-                } else {
-                    Prop::TabIcon(tab)
-                };
-                let picked: Picked = Rc::new(move |icon, cx| {
-                    shell
-                        .update(cx, |shell, cx| {
-                            shell.change(prop, Value::Text(icon.to_string()), cx)
-                        })
-                        .ok();
-                });
-                (
-                    split.unwrap_or_else(|| self.page(tab).icon.clone()),
-                    anchor,
-                    picked,
-                )
-            }
-            Subject::Folder(folder) => {
-                let x = f32::from(row.left())
-                    + FAVICON_X
-                    + self.depth(folder) as f32 * FOLDER_INDENT
-                    + FAVICON_SIZE / 2.;
-                let anchor = point(x, f32::from(row.center().y));
-                let picked: Picked = Rc::new(move |icon, cx| {
-                    shell
-                        .update(cx, |shell, cx| {
-                            let icon = Value::Text(icon.to_string());
-                            shell.change(Prop::FolderIcon(folder), icon, cx)
-                        })
-                        .ok();
-                });
-                (self.folder_icon(folder), anchor, picked)
-            }
-        };
-        self.browser.hover_card(crate::hover_card::Hover::Close, cx);
-        icon_picker::show(self.browser.window(), subject, icon, anchor, picked, cx);
-    }
-
-    fn show_space_icon_picker(&mut self, space: u64, anchor: Point<f32>, cx: &mut Context<Self>) {
-        let Some(icon) = self
-            .spaces
-            .iter()
-            .find(|each| each.id == space)
-            .map(|each| &each.icon)
-        else {
-            return;
-        };
-        let shell = cx.weak_entity();
-        let picked: Picked = Rc::new(move |icon, cx| {
-            shell
-                .update(cx, |shell, cx| {
-                    shell.change(Prop::SpaceIcon(space), Value::Text(icon.to_string()), cx)
-                })
-                .ok();
-        });
-        self.browser.hover_card(crate::hover_card::Hover::Close, cx);
-        let window = self.browser.window();
-        icon_picker::show(
-            window,
-            Subject::Space(space),
-            icon.clone(),
-            anchor,
-            picked,
-            cx,
-        );
-    }
-
-    pub(super) fn hold_icon_place(&mut self, space: u64, cx: &mut Context<Self>) {
-        let Some(picker) = icon_picker::entity(cx) else {
-            return;
-        };
-        let watch = cx.observe(&picker, move |shell, picker, cx| {
-            if picker.read(cx).picking().map(|(subject, _)| subject) != Some(Subject::Space(space))
-            {
-                shell.icon_placeholder = None;
-                cx.notify();
-            }
-        });
-        self.icon_placeholder = Some((space, watch));
-        cx.notify();
-    }
-
-    pub(super) fn holds_icon_place(&self) -> bool {
-        self.icon_placeholder
-            .as_ref()
-            .is_some_and(|(space, _)| *space == self.space)
-            && self
-                .shown_space()
-                .is_some_and(|space| !has_glyph(&space.icon))
-    }
-
     pub(super) fn rename_folder(&mut self, folder: u64, cx: &mut Context<Self>) {
         let name = self.folder_name(folder);
         self.name_folder(folder, name, cx);
@@ -511,30 +207,6 @@ impl Shell {
         cx.notify();
     }
 
-    pub(super) fn name_profile(
-        &mut self,
-        profile: u64,
-        name: SharedString,
-        cx: &mut Context<Self>,
-    ) {
-        let colors = Self::form_colors(cx);
-        let name = cx.new(|cx| {
-            TextInput::new(name.clone(), cx)
-                .follows(colors)
-                .with_text(name)
-        });
-        self.renaming = Some(Renaming {
-            opened: field_opens(),
-            naming: Naming::Profile(profile),
-            name,
-            in_library: false,
-            _watches: Vec::new(),
-        });
-        self.take_keyboard(cx);
-        self.focus_renaming = true;
-        cx.notify();
-    }
-
     pub(super) fn folder_icon(&self, folder: u64) -> SharedString {
         let space = self.spaces.iter().find(|space| space.is_folder(folder));
         space
@@ -570,16 +242,6 @@ impl Shell {
                 self.change(Prop::FolderName(folder), Value::Text(name), cx)
             }
             Naming::Folder(_) => {}
-            Naming::Profile(profile) => {
-                let listed = self
-                    .profiles
-                    .iter()
-                    .any(|(id, listed)| *id == profile && **listed == name);
-                if !name.is_empty() && !listed {
-                    log!("browser: name profile {profile} {name}");
-                    self.browser.rename_profile(profile, &name, cx);
-                }
-            }
         }
         self.leave_name(&renaming, window, cx);
     }
@@ -647,7 +309,6 @@ impl Shell {
         let keys = renaming.name.focus_handle(cx).is_focused(window);
         let taken = !keys && window.focused(cx).is_some();
         match renaming.naming {
-            Naming::Profile(_) => self.focus_form = keys,
             _ if taken => log!("browser: field left the keyboard where it went"),
             Naming::Tab(tab) if self.board_named.take() == Some(tab) => {
                 window.focus(&self.focus_handle, cx);

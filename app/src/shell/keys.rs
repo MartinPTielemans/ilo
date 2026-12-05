@@ -110,7 +110,6 @@ pub fn rebindable(command: Command) -> bool {
             | Command::OpenFolder(_)
             | Command::MoveToFolder(_)
             | Command::RunExtension(_)
-            | Command::EditTheme
     )
 }
 

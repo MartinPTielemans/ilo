@@ -12,11 +12,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the glow's white fading out, not a colour",
     ),
     (
-        "shell/undo_tests.rs",
-        "Some(0xff0000)",
-        "a test's made-up Space colour",
-    ),
-    (
         "shell/tab_background_tests.rs",
         "const PAGES",
         "a test's made-up pages' background colours",
@@ -602,7 +597,6 @@ const ONE_LOOK: &[&str] = &[
     "dialog.rs",
     "shell/conversation.rs",
     "shell/themes.rs",
-    "theme_picker.rs",
 ];
 
 #[test]

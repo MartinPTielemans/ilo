@@ -17,12 +17,11 @@ use crate::{
     boost_style::{
         self, ADJUST_STEP, Adjust, Case, Dot, Face, LARGEST, SIZE_STEP, SMALLEST, Style,
     },
-    icon_picker,
+    card_outline::{self, At},
     palette::{self, Palette},
     settings_rows::{self, Look},
     shell::KEY_CONTEXT,
     text_input::{Colors, TextInput},
-    theme_picker::{self, At},
 };
 
 actions!(boost_editor, [Dismiss, Commit, Undo, Decrease, Increase]);
@@ -47,7 +46,7 @@ use crate::tokens::theme_picker::{
 };
 use crate::tokens::{menu, radius::CONTROL, text};
 
-pub const WIDTH: f32 = theme_picker::FORM_WIDTH;
+pub const WIDTH: f32 = card_outline::FORM_WIDTH;
 const HINT: &str = "Drag a dot: big for the ground, small for links";
 const REST: [Dot; 2] = [Dot { x: -0.15, y: 0.8 }, Dot { x: 0.45, y: -0.25 }];
 const CONTROL_X: f32 = INSET + LABEL_WIDTH + GAP;
@@ -232,7 +231,7 @@ pub fn show(
                 editor.families = Some(families(&cx.text_system().all_font_names()));
             }
             let card = height_of(&style);
-            let (x, top, arrow_y) = theme_picker::placed_of(at, left, height, card);
+            let (x, top, arrow_y) = card_outline::placed_of(at, left, height, card);
             editor.editing = Some(Editing {
                 site,
                 icon,
@@ -251,7 +250,7 @@ pub fn show(
                 palette,
             });
             window.focus(&editor.focus, cx);
-            let corners = theme_picker::corners_of(arrow_y, left, card);
+            let corners = card_outline::corners_of(arrow_y, left, card);
             editor.host.resize(card, &corners);
             editor.host.show(over, x, top, &corners);
             cx.notify();
@@ -537,7 +536,7 @@ pub fn target(x: f32, y: f32, style: &Style, menu: bool) -> Option<Target> {
 
 impl BoostEditor {
     fn card_x(&self) -> f32 {
-        theme_picker::card_x(self.editing.as_ref().is_some_and(|editing| editing.left))
+        card_outline::card_x(self.editing.as_ref().is_some_and(|editing| editing.left))
     }
 
     fn close(&mut self, close: Close, window: &mut Window, cx: &mut Context<Self>) {
@@ -700,7 +699,7 @@ impl BoostEditor {
                 style.advanced = !style.advanced;
                 log!("browser: boost editor advanced {}", style.advanced);
                 let corners =
-                    theme_picker::corners_of(editing.arrow_y, editing.left, height_of(&style));
+                    card_outline::corners_of(editing.arrow_y, editing.left, height_of(&style));
                 self.host.resize(height_of(&style), &corners);
                 self.set(style, true, cx);
             }
@@ -979,7 +978,7 @@ impl Render for BoostEditor {
         let style = &editing.style;
         let palette = editing.palette;
         let (arrow_y, left) = (editing.arrow_y, editing.left);
-        let card_left = theme_picker::card_x(left);
+        let card_left = card_outline::card_x(left);
         let card_x = |x: f32| px(card_left + x);
         let card_fill = palette::current(cx).card_drawn();
         let card_height = height_of(style);
@@ -987,8 +986,8 @@ impl Render for BoostEditor {
         let card = canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
-                let corners = theme_picker::corners_of(arrow_y, left, card_height);
-                icon_picker::paint_card(bounds.origin, &corners, card_fill, window)
+                let corners = card_outline::corners_of(arrow_y, left, card_height);
+                card_outline::paint_card(bounds.origin, &corners, card_fill, window)
             },
         )
         .absolute()

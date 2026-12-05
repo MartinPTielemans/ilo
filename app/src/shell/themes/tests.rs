@@ -6,8 +6,6 @@ use super::*;
 use crate::shell::recorder::Recorder;
 use crate::theme::DEFAULT_INTENSITY;
 
-const BLUE: u32 = 0x3d81f9;
-
 fn shell(
     color: Option<u32>,
     theme: Option<Theme>,
@@ -85,52 +83,6 @@ fn intensity_washes_the_colours_out(cx: &mut TestAppContext) {
         assert!(alpha(0.) < alpha(0.24) && alpha(0.24) < alpha(DEFAULT_INTENSITY));
         assert!(alpha(DEFAULT_INTENSITY) < alpha(1.));
     });
-}
-
-#[gpui::test]
-fn the_picker_s_theme_shows_at_once_and_gives_way_to_the_kept_one(cx: &mut TestAppContext) {
-    let (shell, cx) = shell(Some(BLUE), None, cx);
-    let made = Theme::at(-0.4, 0.2).with_count(2);
-    shell.update(cx, |shell, cx| {
-        shell.theme_changed(1, made, false, cx);
-        assert_eq!(shell.theme_of(1), Some(made));
-        shell.set_spaces(vec![entry(Some(made.main_color()), None)], cx);
-        assert_eq!(shell.theme_of(1), Some(made));
-        shell.set_spaces(vec![entry(Some(made.main_color()), Some(made))], cx);
-        assert_eq!(shell.theme_preview, None);
-        assert_eq!(
-            shell.theme_of(1).map(|theme| theme.to_text()),
-            Some(made.to_text())
-        );
-    });
-}
-
-#[gpui::test]
-fn remove_theme_color_takes_the_space_back_to_the_accent(cx: &mut TestAppContext) {
-    let host = Rc::new(Recorder::default());
-    let browser = host.clone();
-    let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
-    let theme = Theme::at(0.5, 0.).with_count(2);
-    shell.update(cx, |shell, cx| {
-        shell.set_spaces(vec![entry(Some(theme.main_color()), Some(theme))], cx);
-        shell.set_space(1, cx);
-        shell.space_menu(1, point(px(100.), px(112.)), cx);
-    });
-    host.take();
-    cx.update(|_, cx| host.choose("Remove Theme Color", cx));
-    assert_eq!(host.take(), ["space theme 1 none", "space color 1 none"]);
-    shell.update(cx, |shell, cx| {
-        shell.set_spaces(vec![entry(None, None)], cx);
-        assert_eq!(shell.theme_of(1), None);
-        shell.space_menu(1, point(px(100.), px(112.)), cx);
-    });
-    let titles = host.menus.borrow().last().cloned().unwrap_or_default();
-    assert!(titles.iter().any(|(title, _)| title == "Edit Theme Color…"));
-    assert!(
-        !titles
-            .iter()
-            .any(|(title, _)| title == "Remove Theme Color")
-    );
 }
 
 #[gpui::test]
@@ -285,93 +237,6 @@ fn the_apps_appearance_stands_in_for_the_systems(cx: &mut TestAppContext) {
         Tone::Light,
         "a theme's own appearance gave way to the app's"
     );
-}
-
-fn recorded(
-    color: Option<u32>,
-    theme: Option<Theme>,
-    cx: &mut TestAppContext,
-) -> (Entity<Shell>, Rc<Recorder>, &mut VisualTestContext) {
-    let host = Rc::new(Recorder::default());
-    let browser = host.clone();
-    let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
-    shell.update(cx, |shell, cx| {
-        shell.set_spaces(vec![entry(color, theme)], cx);
-        shell.set_space(1, cx);
-    });
-    host.take_edits();
-    (shell, host, cx)
-}
-
-fn gives(theme: Option<Theme>) -> [String; 2] {
-    match theme {
-        Some(theme) => [
-            format!("theme 1 {}", theme.to_text()),
-            format!("color 1 Some({})", theme.main_color()),
-        ],
-        None => ["theme 1 none".into(), "color 1 None".into()],
-    }
-}
-
-#[gpui::test]
-fn a_picked_theme_undoes_to_the_accent_and_redoes(cx: &mut TestAppContext) {
-    let (shell, host, cx) = recorded(None, None, cx);
-    let made = Theme::at(-0.4, 0.2).with_count(2);
-    shell.update(cx, |shell, cx| shell.theme_changed(1, made, true, cx));
-    assert_eq!(host.take_edits(), gives(Some(made)));
-    shell.update(cx, |shell, cx| {
-        assert_eq!(shell.history.titles(), (Some("Change Theme Color"), None));
-        shell.set_spaces(vec![entry(Some(made.main_color()), Some(made))], cx);
-        assert!(shell.undo(cx));
-    });
-    assert_eq!(host.take_edits(), gives(None));
-    shell.update(cx, |shell, cx| {
-        shell.set_spaces(vec![entry(None, None)], cx);
-        assert_eq!(shell.theme_of(1), None);
-        assert!(shell.redo(cx));
-    });
-    assert_eq!(host.take_edits(), gives(Some(made)));
-}
-
-#[gpui::test]
-fn a_drag_in_the_picker_undoes_as_one_step(cx: &mut TestAppContext) {
-    let before = Theme::at(0.5, 0.).with_count(2);
-    let (shell, host, cx) = recorded(Some(before.main_color()), Some(before), cx);
-    let frames = [0.2, 0.3, 0.4].map(|intensity| Theme {
-        intensity,
-        ..before
-    });
-    shell.update(cx, |shell, cx| {
-        for frame in frames {
-            shell.theme_changed(1, frame, false, cx);
-        }
-        assert_eq!(shell.theme_of(1), Some(frames[2]));
-        shell.theme_changed(1, frames[2], true, cx);
-    });
-    assert_eq!(host.take_edits(), gives(Some(frames[2])));
-    shell.update(cx, |shell, cx| {
-        shell.set_spaces(vec![entry(Some(before.main_color()), Some(frames[2]))], cx);
-        assert!(shell.undo(cx));
-        assert!(!shell.undo(cx));
-    });
-    assert_eq!(host.take_edits(), gives(Some(before)));
-}
-
-#[gpui::test]
-fn remove_theme_color_undoes(cx: &mut TestAppContext) {
-    let theme = Theme::at(0.5, 0.).with_count(3);
-    let (shell, host, cx) = recorded(Some(theme.main_color()), Some(theme), cx);
-    shell.update(cx, |shell, cx| {
-        shell.space_menu(1, point(px(100.), px(112.)), cx)
-    });
-    cx.update(|_, cx| host.choose("Remove Theme Color", cx));
-    assert_eq!(host.take_edits(), gives(None));
-    shell.update(cx, |shell, cx| {
-        assert_eq!(shell.history.titles(), (Some("Remove Theme Color"), None));
-        shell.set_spaces(vec![entry(None, None)], cx);
-        assert!(shell.undo(cx));
-    });
-    assert_eq!(host.take_edits(), gives(Some(theme)));
 }
 
 #[gpui::test]

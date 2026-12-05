@@ -234,7 +234,7 @@ fn a_colour_finds_its_place() {
 
 #[test]
 fn a_swatch_keeps_its_own_colour_until_a_drag() {
-    for swatch in crate::theme_picker::SWATCHES {
+    for swatch in crate::tokens::theme_picker::SWATCHES {
         assert_eq!(Theme::of_color(swatch).main_color(), swatch, "{swatch:06x}");
     }
     let slate = Theme::of_color(0x656786).with_count(2);

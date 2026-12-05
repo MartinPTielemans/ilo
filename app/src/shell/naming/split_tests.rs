@@ -5,15 +5,9 @@ use gpui::{
     VisualTestContext, point, px,
 };
 
-use crate::{
-    icon_picker::Subject,
-    shell::{
-        Command, Folders, Naming, Pending, ROW_HEIGHT, Shell, Slot, Split,
-        commands::bind_keys,
-        fields_opened,
-        recorder::Recorder,
-        undo::{Prop, Value},
-    },
+use crate::shell::{
+    Command, Folders, Naming, ROW_HEIGHT, Shell, Slot, Split, commands::bind_keys, fields_opened,
+    recorder::Recorder,
 };
 
 fn window<'a>(
@@ -166,29 +160,6 @@ fn an_empty_name_is_taken_off_only_by_return(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.simulate_keystrokes("backspace enter");
     assert_eq!(host.take_edits(), ["split name 3 "]);
-}
-
-#[gpui::test]
-fn change_icon_on_a_split_gives_the_split_its_icon(cx: &mut TestAppContext) {
-    let (shell, cx, host) = window(cx, "Planning");
-    shell.update(cx, |shell, cx| shell.change_icon(4, cx));
-    cx.run_until_parked();
-    let (pending, row) = shell.read_with(cx, |shell, _| {
-        (
-            shell.picker_pending.map(|(picker, _)| picker),
-            shell.tab_row_drawn.get(),
-        )
-    });
-    assert_eq!(pending, Some(Pending::Icon(Subject::Tab(3))));
-    assert!(row.is_some(), "the split's row didn't say where it is");
-
-    shell.update(cx, |shell, cx| {
-        shell.change(Prop::SplitIcon(3), Value::Text("📅".into()), cx)
-    });
-    assert_eq!(host.take_edits(), ["split icon 3 📅"]);
-    report(&shell, cx, "Planning", "📅");
-    shell.update(cx, |shell, cx| shell.run(Command::Undo, "ui", cx));
-    assert_eq!(host.take_edits(), ["split icon 3 "]);
 }
 
 #[gpui::test]

@@ -300,27 +300,6 @@ fn mouse_forward_on_the_last_space_starts_a_new_space(cx: &mut TestAppContext) {
         calls.contains(&"create space Space 3 after 2".to_string()),
         "{calls:?}"
     );
-    shell.update(cx, |shell, cx| {
-        let space = |id, name: &str| (id, name.into(), None, 0, "".into(), "".into(), "".into());
-        let spaces = vec![space(1, "One"), space(2, "Two"), space(7, "Space 3")];
-        shell.set_spaces(spaces, cx);
-        shell.set_space(7, cx);
-    });
-    cx.run_until_parked();
-    let form = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
-        shell.read_with(cx, |shell, _| shell.form().map(|form| form.space))
-    };
-    assert_eq!(form(&shell, cx), Some(7));
-    let (_, calls) = navigate(false, cx, &host);
-    assert!(
-        calls.iter().all(|call| !call.starts_with("create space")),
-        "{calls:?}"
-    );
-    assert_eq!(form(&shell, cx), Some(7));
-    host.take_edits();
-    navigate(true, cx, &host);
-    assert_eq!(host.take_edits(), ["delete space 7"]);
-    assert_eq!(form(&shell, cx), None);
 }
 
 #[gpui::test]

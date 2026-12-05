@@ -304,7 +304,7 @@ fn outline_shadow(elevation: Elevation, picture: &Picture, cx: &App) -> Option<A
         f32::from(picture.size.height),
     );
     let (x, y) = (f32::from(picture.inset.x), f32::from(picture.inset.y));
-    let path = browser::icon_picker::outline_svg(&picture.corners, x, y);
+    let path = browser::card_outline::outline_svg(&picture.corners, x, y);
     let shadow = |id: &str, opacity: f32, radius: f32, drop: f32| {
         if opacity <= 0. {
             return String::new();

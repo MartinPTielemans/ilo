@@ -1,16 +1,12 @@
-use std::{cell::Cell, rc::Rc};
+use std::cell::Cell;
 
 use gpui::{App, Context, Global, Rgba, canvas, div, point, prelude::*, px, size};
 
-use super::{
-    FORM_PLACEHOLDER, Shell,
-    undo::{Prop, Value},
-};
+use super::{FORM_PLACEHOLDER, Shell};
 use crate::{
     palette::{self, Palette, Tone},
     text_input::Colors,
     theme::{Appearance, GRAIN_TILE, INACTIVE_TEXTURE, Texture, Theme},
-    theme_picker::{self, Changed},
 };
 
 type Reckoned = (Rgba, Rgba, f32, f32);
@@ -35,14 +31,8 @@ pub(super) type PaletteKey = (Option<Theme>, Tone, u16);
 
 impl Shell {
     pub(super) fn theme_of(&self, space: u64) -> Option<Theme> {
-        match self.theme_preview {
-            Some((previewed, theme)) if previewed == space => Some(theme),
-            _ => self
-                .spaces
-                .iter()
-                .find(|each| each.id == space)
-                .and_then(|each| each.theme),
-        }
+        let kept = self.spaces.iter().find(|each| each.id == space);
+        kept.and_then(|each| each.theme)
     }
 
     pub(super) fn space_theme(&self, space: u64) -> Option<Theme> {
@@ -60,17 +50,6 @@ impl Shell {
 
     pub(super) fn tone_of(&self, space: u64) -> Tone {
         self.tone_with(self.theme_of(space).as_ref())
-    }
-
-    pub(super) fn glass_of(&self, space: u64) -> f32 {
-        if let Some((previewed, glass)) = self.glass_preview
-            && previewed == space
-        {
-            return glass;
-        }
-        let kept = self.spaces.iter().find(|each| each.id == space);
-        kept.and_then(|space| space.transparency)
-            .unwrap_or_else(|| crate::space_transparency::of_level(crate::palette::transparency()))
     }
 
     pub(super) fn tone_with(&self, theme: Option<&Theme>) -> Tone {
@@ -151,7 +130,7 @@ impl Shell {
         let key = (
             self.space_theme(space),
             self.tone_of(space),
-            (self.glass_of(space) * 1000.).round() as u16,
+            (crate::palette::of_level(palette::transparency()) * 1000.).round() as u16,
         );
         let mut palettes = self.palettes.borrow_mut();
         if let Some(at) = palettes.iter().position(|(each, _)| *each == key) {
@@ -201,94 +180,8 @@ impl Shell {
         }
     }
 
-    pub(super) fn show_theme_picker(
-        &mut self,
-        space: u64,
-        at: theme_picker::At,
-        left: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(entry) = self.spaces.iter().find(|each| each.id == space) else {
-            return;
-        };
-        let dark = self.tone_of(space) == Tone::Dark;
-        let theme = entry
-            .theme
-            .map(|theme| theme.shown(dark))
-            .or_else(|| entry.color.map(Theme::of_color));
-        let shell = cx.weak_entity();
-        let changed: Changed = Rc::new(move |theme, done, cx| {
-            shell
-                .update(cx, |shell, cx| shell.theme_changed(space, theme, done, cx))
-                .ok();
-        });
-        let height = f32::from(self.viewport.height);
-        self.browser.hover_card(crate::hover_card::Hover::Close, cx);
-        theme_picker::show(
-            self.browser.window(),
-            space,
-            theme,
-            at,
-            left,
-            height,
-            changed,
-            cx,
-        );
-        let (glassed, cleared) = (cx.weak_entity(), cx.weak_entity());
-        let also = theme_picker::Also {
-            transparency: self.glass_of(space),
-            glassed: Rc::new(move |value, done, cx| {
-                glassed
-                    .update(cx, |shell, cx| shell.glass_changed(space, value, done, cx))
-                    .ok();
-            }),
-            cleared: Rc::new(move |cx| {
-                cleared
-                    .update(cx, |shell, cx| shell.remove_space_theme(space, cx))
-                    .ok();
-            }),
-        };
-        theme_picker::also(also, cx);
-    }
-
-    pub(super) fn theme_changed(
-        &mut self,
-        space: u64,
-        theme: Theme,
-        done: bool,
-        cx: &mut Context<Self>,
-    ) {
-        self.theme_preview = Some((space, theme));
-        if done {
-            let color = Value::Color {
-                color: Some(theme.main_color()),
-                theme: theme.to_text(),
-            };
-            self.change(Prop::SpaceColor(space), color, cx);
-        }
+    pub(super) fn transparency_picked(&mut self, cx: &mut Context<Self>) {
         cx.notify();
-    }
-
-    pub(super) fn remove_space_theme(&mut self, space: u64, cx: &mut Context<Self>) {
-        let none = Value::Color {
-            color: None,
-            theme: String::new(),
-        };
-        self.change(Prop::SpaceColor(space), none, cx);
-    }
-
-    pub(super) fn settle_theme_preview(&mut self) {
-        let Some((space, theme)) = self.theme_preview else {
-            return;
-        };
-        let kept = self
-            .spaces
-            .iter()
-            .find(|each| each.id == space)
-            .map(|each| each.theme);
-        if kept.is_none_or(|kept| kept.map(|kept| kept.to_text()) == Some(theme.to_text())) {
-            self.theme_preview = None;
-        }
     }
 
     pub(super) fn paged_weights(&self) -> Vec<(u64, f32)> {

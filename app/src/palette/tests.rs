@@ -1,5 +1,4 @@
 use super::*;
-use crate::space_transparency::{START, of_level};
 use crate::theme::Appearance;
 use crate::tokens::palette::{LIGHT_SPACE_TINT, LIGHT_TINT, SPACE_TINT, TINT};
 use crate::tokens::space_transparency::{HOVERED_TITLE, HOVERED_TITLE_PAST};

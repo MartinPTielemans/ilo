@@ -2,10 +2,6 @@ use super::*;
 
 pub(crate) const COMMAND_BAR: c_int = 0;
 
-pub(crate) const ICON_PICKER: c_int = 1;
-
-pub(crate) const THEME_PICKER: c_int = 2;
-
 pub(crate) const FOLDER_PREVIEW: c_int = 3;
 
 pub(crate) const BOOST_EDITOR: c_int = 4;
@@ -505,46 +501,6 @@ impl offer::Host for OfferHost {
     }
 }
 
-pub(crate) struct PickerHost;
-
-impl icon_picker::Host for PickerHost {
-    fn show(&self, window: u64, left: f32, top: f32) {
-        let Some(view) = ui_view_of(window) else {
-            return;
-        };
-        let (left, top, width) = (left.into(), top.into(), icon_picker::WIDTH.into());
-        unsafe { platform::host_show_overlay(ICON_PICKER, view, false, left, top, width) };
-    }
-
-    fn hide(&self) {
-        unsafe { platform::host_hide_overlay(ICON_PICKER) };
-        field_window_hidden();
-    }
-
-    fn keep_recents(&self, recents: &str) {
-        if let Err(error) = std::fs::write(recent_emoji_path(), recents) {
-            log!("couldn't save the recent emoji: {error}");
-        }
-    }
-
-    fn draws(&self, emoji: &str) -> bool {
-        std::ffi::CString::new(emoji)
-            .is_ok_and(|emoji| unsafe { platform::host_can_draw_emoji(emoji.as_ptr()) })
-    }
-}
-
-pub(crate) fn recent_emoji_path() -> String {
-    format!("{}/Recent Emoji", profile_dir())
-}
-
-pub(crate) fn recent_emoji() -> icon_picker::Recents {
-    icon_picker::Recents::parse(&std::fs::read_to_string(recent_emoji_path()).unwrap_or_default())
-}
-
-pub(crate) extern "C" fn icon_picker_dismissed() {
-    update_app(icon_picker::dismissed);
-}
-
 pub(crate) struct FolderPreviewHost;
 
 impl folder_preview::Host for FolderPreviewHost {
@@ -597,41 +553,6 @@ impl tab_switcher::Host for TabSwitcherHost {
 
 pub(crate) extern "C" fn tab_switcher_dismissed() {
     update_app(tab_switcher::dismissed);
-}
-
-pub(crate) struct ThemeHost;
-
-impl theme_picker::Host for ThemeHost {
-    fn show(&self, window: u64, left: f32, top: f32, corners: &[(f32, f32, f32)]) {
-        let Some(view) = ui_view_of(window) else {
-            return;
-        };
-        let shape: Vec<f64> = corners
-            .iter()
-            .flat_map(|&(x, y, radius)| [x, y, radius].map(f64::from))
-            .collect();
-        let (x, y, _) = corners[0];
-        let (left, top, width) = (left.into(), top.into(), theme_picker::WIDTH.into());
-        unsafe {
-            platform::host_set_overlay_shape(THEME_PICKER, shape.as_ptr(), shape.len() / 3);
-            platform::host_set_overlay_growth(THEME_PICKER, x.into(), y.into());
-            platform::host_show_overlay(THEME_PICKER, view, false, left, top, width);
-        }
-    }
-
-    fn hide(&self) {
-        unsafe { platform::host_hide_overlay(THEME_PICKER) };
-    }
-
-    fn detent(&self) {
-        if unsafe { bc::bc_haptics() } {
-            unsafe { platform::host_detent() };
-        }
-    }
-}
-
-pub(crate) extern "C" fn theme_picker_dismissed() {
-    update_app(theme_picker::dismissed);
 }
 
 pub(crate) struct BoostEditorHost;

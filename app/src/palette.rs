@@ -3,7 +3,6 @@ use gpui::{
     prelude::*, px, rgb, rgba,
 };
 
-use crate::space_transparency::solid_share;
 use crate::theme::{self, DEFAULT_INTENSITY, GRAIN_STRENGTH, Theme};
 
 use crate::tokens::icon_picker::{
@@ -44,7 +43,9 @@ use crate::tokens::site_controls::{
     TILE_BOTTOM as SITE_CONTROLS_TILE_BOTTOM, TILE_TOP as SITE_CONTROLS_TILE_TOP,
     TINT as SITE_CONTROLS_TINT,
 };
-use crate::tokens::space_transparency::SOLID as SPACE_SOLID;
+use crate::tokens::space_transparency::{
+    LESS as SPACE_LESS, SOLID as SPACE_SOLID, START as SPACE_START,
+};
 use crate::transparency::Transparency;
 const BLACK: Rgba = Rgba {
     r: 0.,
@@ -105,7 +106,7 @@ impl Tone {
     }
 
     fn tint(self, glass: f32) -> Rgba {
-        let a = crate::space_transparency::tint(glass, self == Tone::Dark);
+        let a = glass_tint(glass, self == Tone::Dark);
         let color = match self {
             Tone::Dark => over(BLACK, rgb(SPACE_SOLID), solid_share(glass)),
             Tone::Light => WHITE,
@@ -548,6 +549,40 @@ pub struct Swatch {
 
 impl Global for Palette {}
 
+pub const START: f32 = SPACE_START;
+
+pub fn of_level(level: crate::transparency::Transparency) -> f32 {
+    use crate::transparency::Transparency;
+    match level {
+        Transparency::Less => SPACE_LESS,
+        Transparency::Standard => SPACE_START,
+        Transparency::More => 1.,
+    }
+}
+
+pub fn glass_tint(value: f32, dark: bool) -> f32 {
+    use crate::transparency::Transparency;
+    let stops = [
+        (0., 1.),
+        (SPACE_LESS, Transparency::Less.tint(dark)),
+        (SPACE_START, Transparency::Standard.tint(dark)),
+        (1., Transparency::More.tint(dark)),
+    ];
+    let value = value.clamp(0., 1.);
+    let [.., (_, clearest)] = stops;
+    let mut pairs = stops.windows(2);
+    pairs
+        .find(|pair| value <= pair[1].0)
+        .map_or(clearest, |pair| {
+            let [(from, at_from), (to, at_to)] = [pair[0], pair[1]];
+            at_from + (at_to - at_from) * (value - from) / (to - from)
+        })
+}
+
+fn solid_share(value: f32) -> f32 {
+    (1. - value.clamp(0., 1.) / SPACE_LESS).max(0.)
+}
+
 impl Default for Palette {
     fn default() -> Self {
         Palette::of(None, Tone::Dark)
@@ -556,11 +591,7 @@ impl Default for Palette {
 
 impl Palette {
     pub fn of(theme: Option<&Theme>, tone: Tone) -> Palette {
-        Palette::at(
-            theme,
-            tone,
-            crate::space_transparency::of_level(transparency()),
-        )
+        Palette::at(theme, tone, of_level(transparency()))
     }
 
     pub fn at(theme: Option<&Theme>, tone: Tone, glass: f32) -> Palette {
@@ -1192,7 +1223,7 @@ fn nearest(main: Rgba, passes: impl Fn(Rgba) -> bool) -> Option<Rgba> {
 
 impl Swatch {
     pub fn of_theme(theme: Option<&Theme>) -> Swatch {
-        let glass = crate::space_transparency::START;
+        let glass = START;
         match theme {
             Some(theme) => Swatch::of(Some(theme), &Window::of(theme, Tone::Dark, glass)),
             None => Swatch::of(None, &Window::of_none(Tone::Dark, glass)),
@@ -1448,7 +1479,6 @@ fn layer_alpha(theme: &Theme, tone: Tone) -> f32 {
 }
 
 pub fn gray_text_at(glass: f32) -> f32 {
-    use crate::space_transparency::of_level;
     let stops = [
         Transparency::Less,
         Transparency::Standard,

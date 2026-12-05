@@ -62,8 +62,6 @@ impl What {
     pub const MOVE_SPACE: What = What::quiet("Move Space");
     pub const CHANGE_ICON: What = What::quiet("Change Icon");
     pub const CHANGE_PINNED_URL: What = What::quiet("Change Pinned URL");
-    pub const CHANGE_THEME: What = What::quiet("Change Theme Color");
-    pub const REMOVE_THEME: What = What::quiet("Remove Theme Color");
     pub const CLEAR: What = What::quiet("Clear");
     pub const SORT_BY_SITE: What = What::quiet("Sort by Site");
     pub const SORT_TABS: What = What::quiet("Sort Tabs");
@@ -114,17 +112,13 @@ pub(super) enum Prop {
     FolderName(u64),
     FolderIcon(u64),
     SplitName(u64),
-    SplitIcon(u64),
     SpaceName(u64),
     SpaceIcon(u64),
-    SpaceColor(u64),
-    SpaceTransparency(u64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Value {
     Text(String),
-    Color { color: Option<u32>, theme: String },
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -390,12 +384,8 @@ impl Edit {
                 | Prop::PinnedUrl(each)
                 | Prop::FolderName(each)
                 | Prop::FolderIcon(each)
-                | Prop::SplitName(each)
-                | Prop::SplitIcon(each) => id(each),
-                Prop::SpaceName(_)
-                | Prop::SpaceIcon(_)
-                | Prop::SpaceColor(_)
-                | Prop::SpaceTransparency(_) => {}
+                | Prop::SplitName(each) => id(each),
+                Prop::SpaceName(_) | Prop::SpaceIcon(_) => {}
             },
             Edit::UndoClear { .. }
             | Edit::Clear(_)
@@ -1393,15 +1383,8 @@ impl Shell {
             Prop::SplitName(_) => What::RENAME_SPLIT,
             Prop::FolderName(_) => What::RENAME_FOLDER,
             Prop::SpaceName(_) => What::RENAME_SPACE,
-            Prop::TabIcon(_) | Prop::FolderIcon(_) | Prop::SplitIcon(_) | Prop::SpaceIcon(_) => {
-                What::CHANGE_ICON
-            }
+            Prop::TabIcon(_) | Prop::FolderIcon(_) | Prop::SpaceIcon(_) => What::CHANGE_ICON,
             Prop::PinnedUrl(_) => What::CHANGE_PINNED_URL,
-            Prop::SpaceColor(_) => match value {
-                Value::Color { color: None, .. } => What::REMOVE_THEME,
-                _ => What::CHANGE_THEME,
-            },
-            Prop::SpaceTransparency(_) => What::CHANGE_THEME,
         };
         self.keep(what, before.map(|before| Edit::Set(prop, before)), cx);
     }
@@ -1741,22 +1724,8 @@ impl Shell {
                 Value::Text(self.folder_icon(folder).to_string())
             }
             Prop::SplitName(tab) => Value::Text(self.split_of(tab)?.1.name.to_string()),
-            Prop::SplitIcon(tab) => Value::Text(self.split_of(tab)?.1.icon.to_string()),
             Prop::SpaceName(id) => Value::Text(space(id)?.name.to_string()),
             Prop::SpaceIcon(id) => Value::Text(space(id)?.icon.to_string()),
-            Prop::SpaceColor(id) => {
-                let space = space(id)?;
-                let theme = space
-                    .theme
-                    .map_or_else(String::new, |theme| theme.to_text());
-                Value::Color {
-                    color: space.color,
-                    theme,
-                }
-            }
-            Prop::SpaceTransparency(id) => Value::Text(
-                (space(id)?.transparency).map_or_else(String::new, |value| format!("{value:.3}")),
-            ),
         })
     }
 
@@ -1776,37 +1745,8 @@ impl Shell {
                 browser.set_folder_icon(folder, icon, cx)
             }
             (Prop::SplitName(tab), Value::Text(name)) => browser.set_split_name(tab, name, cx),
-            (Prop::SplitIcon(tab), Value::Text(icon)) => browser.set_split_icon(tab, icon, cx),
             (Prop::SpaceName(space), Value::Text(name)) => browser.rename_space(space, name, cx),
             (Prop::SpaceIcon(space), Value::Text(icon)) => browser.set_space_icon(space, icon, cx),
-            (Prop::SpaceColor(space), Value::Color { color, theme }) => {
-                if self
-                    .theme_preview
-                    .is_some_and(|(previewed, made)| previewed == space && made.to_text() != *theme)
-                {
-                    self.theme_preview = None;
-                }
-                let kept = self.spaces.iter().find(|each| each.id == space);
-                let kept = kept.and_then(|space| space.transparency);
-                let text = crate::space_transparency::with(theme, kept);
-                browser.set_space_theme(space, &text, cx);
-                browser.set_space_color(space, *color, cx);
-                cx.notify();
-            }
-            (Prop::SpaceTransparency(space), Value::Text(value)) => {
-                let value = value.parse::<f32>().ok();
-                if self
-                    .glass_preview
-                    .is_some_and(|(previewed, made)| previewed == space && Some(made) != value)
-                {
-                    self.glass_preview = None;
-                }
-                if let Some(kept) = self.spaces.iter().find(|each| each.id == space) {
-                    browser.set_space_theme(space, &kept.theme_text(value), cx);
-                }
-                cx.notify();
-            }
-            _ => {}
         }
     }
 }

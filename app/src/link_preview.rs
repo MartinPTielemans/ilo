@@ -9,9 +9,9 @@ use gpui::{
     size, svg,
 };
 
+use crate::card_outline::outline;
 use crate::dismissal::{self, By, Why};
 use crate::elevation::Level;
-use crate::icon_picker::outline;
 use crate::motion::{LARGE, large, large_opacity};
 use crate::palette::{self, Float, Palette, STATE_HOVERED, STATE_PRESSED};
 use crate::shell::{keystroke_keys, scaled::scaled};

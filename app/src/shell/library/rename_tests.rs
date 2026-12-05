@@ -1,15 +1,12 @@
-use std::{cell::RefCell, rc::Rc};
+use std::rc::Rc;
 
 use gpui::{Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestContext, point, px};
 
 use super::{
-    CARD_BRUSH, CARD_BRUSH_INSET, CARD_FIELD_INSET, CARD_MORE_X, CARD_MORE_Y, CARD_NAME_GAP,
-    CARD_NAME_HEIGHT, CARD_NAME_TOP, CARD_SLOT, CARD_SLOT_X, CARD_WIDTH, SPACES_INSET, card_x,
+    CARD_FIELD_INSET, CARD_MORE_X, CARD_MORE_Y, CARD_NAME_GAP, CARD_NAME_HEIGHT, CARD_NAME_TOP,
+    CARD_SLOT, CARD_SLOT_X, CARD_WIDTH, SPACES_INSET, card_x,
 };
-use crate::icon_picker::{self, Recents, Subject};
-use crate::shell::{Command, Naming, Pending, Section, Shell, recorder::Recorder};
-use crate::theme_picker;
-use crate::tokens::icon_picker::ARROW_X;
+use crate::shell::{Naming, Section, Shell, recorder::Recorder};
 
 fn library(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Rc<Recorder>) {
     cx.update(|cx| {
@@ -55,13 +52,6 @@ fn name(index: usize) -> Point<Pixels> {
 
 fn slot(index: usize) -> Point<Pixels> {
     in_field(index, CARD_SLOT_X + CARD_SLOT / 2.)
-}
-
-fn brush(index: usize) -> Point<Pixels> {
-    in_field(
-        index,
-        CARD_WIDTH - 2. * CARD_FIELD_INSET - CARD_BRUSH_INSET - CARD_BRUSH / 2.,
-    )
 }
 
 fn click(cx: &mut VisualTestContext, at: Point<Pixels>) {
@@ -175,199 +165,6 @@ fn closing_the_library_keeps_the_name(cx: &mut TestAppContext) {
     assert_eq!(renaming_in_card(&shell, cx), None, "the field stayed");
 }
 
-type Placed = Rc<RefCell<Vec<(f32, f32)>>>;
-
-struct IconHost(Placed);
-
-impl icon_picker::Host for IconHost {
-    fn show(&self, _: u64, left: f32, top: f32) {
-        self.0.borrow_mut().push((left, top));
-    }
-
-    fn hide(&self) {}
-
-    fn keep_recents(&self, _: &str) {}
-}
-
-struct ThemeHost(Placed);
-
-impl theme_picker::Host for ThemeHost {
-    fn show(&self, _: u64, left: f32, top: f32, _: &[(f32, f32, f32)]) {
-        self.0.borrow_mut().push((left, top));
-    }
-
-    fn hide(&self) {}
-
-    fn detent(&self) {}
-}
-
-fn pickers(cx: &mut TestAppContext) -> (Placed, Placed) {
-    let (icons, themes) = (Placed::default(), Placed::default());
-    let (icon_host, theme_host) = (IconHost(icons.clone()), ThemeHost(themes.clone()));
-    cx.update(|cx| {
-        icon_picker::open(Rc::new(icon_host), Recents::default(), cx);
-        theme_picker::open(Rc::new(theme_host), cx);
-    });
-    (icons, themes)
-}
-
-fn shown(cx: &mut VisualTestContext) -> (Option<Subject>, Option<u64>) {
-    cx.update(|_, cx| (icon_picker::open_for(cx), theme_picker::open_for(cx)))
-}
-
-#[gpui::test]
-fn the_icon_slot_hangs_the_icon_picker_from_itself(cx: &mut TestAppContext) {
-    let (icons, _) = pickers(cx);
-    let (shell, cx, host) = library(cx);
-    cx.simulate_mouse_move(slot(1), None, Modifiers::none());
-    cx.run_until_parked();
-    assert!(
-        host.take()
-            .iter()
-            .any(|line| line == "tooltip Edit Space icon "),
-        "no tooltip"
-    );
-    click(cx, slot(1));
-    assert_eq!(shown(cx), (Some(Subject::Space(2)), None));
-    let left = icons.borrow().last().map(|&(left, _)| left);
-    assert_eq!(
-        left.map(|left| left + ARROW_X),
-        Some(f32::from(slot(1).x)),
-        "not at the slot"
-    );
-    assert!(library_open(&shell, cx), "the Library closed");
-    assert!(host.shown.borrow().is_empty(), "the slot showed the Space");
-    assert_eq!(renaming_in_card(&shell, cx), None, "the slot renamed");
-    let pending = shell.read_with(cx, |shell, _| shell.picker_pending.is_some());
-    assert!(!pending, "the sidebar's picker is waiting too");
-}
-
-#[gpui::test]
-fn the_brush_opens_the_theme_picker_beside_itself(cx: &mut TestAppContext) {
-    let (_, themes) = pickers(cx);
-    let (shell, cx, host) = library(cx);
-    click(cx, brush(0));
-    assert_eq!(shown(cx), (None, Some(1)));
-    let height = cx.update(|window, _| f32::from(window.viewport_size().height));
-    let end = point(
-        f32::from(brush(0).x) + CARD_BRUSH / 2.,
-        f32::from(brush(0).y),
-    );
-    let (left, top, _) = theme_picker::placed(theme_picker::At::Row(end), false, height);
-    assert_eq!(
-        themes.borrow().last().copied(),
-        Some((left, top)),
-        "not beside the brush"
-    );
-    assert!(library_open(&shell, cx), "the Library closed");
-    assert!(host.shown.borrow().is_empty(), "the brush showed the Space");
-    assert_eq!(renaming_in_card(&shell, cx), None, "the brush renamed");
-}
-
-#[gpui::test]
-fn another_card_s_brush_or_slot_moves_the_picker_and_its_own_closes_it(cx: &mut TestAppContext) {
-    let (icons, themes) = pickers(cx);
-    let (_, cx, _) = library(cx);
-    let dismiss_theme = |cx: &mut VisualTestContext| {
-        cx.update(|_, cx| theme_picker::dismissed(cx));
-        cx.run_until_parked();
-    };
-    click(cx, brush(0));
-    click(cx, brush(1));
-    assert_eq!(
-        themes.borrow().len(),
-        1,
-        "the picker moved before it had closed"
-    );
-    dismiss_theme(cx);
-    assert_eq!(shown(cx), (None, Some(2)));
-    assert_eq!(themes.borrow().len(), 2);
-    dismiss_theme(cx);
-    click(cx, brush(0));
-    assert_eq!(shown(cx), (None, Some(1)));
-    click(cx, brush(0));
-    assert_eq!(
-        themes.borrow().len(),
-        3,
-        "the press on the picker's own brush opened it again"
-    );
-    dismiss_theme(cx);
-    assert_eq!(shown(cx), (None, None));
-    click(cx, slot(0));
-    click(cx, slot(1));
-    cx.update(|_, cx| icon_picker::dismissed(cx));
-    cx.run_until_parked();
-    assert_eq!(shown(cx), (Some(Subject::Space(2)), None));
-    assert_eq!(icons.borrow().len(), 2);
-}
-
-#[gpui::test]
-fn a_card_s_field_stays_lit_while_its_picker_shows_and_escape_then_closes_the_library(
-    cx: &mut TestAppContext,
-) {
-    let _ = pickers(cx);
-    let (shell, cx, _) = library(cx);
-    click(cx, brush(1));
-    move_to(
-        cx,
-        point(px(card_x(1) + CARD_WIDTH / 2.), px(SPACES_INSET + 150.)),
-    );
-    assert_eq!(
-        fields_shown(&shell, cx),
-        (false, true),
-        "the picker's card went to rest"
-    );
-    cx.update(|_, cx| theme_picker::dismissed(cx));
-    cx.run_until_parked();
-    assert_eq!(
-        fields_shown(&shell, cx),
-        (false, false),
-        "the card stayed lit"
-    );
-    assert!(
-        library_open(&shell, cx),
-        "closing the picker closed the Library"
-    );
-    shell.update(cx, |shell, cx| shell.run(Command::Stop, "key", cx));
-    cx.run_until_parked();
-    assert!(!library_open(&shell, cx), "Esc left the Library open");
-}
-
-#[gpui::test]
-fn edit_theme_in_the_command_bar_opens_the_theme_picker(cx: &mut TestAppContext) {
-    let keys = crate::shell::UserKeys::default();
-    let found = crate::shell::find_commands("theme", &keys, |name, _| Some(name));
-    assert_eq!(
-        found.first().map(|row| row.command),
-        Some(Command::EditTheme)
-    );
-    let (_, themes) = pickers(cx);
-    let (shell, cx, _) = library(cx);
-    shell.update(cx, |shell, cx| {
-        shell.run(Command::EditTheme, "command-bar", cx)
-    });
-    let pending = shell.read_with(cx, |shell, _| {
-        shell.picker_pending.map(|(picker, _)| picker)
-    });
-    assert_eq!(pending, Some(Pending::Theme(1)));
-    shell.update(cx, |shell, _| {
-        (shell.library_motion, shell.sidebar_fade) = (None, None)
-    });
-    for _ in 0..4 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-    assert_eq!(shown(cx), (None, Some(1)), "the picker didn't open");
-    let (edge, row) = shell.read_with(cx, |shell, _| (shell.width(), shell.name_row_before));
-    let top = row.map(|row| f32::from(row.top()));
-    let card = themes.borrow().last().map(|&(left, top)| (left, Some(top)));
-    assert_eq!(
-        card,
-        Some((edge + crate::tokens::theme_panel::BESIDE, top)),
-        "not beside the Space's name"
-    );
-}
-
 fn fields_shown(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (bool, bool) {
     shell.read_with(cx, |shell, _| {
         let drawn = shell.fields_drawn.borrow();
@@ -389,12 +186,6 @@ fn a_card_s_field_shows_its_plate_under_the_pointer_or_while_renamed(cx: &mut Te
         fields_shown(&shell, cx),
         (false, true),
         "the pointer on the second's name"
-    );
-    move_to(cx, brush(1));
-    assert_eq!(
-        fields_shown(&shell, cx),
-        (false, true),
-        "the pointer on the second's brush"
     );
     move_to(cx, slot(1));
     assert_eq!(
@@ -444,7 +235,6 @@ fn a_card_s_parts_are_where_they_say_they_are_drawn(cx: &mut TestAppContext) {
             ("field", name(index)),
             ("name", name(index)),
             ("slot", slot(index)),
-            ("brush", brush(index)),
             ("more", point(px(left + CARD_WIDTH - CARD_MORE_X), foot)),
             ("handle", point(px(left + CARD_MORE_X), foot)),
         ];
@@ -502,45 +292,4 @@ fn a_card_s_more_button_opens_its_space_s_menu(cx: &mut TestAppContext) {
         shell.renaming.as_ref().map(|renaming| renaming.naming)
     });
     assert!(matches!(renamed, Some(Naming::Space(2))), "not Work's menu");
-}
-
-#[gpui::test]
-fn a_slot_s_click_leaves_its_card_no_click_for_the_next_release(cx: &mut TestAppContext) {
-    use gpui::{MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput};
-    let _ = pickers(cx);
-    let (shell, cx, host) = library(cx);
-    cx.update(|window, cx| {
-        for at in [slot(1), slot(0)] {
-            let modifiers = Modifiers::none();
-            let events = [
-                PlatformInput::MouseMove(MouseMoveEvent {
-                    position: at,
-                    pressed_button: None,
-                    modifiers,
-                }),
-                PlatformInput::MouseDown(MouseDownEvent {
-                    button: MouseButton::Left,
-                    position: at,
-                    modifiers,
-                    click_count: 1,
-                    first_mouse: false,
-                }),
-                PlatformInput::MouseUp(MouseUpEvent {
-                    button: MouseButton::Left,
-                    position: at,
-                    modifiers,
-                    click_count: 1,
-                }),
-            ];
-            for event in events {
-                window.dispatch_event(event, cx);
-            }
-        }
-    });
-    cx.run_until_parked();
-    assert!(
-        host.shown.borrow().is_empty(),
-        "the first card showed its Space"
-    );
-    assert!(library_open(&shell, cx), "the Library closed");
 }

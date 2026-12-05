@@ -185,25 +185,19 @@ pub fn menus(
         ),
         menu(
             "Spaces",
-            [
-                named(Command::NewSpace),
-                named(Command::EditTheme),
-                named(Command::RenameSpace),
-            ]
-            .into_iter()
-            .chain(bar.profiles.as_ref().map(change_profile))
-            .chain([
-                MenuItem::separator(),
-                named(Command::NextSpace),
-                named(Command::PreviousSpace),
-            ])
-            .chain((!spaces.is_empty()).then(MenuItem::separator))
-            .chain(
-                spaces.iter().enumerate().map(|(index, name)| {
+            [named(Command::NewSpace), named(Command::RenameSpace)]
+                .into_iter()
+                .chain(bar.profiles.as_ref().map(change_profile))
+                .chain([
+                    MenuItem::separator(),
+                    named(Command::NextSpace),
+                    named(Command::PreviousSpace),
+                ])
+                .chain((!spaces.is_empty()).then(MenuItem::separator))
+                .chain(spaces.iter().enumerate().map(|(index, name)| {
                     shell::menu_item(name.clone(), Command::SelectSpace(index))
-                }),
-            )
-            .collect(),
+                }))
+                .collect(),
         ),
         menu(
             "Tabs",

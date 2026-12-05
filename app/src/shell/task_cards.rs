@@ -652,7 +652,6 @@ impl Shell {
             && !self.sidebar_hidden
             && self.sidebar_motion.is_none()
             && self.library.is_none()
-            && self.form().is_none()
     }
 
     pub(super) fn shown_card(&self) -> Option<StripStop> {

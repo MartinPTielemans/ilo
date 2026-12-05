@@ -14,8 +14,8 @@ use gpui::{
 use std::f32::consts::FRAC_PI_2;
 
 use crate::{
+    card_outline,
     dismissal::{self, By, Why},
-    icon_picker,
     motion::{self, SMALL},
     palette::{self, Float, Palette},
     passwords::{self, Login},
@@ -2353,12 +2353,12 @@ impl Render for SiteControls {
             |_, _, _| {},
             move |bounds, _, window, _| {
                 let mut fill = PathBuilder::fill();
-                icon_picker::outline(&mut fill, bounds.origin, &shape, 0.);
+                card_outline::outline(&mut fill, bounds.origin, &shape, 0.);
                 if let Ok(path) = fill.build() {
                     window.paint_path(path, overlay);
                 }
                 let mut edge = PathBuilder::stroke(px(1.));
-                icon_picker::outline(&mut edge, bounds.origin, &shape, 0.5);
+                card_outline::outline(&mut edge, bounds.origin, &shape, 0.5);
                 if let Ok(path) = edge.build() {
                     window.paint_path(path, rim);
                 }

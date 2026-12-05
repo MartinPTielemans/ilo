@@ -433,7 +433,6 @@ fn command_glyph(command: shell::Command) -> &'static str {
             "icons/puzzle.svg"
         }
         Command::RenameSpace | Command::RenameTab => "icons/pencil.svg",
-        Command::EditTheme => "icons/palette.svg",
         Command::ExportSpace => "icons/file.svg",
         Command::NextTab => "icons/arrow-down.svg",
         Command::PreviousTab => "icons/arrow-up.svg",

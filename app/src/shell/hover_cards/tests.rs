@@ -1,17 +1,15 @@
 use std::rc::Rc;
 
 use gpui::{
-    Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase,
+    Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext,
     VisualTestContext, point, px,
 };
 
 use crate::{
     hover_card::{Action, Event, Opening},
-    icon_picker::{self, Picked, Recents, Subject},
     recent::{self, Answer, List, Recent, Row as RecentRow},
     shell::hover_cards::PICTURE_HIDDEN,
     shell::{Folders, Page, Row, Shell, recorder::Recorder},
-    theme_picker,
 };
 
 fn with_tabs(
@@ -242,91 +240,6 @@ fn a_tab_s_new_name_goes_to_its_card(cx: &mut TestAppContext) {
     };
     assert_eq!(told(cx, "Weather"), ["card changed 3 Weather"]);
     assert!(told(cx, "Weather").is_empty());
-}
-
-struct NoWhere;
-
-impl theme_picker::Host for NoWhere {
-    fn show(&self, _: u64, _: f32, _: f32, _: &[(f32, f32, f32)]) {}
-
-    fn hide(&self) {}
-
-    fn detent(&self) {}
-}
-
-impl icon_picker::Host for NoWhere {
-    fn show(&self, _: u64, _: f32, _: f32) {}
-
-    fn hide(&self) {}
-
-    fn keep_recents(&self, _: &str) {}
-}
-
-#[gpui::test]
-fn a_picker_closes_the_card(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        theme_picker::open(Rc::new(NoWhere), cx);
-        icon_picker::open(Rc::new(NoWhere), Recents::default(), cx);
-    });
-    let (shell, cx, host) = with_tabs(cx);
-    let rests = |cx: &mut VisualTestContext, tab: u64| {
-        shell.update(cx, |shell, cx| shell.hover_card(Row::Tab(tab), true, cx));
-        host.take().iter().any(|call| call.starts_with("card rest"))
-    };
-    rest_on(&shell, cx, &host, 3);
-    let at = theme_picker::At::Row(point(200., 100.));
-    shell.update(cx, |shell, cx| shell.show_theme_picker(1, at, false, cx));
-    assert!(host.take().contains(&"card close".to_string()));
-    assert!(!rests(cx, 4), "the theme picker shows");
-    cx.update(|_, cx| theme_picker::dismissed(cx));
-    assert!(rests(cx, 4), "the theme picker closed");
-
-    shell.update(cx, |_, cx| {
-        let picked: Picked = Rc::new(|_, _| {});
-        icon_picker::show(1, Subject::Tab(3), "".into(), point(0., 0.), picked, cx);
-    });
-    assert!(!rests(cx, 4), "the icon picker shows");
-    cx.update(|_, cx| icon_picker::dismissed(cx));
-    assert!(rests(cx, 4), "the icon picker closed");
-}
-
-#[gpui::test]
-fn a_swipe_keeps_the_colour_typed_in_the_theme_picker(cx: &mut TestAppContext) {
-    cx.update(|cx| theme_picker::open(Rc::new(NoWhere), cx));
-    let (shell, cx, host) = with_tabs(cx);
-    shell.update(cx, |shell, cx| {
-        let space = (
-            1,
-            "Work".into(),
-            Some(0x5fa9e8),
-            1,
-            "".into(),
-            "".into(),
-            "".into(),
-        );
-        shell.set_spaces(vec![space], cx);
-        let at = theme_picker::At::Row(point(200., 100.));
-        shell.show_theme_picker(1, at, false, cx);
-    });
-    cx.run_until_parked();
-    theme_picker::type_value_for_test("e5605f", &mut cx.cx);
-    host.take_edits();
-    let across = |touch_phase, x: f32| ScrollEvent {
-        position: point(px(60.), px(300.)),
-        delta: ScrollDelta::Pixels(point(px(x), px(0.))),
-        touch_phase,
-        ..Default::default()
-    };
-    cx.simulate_event(across(TouchPhase::Started, 0.));
-    cx.simulate_event(across(TouchPhase::Moved, 40.));
-    cx.run_until_parked();
-    let open = cx.update(|_, cx| theme_picker::open_for(cx));
-    assert_eq!(open, None, "the swipe left the picker open");
-    let edits = host.take_edits();
-    let kept = format!("color 1 Some({})", 0xe5605f);
-    assert!(edits.contains(&kept), "{edits:?}");
-    cx.simulate_event(across(TouchPhase::Ended, 0.));
-    cx.run_until_parked();
 }
 
 #[gpui::test]

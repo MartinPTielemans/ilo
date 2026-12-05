@@ -227,7 +227,7 @@ impl Shell {
 
     fn escape_drm_note(&mut self, cx: &mut Context<Self>) -> bool {
         let shown = !self.sidebar_hidden || self.revealed;
-        let in_front = shown && self.library.is_none() && self.form().is_none();
+        let in_front = shown && self.library.is_none();
         if !in_front || self.drm_note().is_none() {
             return false;
         }

@@ -375,8 +375,7 @@ impl Shell {
     fn space_items(&self, space: u64, new_folder: bool, cx: &App) -> Vec<(MenuEntry, MenuAction)> {
         let entry = self.spaces.iter().find(|each| each.id == space);
         let icon = entry.is_some_and(|each| has_glyph(&each.icon));
-        let theme = entry.is_some_and(|each| each.color.is_some() || each.theme.is_some());
-        let mut items = space_menu_head(space, icon, theme);
+        let mut items = space_menu_head(space, icon);
         if space == self.space && self.lone_unnamed() {
             let kept = self.lone_header;
             let title = if kept {
@@ -711,12 +710,6 @@ impl Shell {
     fn new_profile(&mut self, space: u64, cx: &mut Context<Self>) {
         let names: Vec<SharedString> = self.profiles.iter().map(|(_, name)| name.clone()).collect();
         let numbered = new_profile_name(&names);
-        if self.form().is_some_and(|form| form.space == space) {
-            if let Some(profile) = self.make_profile(space, &numbered, cx) {
-                self.name_profile(profile, numbered.into(), cx);
-            }
-            return;
-        }
         let question = Question {
             choice: None,
             icon: None,
@@ -846,11 +839,6 @@ impl Shell {
                 ),
             );
         }
-        items.push((
-            MenuEntry::new("Change Icon…", true),
-            "change-icon",
-            Box::new(move |shell, cx| shell.change_icon(tab, cx)),
-        ));
         if has_icon(&page.icon) {
             items.push(remove_icon(tab));
         }
@@ -950,14 +938,7 @@ impl Shell {
             ];
         }
         let links = !self.folder_links(folder).is_empty();
-        let mut items: Vec<NamedItem> = vec![
-            rename,
-            (
-                MenuEntry::new("Change Icon…", true),
-                "change-folder-icon",
-                Box::new(move |shell, cx| shell.change_folder_icon(folder, cx)),
-            ),
-        ];
+        let mut items: Vec<NamedItem> = vec![rename];
         if has_icon(&self.folder_icon(folder)) {
             items.push((
                 MenuEntry::new("Remove Icon", true),
@@ -1099,11 +1080,6 @@ impl Shell {
             "rename-tab",
             Box::new(move |shell, cx| shell.rename_tab(tab, cx)),
         ));
-        items.push((
-            MenuEntry::new("Change Icon…", true),
-            "change-icon",
-            Box::new(move |shell, cx| shell.change_icon(tab, cx)),
-        ));
         if !page.icon.is_empty() {
             items.push(remove_icon(tab));
         }
@@ -1209,11 +1185,6 @@ impl Shell {
         ];
         self.push_share(&mut items, tab, &link, position, None);
         items.push(inert_named(MenuEntry::line()));
-        items.push((
-            MenuEntry::new("Change Icon…", true),
-            "change-icon",
-            Box::new(move |shell, cx| shell.change_icon(tab, cx)),
-        ));
         if has_icon(&page.icon) {
             items.push(remove_icon(tab));
         }
@@ -1351,11 +1322,6 @@ impl Shell {
             self.push_pane(&mut items, keys, pane, pinned, position);
         }
         items.push(inert_named(MenuEntry::line()));
-        items.push((
-            MenuEntry::new("Change Icon…", true),
-            "change-icon",
-            Box::new(move |shell, cx| shell.change_icon(tab, cx)),
-        ));
         if has_icon(&self.page(tab).icon) {
             items.push(remove_icon(tab));
         }
@@ -1787,11 +1753,8 @@ pub(super) fn folder_paths(space: &super::Space) -> Vec<(u64, String)> {
     folders.map(|&folder| (folder, path(folder))).collect()
 }
 
-fn space_menu_head(space: u64, has_icon: bool, has_theme: bool) -> Vec<(MenuEntry, MenuAction)> {
-    let mut items: Vec<(MenuEntry, MenuAction)> = vec![(
-        MenuEntry::new("Change Space Icon…", true),
-        Box::new(move |shell, cx| shell.change_space_icon(space, cx)),
-    )];
+fn space_menu_head(space: u64, has_icon: bool) -> Vec<(MenuEntry, MenuAction)> {
+    let mut items: Vec<(MenuEntry, MenuAction)> = Vec::new();
     if has_icon {
         items.push((
             MenuEntry::new("Remove Icon", true),
@@ -1804,16 +1767,6 @@ fn space_menu_head(space: u64, has_icon: bool, has_theme: bool) -> Vec<(MenuEntr
         MenuEntry::new("Rename Space…", true),
         Box::new(move |shell, cx| shell.rename_space(space, cx)),
     ));
-    items.push((
-        MenuEntry::new("Edit Theme Color…", true),
-        Box::new(move |shell, cx| shell.edit_space_theme(space, cx)),
-    ));
-    if has_theme {
-        items.push((
-            MenuEntry::new("Remove Theme Color", true),
-            Box::new(move |shell, cx| shell.remove_space_theme(space, cx)),
-        ));
-    }
     items
 }
 
@@ -1990,8 +1943,8 @@ mod tests {
         }
     }
 
-    fn titles(has_icon: bool, has_theme: bool) -> Vec<String> {
-        let items = space_menu_head(1, has_icon, has_theme);
+    fn titles(has_icon: bool) -> Vec<String> {
+        let items = space_menu_head(1, has_icon);
         items
             .into_iter()
             .map(|(entry, _)| entry.title.to_string())
@@ -2000,15 +1953,8 @@ mod tests {
 
     #[test]
     fn remove_icon_is_offered_once_the_space_has_one() {
-        let (icon, name, theme) = ("Change Space Icon…", "Rename Space…", "Edit Theme Color…");
-        assert_eq!(titles(false, false), [icon, name, theme]);
-        assert_eq!(titles(true, false), [icon, "Remove Icon", name, theme]);
-    }
-
-    #[test]
-    fn remove_theme_color_is_offered_once_the_space_has_one() {
-        let titles = titles(false, true);
-        assert_eq!(titles[2..], ["Edit Theme Color…", "Remove Theme Color"]);
+        assert_eq!(titles(false), ["Rename Space…"]);
+        assert_eq!(titles(true), ["Remove Icon", "Rename Space…"]);
     }
 
     #[test]
@@ -2072,7 +2018,6 @@ mod tests {
                 "Copy Link",
                 "Share › Mail",
                 "Share › Messages",
-                "Change Icon…",
                 "Rename…",
                 "Mute (disabled)",
                 "New Boost…",
@@ -2168,7 +2113,7 @@ mod tests {
                     Ten › Archive Item, \
                     Eleven › Separate from Split View, Eleven › Mute, Eleven › Copy Link, \
                     Eleven › Archive Item, \
-                    Change Icon…, Rename…, Duplicate, Move to › Work (checked), \
+                    Rename…, Duplicate, Move to › Work (checked), \
                     Move to › New Space…, Archive Item, Archive Tabs Below";
         assert!(menu(cx, 10).contains(arcs), "{}", menu(cx, 10));
         assert!(
@@ -2392,7 +2337,7 @@ mod tests {
         let link = page("https://example.com/", false, false);
         shell.update(cx, |shell, cx| shell.set_page(10, link, cx));
         let menu = tab_menu(&shell, &host, cx, 10);
-        assert_eq!(menu[..3], ["Copy Link", "Share…", "Change Icon…"]);
+        assert_eq!(menu[..3], ["Copy Link", "Share…", "Rename…"]);
         let title = shell.read_with(cx, |shell, _| shell.title(10));
         host.take();
         cx.update(|cx| host.choose("Share…", cx));
@@ -2414,18 +2359,14 @@ mod tests {
         let menu = tab_menu(&shell, &host, cx, 20);
         let head = [
             "Rename Folder",
-            "Change Icon…",
             "Duplicate",
             "Move to Space (disabled)",
             "Copy All Links (disabled)",
         ];
-        assert_eq!(menu[..5], head, "{menu:?}");
+        assert_eq!(menu[..4], head, "{menu:?}");
         assert_eq!(menu.last().unwrap(), "Delete Folder");
         let menu = tab_menu(&shell, &host, cx, 22);
-        assert_eq!(
-            menu[..4],
-            ["Rename Folder", "Change Icon…", "Remove Icon", "Duplicate"]
-        );
+        assert_eq!(menu[..3], ["Rename Folder", "Remove Icon", "Duplicate"]);
         host.take();
         host.take_edits();
         cx.update(|cx| host.choose("Remove Icon", cx));
@@ -2763,7 +2704,7 @@ mod tests {
         let link = page("https://example.com/", false, false);
         shell.update(cx, |shell, cx| shell.set_page(10, link, cx));
         let menu = tab_menu(&shell, &host, cx, 10);
-        assert_eq!(menu[..2], ["Copy Link", "Change Icon…"]);
+        assert_eq!(menu[..2], ["Copy Link", "Rename…"]);
         assert!(!menu.iter().any(|item| item.starts_with("Share")));
     }
 
@@ -2793,7 +2734,6 @@ mod tests {
                 "Pinned URL › Replace Pinned URL with Current (disabled)",
                 "Pinned URL › Edit…",
                 "Rename Tab",
-                "Change Icon…",
                 "Duplicate Tab",
                 "Add to Folder › New Folder",
                 "Move to Space (disabled)",
@@ -2877,7 +2817,6 @@ mod tests {
             menu[..2],
             ["Back to Favorite URL", "Replace Favorite URL with Current"]
         );
-        assert!(menu.contains(&"Change Icon…".to_string()), "{menu:?}");
         cx.update(|cx| host.choose("Replace Favorite URL with Current", cx));
         assert_eq!(host.take_edits(), ["pinned url 20 https://away.test/"]);
     }

@@ -7,7 +7,6 @@ use gpui::{
 
 use super::return_mark::{Bitmap, Source};
 use crate::elevation::Level;
-use crate::icon_picker::Subject;
 use crate::tooltip::{self, Anchor, Tip};
 
 use super::{
@@ -420,7 +419,6 @@ impl Shell {
             .relative()
             .on_click(cx.listener(move |shell, _, _, cx| shell.clicked_tile(tab, cx)))
             .children(shown)
-            .children(self.drawn_for_picker(Subject::Tab(tab)))
             .child(icon)
             .when(selected && developer, |tile| {
                 tile.child(self.logged_developer_outline(tab, TILE_RADIUS))

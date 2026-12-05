@@ -110,7 +110,6 @@ impl Command {
             AddExtension => &["Add Extension…"],
             NewSpace => &["New Space…"],
             RenameSpace => &["Rename Space"],
-            EditTheme => &["Edit Theme…"],
             ExportSpace => &["Export Space as Markdown…"],
             ChangeProfile(None) => &["New Profile"],
             ChangeProfile(Some(_)) => &[],

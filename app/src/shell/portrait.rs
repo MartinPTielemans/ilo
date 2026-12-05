@@ -87,9 +87,7 @@ impl Shell {
         let palette = &self.palette;
         let name = background.name();
         let (fill, label) = match background {
-            Background::Colour(colour) => {
-                (rgb(colour).into(), crate::theme_picker::swatch_name(colour))
-            }
+            Background::Colour(colour) => (rgb(colour).into(), swatch_name(colour)),
             Background::White => (gpui::white(), "White"),
             Background::Desktop => (palette.plate(URL_FIELD), "Desktop Picture"),
         };
@@ -191,6 +189,37 @@ impl Shell {
                 )
                 .child(close),
         )
+    }
+}
+
+fn swatch_name(color: u32) -> &'static str {
+    let [r, g, b] = [16, 8, 0].map(|shift| ((color >> shift) & 0xff) as f32 / 255.);
+    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+    let chroma = max - min;
+    let hue = match () {
+        _ if chroma == 0. => 0.,
+        _ if max == r => 60. * ((g - b) / chroma).rem_euclid(6.),
+        _ if max == g => 60. * ((b - r) / chroma + 2.),
+        _ => 60. * ((r - g) / chroma + 4.),
+    };
+    let lightness = (max + min) / 2.;
+    if chroma < 0.14 {
+        return match () {
+            _ if lightness > 0.85 => "White",
+            _ if lightness < 0.15 => "Black",
+            _ if chroma > 0.05 && (200. ..260.).contains(&hue) => "Slate",
+            _ => "Gray",
+        };
+    }
+    match hue {
+        hue if !(15. ..345.).contains(&hue) => "Red",
+        hue if hue < 45. => "Orange",
+        hue if hue < 70. => "Yellow",
+        hue if hue < 170. => "Green",
+        hue if hue < 200. => "Teal",
+        hue if hue < 260. => "Blue",
+        hue if hue < 320. => "Purple",
+        _ => "Pink",
     }
 }
 

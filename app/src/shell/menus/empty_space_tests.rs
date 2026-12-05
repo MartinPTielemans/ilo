@@ -78,9 +78,7 @@ fn space_one_menu(menu: &[String]) -> bool {
         "New Tab",
         "New Folder…",
         "—",
-        "Change Space Icon…",
         "Rename Space…",
-        "Edit Theme Color…",
         "Set Profile",
     ];
     menu.starts_with(&head.map(String::from))
@@ -174,7 +172,7 @@ fn an_empty_spaces_empty_space_shows_its_menu(cx: &mut TestAppContext) {
     assert_eq!(menus.len(), 1, "{menus:?}");
     assert_eq!(
         menus[0][..4],
-        ["New Tab", "New Folder…", "—", "Change Space Icon…"]
+        ["New Tab", "New Folder…", "—", "Rename Space…"]
     );
     assert!(
         host.menus.borrow()[0]
@@ -213,7 +211,7 @@ fn a_right_click_mid_swipe_is_for_the_space_under_the_pointer(cx: &mut TestAppCo
     assert_eq!(menus.len(), 1, "{menus:?}");
     assert_eq!(
         menus[0][..4],
-        ["New Tab", "New Folder…", "—", "Change Space Icon…"]
+        ["New Tab", "New Folder…", "—", "Rename Space…"]
     );
     assert_eq!(new_tab(cx, &host), [2], "New Tab went to the Space beside");
 
@@ -248,7 +246,7 @@ fn a_right_click_mid_swipe_is_for_the_space_under_the_pointer(cx: &mut TestAppCo
     assert_eq!(menus.len(), 1, "a right-click mid-slide: {menus:?}");
     assert_eq!(
         menus[0][..4],
-        ["New Tab", "New Folder…", "—", "Change Space Icon…"]
+        ["New Tab", "New Folder…", "—", "Rename Space…"]
     );
     assert!(
         new_tab(cx, &host).is_empty(),
@@ -267,7 +265,7 @@ fn rows_keep_their_own_menus(cx: &mut TestAppContext) {
     let name = shell.read_with(cx, |shell, _| shell.drawn_list_top() + NAME_HEIGHT / 2.);
     let menus = right_click(cx, &host, (60., name));
     assert_eq!(menus.len(), 1, "{menus:?}");
-    assert_eq!(menus[0][0], "Change Space Icon…", "{menus:?}");
+    assert_eq!(menus[0][0], "Rename Space…", "{menus:?}");
 
     let (x, top) = at_slot(&shell, cx, Slot::NewTab, 100.);
     assert!(right_click(cx, &host, (x, top + ROW_PITCH / 2.)).is_empty());

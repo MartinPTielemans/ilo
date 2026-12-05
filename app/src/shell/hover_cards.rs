@@ -8,7 +8,6 @@ use crate::folder_preview::{self, Ask, Item};
 use crate::hover_card::{Action, Anchor, Card, Event, Hover, Icon, Opening, Rest};
 use crate::recent::{self, Answer};
 use crate::space_icon::has_icon;
-use crate::{icon_picker, theme_picker};
 
 use super::recent_downloads::{age, now};
 use super::{PLATE_INSET, PaneList, REVEAL_INSET, Row, Shell, host};
@@ -22,9 +21,7 @@ impl Shell {
         if !hovered {
             return self.browser.hover_card(Hover::Left(tab), cx);
         }
-        let picker = theme_picker::is_open(cx)
-            || icon_picker::is_open(cx)
-            || crate::boost_editor::is_open(cx);
+        let picker = crate::boost_editor::is_open(cx);
         let naming = self.renaming.is_some();
         let busy = self.dragging().is_some() || self.menu_row.is_some() || naming || picker;
         let Some(card) = self.card(tab).filter(|_| !busy) else {
@@ -388,11 +385,7 @@ impl Shell {
     pub(super) fn leave_popovers(&self, cx: &mut App) {
         self.end_hovers(cx);
         crate::menu::dismissed(cx);
-        crate::icon_picker::leave(cx);
-        cx.defer(|cx| {
-            crate::theme_picker::leave(cx);
-            crate::boost_editor::leave(cx);
-        });
+        cx.defer(|cx| crate::boost_editor::leave(cx));
         crate::site_controls::dismissed(cx);
     }
 

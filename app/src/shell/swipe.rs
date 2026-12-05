@@ -1,8 +1,6 @@
 use std::collections::VecDeque;
 use std::time::Instant;
 
-use crate::dismissal::{By, Close, Why};
-
 use gpui::{
     Context, DispatchPhase, Point, ScrollDelta, ScrollEvent, TouchPhase, Window, canvas, div,
     prelude::*, px,
@@ -114,13 +112,11 @@ impl Shell {
     }
 
     fn beside(&self, space: u64, x: f32) -> Option<u64> {
-        let form = self.form.as_ref().map(|form| (form.space, form.from));
-        beside(&self.spaces, form, space, x)
+        beside(&self.spaces, space, x)
     }
 
     fn nearest(&self, from: u64, x: f32) -> Option<u64> {
-        let form = self.form.as_ref().map(|form| (form.space, form.from));
-        nearest(&self.spaces, form, from, x, self.width())
+        nearest(&self.spaces, from, x, self.width())
     }
 
     pub fn preview_fingers(
@@ -151,8 +147,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let form_hidden = self.form.is_some() && self.form().is_none();
-        if form_hidden || self.renaming.is_some() || self.drag.is_some() {
+        if self.renaming.is_some() || self.drag.is_some() {
             return false;
         }
         let delta = match event.delta {
@@ -252,7 +247,7 @@ impl Shell {
         across
     }
 
-    fn release(&mut self, now: Instant, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    fn release(&mut self, now: Instant, _window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(swipe) = self.swipe.take().filter(|swipe| swipe.across == Some(true)) else {
             return false;
         };
@@ -288,22 +283,17 @@ impl Shell {
             x - toward.signum() * self.width()
         };
         let velocity = if velocity * from < 0. { velocity } else { 0. };
-        let cancel = space != swipe.from && self.form().is_some();
-        let beside = cancel.then_some(swipe.from);
         let start = crate::motion::start_at(cx.background_executor().now(), cx);
         self.settle = Some(Settle {
             space,
-            beside,
+            beside: None,
             from,
             velocity,
             start,
             clock: cx.background_executor().clone(),
             next_door: false,
         });
-        if cancel {
-            let close = Close::new(Why::FocusLeft, By::Pointer);
-            self.form_going = self.close_form(close, window, cx);
-        } else if space != self.space {
+        if space != self.space {
             log!("browser: command select-space via swipe");
             self.swept_to = Some(space);
             self.show_space(space, cx);
@@ -357,7 +347,7 @@ impl Shell {
         true
     }
 
-    fn page_step(&mut self, back: bool, via: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn page_step(&mut self, back: bool, via: &str, _window: &mut Window, cx: &mut Context<Self>) {
         self.leave_popovers(cx);
         let library = back && (self.library_open || self.library_beside(self.space));
         if library != self.library_open {
@@ -371,10 +361,6 @@ impl Shell {
                 self.nearest(self.space, if back { 1. } else { -1. } * self.width())
             && space != self.space
         {
-            if self.form().is_some() {
-                self.cancel_space(Close::new(Why::FocusLeft, By::Pointer), window, cx);
-                return;
-            }
             log!("browser: command select-space via {via}");
             self.show_space(space, cx);
         }
@@ -507,11 +493,7 @@ impl EdgeLine {
     }
 }
 
-fn beside(spaces: &[Space], form: Option<(u64, u64)>, space: u64, x: f32) -> Option<u64> {
-    if let Some((_, from)) = form.filter(|&(form, _)| form == space) {
-        let made_from = spaces.iter().any(|other| other.id == from);
-        return (x > 0. && made_from).then_some(from);
-    }
+fn beside(spaces: &[Space], space: u64, x: f32) -> Option<u64> {
     let index = spaces.iter().position(|other| other.id == space)?;
     let index = if x > 0. {
         index.checked_sub(1)?
@@ -521,16 +503,10 @@ fn beside(spaces: &[Space], form: Option<(u64, u64)>, space: u64, x: f32) -> Opt
     spaces.get(index).map(|other| other.id)
 }
 
-fn nearest(
-    spaces: &[Space],
-    form: Option<(u64, u64)>,
-    from: u64,
-    x: f32,
-    width: f32,
-) -> Option<u64> {
+fn nearest(spaces: &[Space], from: u64, x: f32, width: f32) -> Option<u64> {
     spaces.iter().find(|space| space.id == from)?;
     match (x / width).abs() >= 0.5 {
-        true => beside(spaces, form, from, x).or(Some(from)),
+        true => beside(spaces, from, x).or(Some(from)),
         false => Some(from),
     }
 }
@@ -570,17 +546,16 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use gpui::{
-        AppContext, Bounds, Context, Entity, Modifiers, Pixels, ScrollDelta, ScrollEvent,
-        TestAppContext, TouchPhase, VisualTestContext, Window, point, px,
+        Bounds, Context, Entity, Modifiers, Pixels, ScrollDelta, ScrollEvent, TestAppContext,
+        TouchPhase, VisualTestContext, Window, point, px,
     };
 
     use super::{heading, nearest};
     use crate::shell::sidebar::mirrored;
     use crate::shell::{
-        Folders, PLATE_INSET, SWIPE_TRACKING, Shell, SidebarRight, Space, SpaceForm,
-        WindowButtonGeometry, recorder::Recorder,
+        Folders, PLATE_INSET, SWIPE_TRACKING, Shell, SidebarRight, Space, WindowButtonGeometry,
+        recorder::Recorder,
     };
-    use crate::text_input::TextInput;
     use crate::tokens::shell::FOOT_GLYPH;
     use crate::tokens::shell::library::COLUMN_WIDTH;
 
@@ -590,7 +565,6 @@ mod tests {
             name: format!("Space {id}").into(),
             color: None,
             theme: None,
-            transparency: None,
             icon: Default::default(),
             profile: 0,
             agent: Default::default(),
@@ -608,22 +582,7 @@ mod tests {
 
     fn lands(from: u64, x: f32, velocity: f32) -> Option<u64> {
         let spaces = spaces(&[1, 2, 3, 4]);
-        nearest(
-            &spaces,
-            Some((4, 1)),
-            from,
-            heading(x, velocity, 200.),
-            200.,
-        )
-    }
-
-    #[test]
-    fn a_swipe_back_off_the_form_lands_where_it_was_made() {
-        assert_eq!(lands(4, 120., 0.), Some(1));
-        assert_eq!(lands(4, 20., 300.), Some(1));
-        assert_eq!(lands(4, 60., 0.), Some(4));
-        assert_eq!(lands(4, -30., -300.), Some(4));
-        assert_eq!(lands(4, 120., -300.), Some(4));
+        nearest(&spaces, from, heading(x, velocity, 200.), 200.)
     }
 
     #[test]
@@ -1202,78 +1161,6 @@ mod tests {
             assert_eq!(shell.pages(), [(1, 0.)]);
         });
         assert_eq!(*host.shown.borrow(), [1]);
-    }
-
-    #[gpui::test]
-    fn the_url_field_and_favorites_come_back_with_the_rows_off_the_form(cx: &mut TestAppContext) {
-        let host = Rc::new(Recorder::default());
-        let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(host.clone(), cx));
-        shell.update(cx, |shell, cx| {
-            let space = |id: u64| {
-                (
-                    id,
-                    format!("Space {id}").into(),
-                    None,
-                    1,
-                    "".into(),
-                    "".into(),
-                    "".into(),
-                )
-            };
-            shell.set_spaces((1..=4).map(space).collect(), cx);
-            shell.set_space(4, cx);
-            let name = cx.new(|cx| TextInput::new("Space name", cx));
-            shell.form = Some(SpaceForm {
-                space: 4,
-                from: 3,
-                name,
-                tab: None,
-            });
-            shell.set_favorites(vec![(10, 1)], cx);
-        });
-        cx.run_until_parked();
-        let rest = shell.read_with(cx, |shell, _| shell.drawn_tiles()[&10]);
-        let tile = |shell: &Shell| shell.tip_frames.borrow().get(&10).copied();
-        assert!(
-            shell.read_with(cx, |shell, _| tile(shell).is_none()),
-            "the form left a tile up"
-        );
-
-        shell.update_in(cx, |shell, window, cx| {
-            let way = 0.7 * shell.width();
-            fingers(shell, way, false, window, cx);
-        });
-        cx.run_until_parked();
-        let (tile_at, page) = shell.read_with(cx, |shell, _| {
-            let page = shell.pages().into_iter().find(|&(space, _)| space == 3);
-            (tile(shell), page.expect("no page of the Space beside").1)
-        });
-        assert!(page < 0., "the Space's page isn't coming in from the left");
-        let tile_at = tile_at.expect("no tile while the form pages back");
-        let centre = rest[0] + rest[2] / 2. + page;
-        let at = f32::from(tile_at.center().x);
-        assert!((at - centre).abs() < 0.5, "the tile isn't with the rows");
-        cx.simulate_click(point(px(100.), px(64.)), Modifiers::none());
-        assert!(
-            cx.update(|window, cx| shell.read(cx).field_asked(window, cx)),
-            "the URL field wasn't drawn"
-        );
-
-        shell.update_in(cx, |shell, window, cx| {
-            let way = 0.7 * shell.width();
-            fingers(shell, way, true, window, cx);
-            shell.tip_frames.borrow_mut().clear();
-            assert!(
-                shell.form_going.is_some(),
-                "the swipe didn't cancel the form"
-            );
-            cx.notify();
-        });
-        cx.run_until_parked();
-        let tile_at = shell.read_with(cx, |shell, _| tile(shell));
-        let tile_at = tile_at.expect("no tile while the cancelled form goes out");
-        let at = f32::from(tile_at.center().x);
-        assert!(at < rest[0] + rest[2] / 2., "the tile isn't coming in");
     }
 
     #[gpui::test]

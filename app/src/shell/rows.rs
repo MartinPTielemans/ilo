@@ -11,17 +11,16 @@ use super::noted::noted;
 use super::{
     BREATH, BREATH_LOW, CHOSEN, CLEAR_HOVERED, CLOSE_GLYPH, CLOSE_HOVERED, CLOSE_RIGHT, CLOSE_SIZE,
     CancelName, Closing, Command, Curve, EMOJI_SIZE, FAVICON_DRAWN, FAVICON_SIZE, FAVICON_X,
-    FOLDER_INDENT, FORM_TEXT, KeepName, LOADING_SIZE, NAME_HEIGHT, NAV, NAV_HOVERED, NAV_RADIUS,
-    Naming, PINNED_CARET, PINNED_CARET_GAP, PINNED_CARET_PLATE, PINNED_TURN, PLATE_HEIGHT,
-    PLATE_INSET, PLATE_RADIUS, Page, Pending, REMOVE_GLYPH, ROW_HEIGHT, ROW_PITCH, Row, SECONDARY,
-    SEGMENT_END, SEGMENT_FAVICON_X, SEGMENT_LINE, SEGMENT_TITLE_GAP, SELECTED_UNHOVER,
-    SLEEPING_FAVICON, SPACE_DONE_HEIGHT, SPACE_DONE_WIDTH, SPACE_ICON_PLATE, SPACE_MORE,
-    SPACE_MORE_INSET, SPACE_NAME, SPEAKER_DRAWN, SPEAKER_GAP, SPEAKER_SIZE, STATUS_DOT,
-    STATUS_LOADING, Shell, Slot, Swapped, TITLE_END_INSET, TODAY_GAP, URL_BUTTON_GLYPH,
-    clear_label, cubic_bezier, developer_outline, favicon, favicon_source, folder_icon, host,
-    icon_placeholder, icon_slot, name_box, new_tab_label, plate, row_box, row_spring,
-    scaled::scaled_from_middle, selected_plate, space_icon, split_plate, swap::folder_glyph, title,
-    today_line,
+    FOLDER_INDENT, FORM_TEXT, KeepName, LOADING_SIZE, NAME_HEIGHT, NAV, NAV_RADIUS, Naming,
+    PINNED_CARET, PINNED_CARET_GAP, PINNED_CARET_PLATE, PINNED_TURN, PLATE_HEIGHT, PLATE_INSET,
+    PLATE_RADIUS, Page, REMOVE_GLYPH, ROW_HEIGHT, ROW_PITCH, Row, SECONDARY, SEGMENT_END,
+    SEGMENT_FAVICON_X, SEGMENT_LINE, SEGMENT_TITLE_GAP, SELECTED_UNHOVER, SLEEPING_FAVICON,
+    SPACE_DONE_HEIGHT, SPACE_DONE_WIDTH, SPACE_MORE, SPACE_MORE_INSET, SPACE_NAME, SPEAKER_DRAWN,
+    SPEAKER_GAP, SPEAKER_SIZE, STATUS_DOT, STATUS_LOADING, Shell, Slot, Swapped, TITLE_END_INSET,
+    TODAY_GAP, URL_BUTTON_GLYPH, clear_label, cubic_bezier, developer_outline, favicon,
+    favicon_source, folder_icon, host, icon_slot, name_box, new_tab_label, plate, row_box,
+    row_spring, scaled::scaled_from_middle, selected_plate, space_icon, split_plate,
+    swap::folder_glyph, title, today_line,
 };
 use super::{PaneList, Space};
 use super::{
@@ -34,7 +33,6 @@ use super::{
 use crate::palette::Tone;
 use crate::tokens::shell::{LIGHT_SEGMENT_RULE, SEGMENT_RULE};
 use crate::{
-    icon_picker::{self, Subject},
     palette::Palette,
     settings_rows::drawn_of,
     space_icon::{has_glyph, has_icon},
@@ -554,9 +552,7 @@ impl Shell {
                 )
                 .into_any_element(),
         };
-        let plate = plate(icon, label)
-            .child(self.framed(folder, 0.))
-            .children(self.drawn_for_picker(Subject::Folder(folder)));
+        let plate = plate(icon, label).child(self.framed(folder, 0.));
         self.row(Row::Tab(folder), plate, ghost, RowShape::Folder, cx)
             .when(!renaming, |row| {
                 row.on_mouse_down(
@@ -860,7 +856,7 @@ impl Shell {
     }
 
     pub(super) fn press_at_rest(&mut self, event: &MouseDownEvent, cx: &mut Context<Self>) -> bool {
-        let busy = self.swipe.is_some() || self.form().is_some() || self.renaming.is_some();
+        let busy = self.swipe.is_some() || self.renaming.is_some();
         if busy || self.dragging().is_some() || (self.settle.is_some() && self.drag.is_some()) {
             return false;
         }
@@ -1111,18 +1107,6 @@ impl Shell {
             )
     }
 
-    pub(super) fn drawn_for_picker(&self, subject: Subject) -> Option<impl IntoElement + use<>> {
-        let pending = Some(Pending::Icon(subject));
-        (self.picker_pending.map(|(picker, _)| picker) == pending).then(|| {
-            let drawn = self.tab_row_drawn.clone();
-            canvas(move |bounds, _, _| drawn.set(Some(bounds)), |_, _, _, _| {})
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-        })
-    }
-
     fn split_row(
         &self,
         panes: PaneList<u64>,
@@ -1204,10 +1188,7 @@ impl Shell {
             }
         };
         let renaming = renaming.is_some();
-        let bounds = self.drawn_for_picker(Subject::Tab(first));
-        let row = self
-            .row(Row::Tab(first), content, ghost, shape, cx)
-            .children(bounds);
+        let row = self.row(Row::Tab(first), content, ghost, shape, cx);
         row.when(!renaming, |row| {
             row.on_mouse_down(
                 MouseButton::Left,
@@ -1485,10 +1466,9 @@ impl Shell {
                 }))
             })
             .child(icon);
-        let bounds = self.drawn_for_picker(Subject::Tab(tab));
         let plate = plate(icon.into_any_element(), label).child(self.framed(tab, 0.));
         let row = self.row(Row::Tab(tab), plate, ghost, RowShape::Single, cx);
-        row.children(bounds).when(!renaming, |row| {
+        row.when(!renaming, |row| {
             row.on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |shell, event: &MouseDownEvent, _, cx| {
@@ -1542,8 +1522,7 @@ impl Shell {
     fn shown_name_row(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let space = self.space;
         let icon = (self.shown_space()).and_then(|each| space_icon(&self.palette, &each.icon));
-        let placeholder = self.holds_icon_place().then(icon_placeholder);
-        let room = icon.is_some() || placeholder.is_some();
+        let room = icon.is_some();
         let renaming = (self.renaming.as_ref())
             .filter(|renaming| renaming.naming == Naming::Space(space) && !renaming.in_library)
             .map(|renaming| renaming.name.clone());
@@ -1557,30 +1536,6 @@ impl Shell {
             .shown_space()
             .is_some_and(|space| space.folders.pinned_shut);
         let icon = icon.filter(|_| caret.is_none() || !in_slot || !(shut || shown));
-        let icon_plate = (icon.is_some() && !self.pinned_folds()).then(|| {
-            div()
-                .id("space-icon")
-                .absolute()
-                .left(px(FAVICON_X + FAVICON_SIZE / 2. - SPACE_ICON_PLATE / 2.))
-                .top(px((NAME_HEIGHT - SPACE_ICON_PLATE) / 2.))
-                .size(px(SPACE_ICON_PLATE))
-                .rounded(px(NAV_RADIUS))
-                .hover(|style| style.bg(self.palette.plate(NAV_HOVERED)))
-                .when(self.a11y, |plate| {
-                    plate
-                        .button_named("Change Icon")
-                        .pressed_by_mouse_down(true, false)
-                })
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |shell, _: &MouseDownEvent, _, cx| {
-                        cx.stop_propagation();
-                        if !icon_picker::is_open(cx) {
-                            shell.change_space_icon(space, cx);
-                        }
-                    }),
-                )
-        });
         let drawn = self.name_row_drawn.clone();
         let bounds = canvas(move |bounds, _, _| drawn.set(Some(bounds)), |_, _, _, _| {})
             .absolute()
@@ -1627,9 +1582,7 @@ impl Shell {
             }))
             .child(bounds)
             .children(fill)
-            .children(icon_plate)
-            .children(icon)
-            .children(placeholder);
+            .children(icon);
         let (caret_in_slot, caret_after) = match in_slot {
             true => (caret, None),
             false => (None, caret),
@@ -1777,10 +1730,7 @@ impl Shell {
         let space = self.space;
         let naming = (self.renaming.as_ref())
             .is_some_and(|naming| naming.naming == Naming::Space(space) && !naming.in_library);
-        let asked = Some(Pending::Icon(Subject::Space(space)));
-        let picking =
-            self.picker_pending.map(|(picker, _)| picker) == asked || self.holds_icon_place();
-        !self.lone_header && self.lone_unnamed() && !naming && !picking
+        !self.lone_header && self.lone_unnamed() && !naming
     }
 
     pub(super) fn list_head(&self) -> f32 {
@@ -2086,17 +2036,15 @@ mod tests {
 
     use super::{
         super::{
-            CLOSE_RIGHT, CLOSE_SIZE, FAVICON_SIZE, FAVICON_X, Folders, NAME_HEIGHT, PINNED_TURN,
-            PLATE_INSET, PRESS_SCALE, PRESS_TIME, Page, ROW_HEIGHT, ROW_PITCH, Row,
-            SELECTED_UNHOVER, SPACE_ICON_PLATE, SPACE_MORE, SPACE_MORE_INSET, Shell, Slot,
+            CLOSE_RIGHT, CLOSE_SIZE, FAVICON_SIZE, FAVICON_X, Folders, PINNED_TURN, PLATE_INSET,
+            PRESS_SCALE, PRESS_TIME, Page, ROW_HEIGHT, ROW_PITCH, Row, SELECTED_UNHOVER,
+            SPACE_MORE, SPACE_MORE_INSET, Shell, Slot,
             commands::{Command, bind_keys},
             drag::detents::shell_with,
             recorder::Recorder,
         },
-        BREATH, BREATH_LOW, Breath, CLOSE, LOADING_FRAME, LOADING_GAP, Pending, Subject,
-        breath_strength,
+        BREATH, BREATH_LOW, Breath, CLOSE, LOADING_FRAME, LOADING_GAP, breath_strength,
     };
-    use crate::icon_picker::{self, Picked, Recents};
 
     #[test]
     fn the_loading_dots_breathe_together() {
@@ -2205,51 +2153,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_space_icon_opens_the_picker_from_its_plate(cx: &mut TestAppContext) {
-        let host = Rc::new(Recorder::default());
-        let browser = host.clone();
-        let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
-        shell.update(cx, |shell, cx| {
-            let space = (
-                1,
-                "Space".into(),
-                None,
-                1,
-                "glyph:star".into(),
-                "".into(),
-                "".into(),
-            );
-            shell.set_spaces(vec![space], cx);
-            shell.set_space(1, cx);
-        });
-        cx.run_until_parked();
-        let row = shell
-            .read_with(cx, |shell, _| shell.name_row_drawn.get())
-            .expect("a name row");
-        let middle = point(
-            row.left() + px(FAVICON_X + FAVICON_SIZE / 2.),
-            row.center().y,
-        );
-        let press = |cx: &mut VisualTestContext, at| {
-            cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
-            let asked = shell.update(cx, |shell, _| shell.picker_pending.take().is_some());
-            cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
-            cx.run_until_parked();
-            asked
-        };
-        let edge = SPACE_ICON_PLATE / 2. - 1.5;
-        assert!(
-            press(cx, middle + point(px(edge), px(0.))),
-            "on the plate, past the glyph"
-        );
-        let above = (SPACE_ICON_PLATE / 2. + NAME_HEIGHT / 2.) / 2.;
-        assert!(
-            !press(cx, middle - point(px(0.), px(above))),
-            "above the plate"
-        );
-    }
-
-    #[gpui::test]
     fn the_name_rows_edit_button_shows_the_spaces_menu(cx: &mut TestAppContext) {
         for (pinned, a11y) in [(&[][..], false), (&[5][..], false), (&[5][..], true)] {
             let host = Rc::new(Recorder::default());
@@ -2291,7 +2194,7 @@ mod tests {
                 .collect();
             assert_eq!(
                 titles.first().copied(),
-                Some("Change Space Icon…"),
+                Some("Rename Space…"),
                 "pinned {pinned:?}, a11y {a11y}"
             );
             assert_eq!(
@@ -2352,7 +2255,7 @@ mod tests {
             .map(|(title, _)| title.clone());
         assert_eq!(
             first.as_deref(),
-            Some("Change Space Icon…"),
+            Some("Rename Space…"),
             "the first click on the …"
         );
     }
@@ -2467,10 +2370,8 @@ mod tests {
             })
             .collect();
         let order = [
-            "Change Space Icon…",
             "Remove Icon",
             "Rename Space…",
-            "Edit Theme Color…",
             "Set Profile",
             "—",
             "New Folder…",
@@ -2538,132 +2439,6 @@ mod tests {
             shell.read_with(cx, |shell, _| shell.renaming.is_none()),
             "the field stayed"
         );
-    }
-
-    #[gpui::test]
-    fn change_icon_has_the_tabs_row_say_where_it_is(cx: &mut TestAppContext) {
-        let host = Rc::new(Recorder::default());
-        let browser = host.clone();
-        let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
-        shell.update(cx, |shell, cx| {
-            let space = (1, "Space".into(), None, 1, "".into(), "".into(), "".into());
-            shell.set_spaces(vec![space], cx);
-            shell.set_space(1, cx);
-        });
-        report(&shell, cx, vec![2, 3], 2);
-        assert_eq!(
-            shell.read_with(cx, |shell, _| shell.tab_row_drawn.get()),
-            None
-        );
-
-        shell.update(cx, |shell, cx| shell.change_icon(3, cx));
-        cx.run_until_parked();
-        let (pending, row) = shell.read_with(cx, |shell, _| {
-            (
-                shell.picker_pending.map(|(picker, _)| picker),
-                shell.tab_row_drawn.get(),
-            )
-        });
-        assert_eq!(pending, Some(Pending::Icon(Subject::Tab(3))));
-        let row = row.expect("the tab's row didn't say where it is");
-        shell.update(cx, |shell, cx| shell.change_icon(2, cx));
-        cx.run_until_parked();
-        let first = shell
-            .read_with(cx, |shell, _| shell.tab_row_drawn.get())
-            .unwrap();
-        assert_eq!(
-            f32::from(row.center().y - first.center().y).abs(),
-            ROW_PITCH
-        );
-    }
-
-    #[gpui::test]
-    fn change_icon_on_a_favorite_has_its_tile_say_where_it_is(cx: &mut TestAppContext) {
-        let host = Rc::new(Recorder::default());
-        let browser = host.clone();
-        let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
-        shell.update(cx, |shell, cx| {
-            let space = (1, "Space".into(), None, 1, "".into(), "".into(), "".into());
-            shell.set_spaces(vec![space], cx);
-            shell.set_space(1, cx);
-            shell.set_favorites(vec![(20, 1), (21, 1)], cx);
-        });
-        report(&shell, cx, vec![2], 2);
-        shell.update(cx, |shell, cx| shell.change_icon(21, cx));
-        cx.run_until_parked();
-        let tile = shell.read_with(cx, |shell, _| shell.tab_row_drawn.get());
-        let tile = tile.expect("the favorite's tile didn't say where it is");
-        let height = f32::from(tile.size.height);
-        assert!(
-            (height - crate::tokens::shell::TILE_HEIGHT).abs() <= 1.,
-            "{height} tall"
-        );
-        shell.update(cx, |shell, cx| shell.change_icon(20, cx));
-        cx.run_until_parked();
-        let first = shell
-            .read_with(cx, |shell, _| shell.tab_row_drawn.get())
-            .unwrap();
-        let places = shell.read_with(cx, |shell, _| shell.tile_places(2));
-        let pitch = f32::from(tile.center().x - first.center().x);
-        assert!(
-            (pitch - (places[1][0] - places[0][0])).abs() < 0.5,
-            "{pitch} apart"
-        );
-    }
-
-    struct NoWhere;
-
-    impl icon_picker::Host for NoWhere {
-        fn show(&self, _: u64, _: f32, _: f32) {}
-
-        fn hide(&self) {}
-
-        fn keep_recents(&self, _: &str) {}
-    }
-
-    #[gpui::test]
-    fn the_name_row_holds_the_icons_place_while_the_picker_shows_for_a_space_with_none(
-        cx: &mut TestAppContext,
-    ) {
-        let host = Rc::new(Recorder::default());
-        let browser = host.clone();
-        cx.update(|cx| icon_picker::open(Rc::new(NoWhere), Recents::default(), cx));
-        let (shell, cx) = cx.add_window_view(|_, cx| Shell::new(browser, cx));
-        let spaces = |icon: &str| {
-            vec![(
-                1,
-                "Space".into(),
-                None,
-                1,
-                icon.to_string().into(),
-                "".into(),
-                "".into(),
-            )]
-        };
-        shell.update(cx, |shell, cx| {
-            shell.set_spaces(spaces(""), cx);
-            shell.set_space(1, cx);
-        });
-        let holds =
-            |cx: &mut VisualTestContext| shell.read_with(cx, |shell, _| shell.holds_icon_place());
-        let show = |cx: &mut VisualTestContext| {
-            shell.update(cx, |shell, cx| {
-                let picked: Picked = Rc::new(|_, _| {});
-                icon_picker::show(1, Subject::Space(1), "".into(), point(0., 0.), picked, cx);
-                shell.hold_icon_place(1, cx);
-            });
-            cx.run_until_parked();
-        };
-        assert!(!holds(cx));
-        show(cx);
-        assert!(holds(cx));
-        cx.update(|_, cx| icon_picker::dismissed(cx));
-        cx.run_until_parked();
-        assert!(!holds(cx), "the picker closed");
-
-        show(cx);
-        shell.update(cx, |shell, cx| shell.set_spaces(spaces("glyph:moon"), cx));
-        assert!(!holds(cx), "the icon took its place");
     }
 
     fn report(shell: &Entity<Shell>, cx: &mut VisualTestContext, today: Vec<u64>, shown: u64) {

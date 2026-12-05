@@ -111,7 +111,7 @@ impl Shell {
         event: &MouseDownEvent,
         cx: &mut Context<Self>,
     ) -> bool {
-        let busy = self.swipe.is_some() || self.form().is_some() || self.renaming.is_some();
+        let busy = self.swipe.is_some() || self.renaming.is_some();
         if busy || self.dragging().is_some() || (self.settle.is_some() && self.drag.is_some()) {
             return false;
         }

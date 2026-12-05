@@ -114,7 +114,6 @@ pub enum Command {
     AddExtension,
     NewSpace,
     RenameSpace,
-    EditTheme,
     ExportSpace,
     ChangeProfile(Option<u64>),
     RestoreSidebar(u64),
@@ -485,7 +484,6 @@ pub(super) const BAR_COMMANDS: &[(&str, Command, &[&str])] = &[
     row(Command::AddExtension, &[]),
     row(Command::NewSpace, &[]),
     row(Command::RenameSpace, &[]),
-    row(Command::EditTheme, &["theme", "color", "colour"]),
     row(Command::ExportSpace, &["save", "links", "backup"]),
     row(Command::RenameTab, &["title"]),
     row(Command::NextSpace, &[]),
@@ -934,7 +932,6 @@ impl Command {
             Command::AddExtension => "add-extension",
             Command::NewSpace => "new-space",
             Command::RenameSpace => "rename-space",
-            Command::EditTheme => "edit-theme",
             Command::ExportSpace => "export-space",
             Command::ChangeProfile(_) => "change-profile",
             Command::RestoreSidebar(_) => "restore-sidebar",
@@ -1004,7 +1001,6 @@ impl Command {
 #[action(namespace = browser, no_json)]
 pub struct Run(pub Command);
 
-actions!(space_form, [CreateSpace]);
 actions!(space_name, [KeepName, CancelName]);
 
 pub(super) struct ShellHandle(pub(super) WeakEntity<Shell>);
@@ -1062,7 +1058,6 @@ pub const KEY_CONTEXT: &str = "Browser";
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys(keys::key_bindings(cx));
     cx.bind_keys([
-        KeyBinding::new("enter", CreateSpace, Some("SpaceForm")),
         KeyBinding::new("enter", KeepName, Some("Naming")),
         KeyBinding::new("escape", CancelName, Some("Naming")),
     ]);
@@ -1508,7 +1503,6 @@ impl Shell {
             Command::ClearHistory => return self.ask_clear_history(cx),
             Command::NewSpace => return self.new_space(cx),
             Command::RenameSpace => return self.rename_space(self.space, cx),
-            Command::EditTheme => return self.edit_space_theme(self.space, cx),
             Command::ExportSpace => return self.export_space(self.space, cx),
             Command::ChangeProfile(profile) => return self.change_profile(profile, cx),
             Command::RestoreSidebar(time) => return self.restore_sidebar(time, cx),
@@ -1985,7 +1979,6 @@ impl Shell {
             | Command::ToggleSidebar
             | Command::NewSpace
             | Command::RenameSpace
-            | Command::EditTheme
             | Command::ExportSpace
             | Command::NewBoard
             | Command::ViewBoards
@@ -2184,7 +2177,6 @@ pub(super) fn private_runs(command: Command) -> bool {
             | Command::ResetSpaceTabs
             | Command::NewSpace
             | Command::RenameSpace
-            | Command::EditTheme
             | Command::ExportSpace
             | Command::ChangeProfile(_)
             | Command::RestoreSidebar(_)

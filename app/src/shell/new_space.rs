@@ -9,7 +9,7 @@ use gpui::{
     px, size,
 };
 
-use super::{Command, Shell, Swipe};
+use super::{Command, Shell, Swipe, Switch};
 
 const NEW_SPACE_READY: f32 = 22.7;
 const RING_FULL: f32 = 22.;
@@ -60,7 +60,7 @@ impl Shell {
 
     pub(super) fn new_space_beside(&self, space: u64) -> bool {
         let last = self.spaces.last().is_some_and(|last| last.id == space);
-        last && !self.one_space() && self.form.is_none()
+        last && !self.one_space()
     }
 
     pub(super) fn ready_new_space(&mut self, swipe: &mut Swipe, cx: &mut Context<Self>) {
@@ -80,8 +80,8 @@ impl Shell {
     pub(super) fn make_pulled_space(&mut self, held: f32, cx: &mut Context<Self>) {
         let accent = self.circle_accent(self.space);
         self.run(Command::NewSpace, "swipe", cx);
-        if let Some(form) = &self.form {
-            let (space, start) = (form.space, crate::motion::start(cx));
+        if let Some((Switch::Space(space), _)) = self.switching {
+            let start = crate::motion::start(cx);
             self.circle_exit = Some(CircleExit {
                 space,
                 accent,
@@ -118,9 +118,6 @@ impl Shell {
     }
 
     fn pulled(&self) -> Option<(u64, f32)> {
-        if self.form().is_some() || self.form_going.is_some() {
-            return None;
-        }
         let (space, x) = *self.pages().first()?;
         let last = self.spaces.last().is_some_and(|last| last.id == space);
         (last && x < 0.).then_some((space, -x))
